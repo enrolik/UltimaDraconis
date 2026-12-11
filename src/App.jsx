@@ -1,0 +1,1072 @@
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import {
+  GoogleAuthProvider,
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  signInAnonymously,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile as updateFirebaseProfile
+} from 'firebase/auth';
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  onSnapshot,
+  setDoc,
+  updateDoc
+} from 'firebase/firestore';
+import {
+  BookOpen,
+  Check,
+  Crown,
+  Edit3,
+  LogOut,
+  Shield,
+  Skull,
+  Sparkles,
+  Sword,
+  User
+} from 'lucide-react';
+import { appId, auth, db } from './firebase.js';
+import { DEFAULT_CHARACTER } from './constants/dnd.js';
+import { rollDiceFormula } from './utils/dndHelpers.js';
+import AuthGate, { AuthLoadingScreen } from './components/AuthGate.jsx';
+import DiceDrawer from './components/DiceDrawer.jsx';
+
+const CharacterSheetTab = lazy(() => import('./components/CharacterSheetTab.jsx'));
+const LoreChronicleTab = lazy(() => import('./components/LoreChronicleTab.jsx'));
+const BestiaryTab = lazy(() => import('./components/BestiaryTab.jsx'));
+const VttBattleTab = lazy(() => import('./components/VttBattleTab.jsx'));
+
+function TabFallback() {
+  return (
+    <div className="min-h-[40vh] flex flex-col items-center justify-center gap-3 text-slate-400">
+      <div className="w-8 h-8 rounded-full border-2 border-amber-500/30 border-t-amber-400 animate-spin" />
+      <span className="text-xs font-serif tracking-wider uppercase text-amber-400/90">
+        Загрузка раздела...
+      </span>
+    </div>
+  );
+}
+
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [authChecking, setAuthChecking] = useState(true);
+  const [gateAuthenticated, setGateAuthenticated] = useState(false);
+  const [virtualAccountId, setVirtualAccountId] = useState('');
+  const [authTab, setAuthTab] = useState('login');
+  const [googleFallbackOpen, setGoogleFallbackOpen] = useState(false);
+  const [googleFallbackForm, setGoogleFallbackForm] = useState({
+    email: '',
+    displayName: ''
+  });
+  const [authForm, setAuthForm] = useState({
+    displayName: '',
+    email: '',
+    password: ''
+  });
+  const [authError, setAuthError] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+
+  const [profile, setProfile] = useState({
+    displayName: 'Странник',
+    role: 'player',
+    activeCharId: '',
+    activeRoomId: '',
+    savedRooms: []
+  });
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    const handleClickOutside = (e) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target)) {
+        setProfileMenuOpen(false);
+        setIsEditingProfile(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('touchstart', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside);
+    };
+  }, [profileMenuOpen]);
+
+  const effectiveUid = virtualAccountId || user?.uid || '';
+
+  const [activeTab, setActiveTab] = useState('character');
+  const [characters, setCharacters] = useState([]);
+  const [activeChar, setActiveChar] = useState(null);
+  const [saveStatus, setSaveStatus] = useState('saved');
+
+  const [campaignCode, setCampaignCode] = useState('DEFAULT');
+  const [campaignInput, setCampaignInput] = useState('DEFAULT');
+  const [worldsList, setWorldsList] = useState([]);
+  const [activeWorldId, setActiveWorldId] = useState('');
+  const [loreEntries, setLoreEntries] = useState([]);
+  const [bestiaryEntries, setBestiaryEntries] = useState([]);
+
+  const [roomCode, setRoomCode] = useState('');
+  const [roomInput, setRoomInput] = useState('');
+  const [roomData, setRoomData] = useState(null);
+  const [tokens, setTokens] = useState([]);
+  const [roomLogs, setRoomLogs] = useState([]);
+  const [allRoomsList, setAllRoomsList] = useState([]);
+  const autoReconnectedRef = useRef(false);
+
+  const [diceDrawerOpen, setDiceDrawerOpen] = useState(false);
+  const [localRolls, setLocalRolls] = useState([]);
+  const [rollFeedOpen, setRollFeedOpen] = useState(false);
+  const [quickDiceCounts, setQuickDiceCounts] = useState({});
+  const [toast, setToast] = useState(null);
+
+  const showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 3500);
+  };
+
+  // 1. Инициализация Firebase Auth и проверка сохранённой сессии входа
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (u) => {
+      setUser(u);
+      let savedSession = null;
+      try {
+        const raw = window.localStorage?.getItem(`arcane_auth_gate_${appId}`);
+        if (raw) savedSession = JSON.parse(raw);
+      } catch {}
+
+      if (savedSession?.authenticated) {
+        if (savedSession.virtualAccountId) {
+          setVirtualAccountId(savedSession.virtualAccountId);
+          setGateAuthenticated(true);
+          if (!u) {
+            try {
+              await signInAnonymously(auth);
+            } catch {}
+          }
+        } else if (u && !u.isAnonymous) {
+          setGateAuthenticated(true);
+        }
+      } else if (u && !u.isAnonymous) {
+        setGateAuthenticated(true);
+      }
+      setAuthChecking(false);
+    });
+    return () => unsub();
+  }, []);
+
+  const handleGoogleSignIn = async () => {
+    setAuthError('');
+    setAuthLoading(true);
+    try {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      const cred = await signInWithPopup(auth, provider);
+      const gUser = cred.user;
+      const gName = gUser.displayName || gUser.email?.split('@')[0] || 'Герой';
+
+      setVirtualAccountId('');
+      setGateAuthenticated(true);
+      try {
+        window.localStorage?.setItem(
+          `arcane_auth_gate_${appId}`,
+          JSON.stringify({ authenticated: true, method: 'google', uid: gUser.uid })
+        );
+      } catch {}
+
+      const profileRef = doc(db, 'artifacts', appId, 'users', gUser.uid, 'settings', 'profile');
+      const snap = await getDoc(profileRef);
+      if (!snap.exists()) {
+        await setDoc(
+          profileRef,
+          { displayName: gName, email: gUser.email || '', role: 'player', activeRoomId: '', savedRooms: [] },
+          { merge: true }
+        );
+      }
+      showToast(`Добро пожаловать, ${gName}!`);
+    } catch (err) {
+      if (err?.code === 'auth/popup-closed-by-user') {
+        setAuthError('Окно входа через Google было закрыто.');
+      } else if (
+        err?.code === 'auth/unauthorized-domain' ||
+        err?.code === 'auth/operation-not-allowed' ||
+        err?.code === 'auth/popup-blocked'
+      ) {
+        setAuthError('');
+        setGoogleFallbackOpen(true);
+      } else {
+        setAuthError(err?.message || 'Не удалось выполнить вход через Google.');
+      }
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleGoogleFallbackSubmit = async (e) => {
+    e.preventDefault();
+    setAuthError('');
+    const emailClean = googleFallbackForm.email.trim().toLowerCase();
+    if (!emailClean || !emailClean.includes('@')) {
+      setAuthError('Укажите корректный адрес Google-почты.');
+      return;
+    }
+    const nameClean =
+      googleFallbackForm.displayName.trim() || emailClean.split('@')[0] || 'Герой';
+
+    setAuthLoading(true);
+    try {
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
+
+      const safeKey = encodeURIComponent(emailClean).replace(/\./g, '%2E');
+      const generatedVirtualUid = `google_${safeKey}`;
+      const accRef = doc(db, 'artifacts', appId, 'public', 'data', 'manual_accounts', `g_${safeKey}`);
+      await setDoc(
+        accRef,
+        {
+          email: emailClean,
+          displayName: nameClean,
+          provider: 'google',
+          virtualUid: generatedVirtualUid,
+          updatedAt: Date.now()
+        },
+        { merge: true }
+      );
+
+      const profileRef = doc(db, 'artifacts', appId, 'users', generatedVirtualUid, 'settings', 'profile');
+      const snap = await getDoc(profileRef);
+      if (!snap.exists()) {
+        await setDoc(
+          profileRef,
+          {
+            displayName: nameClean,
+            email: emailClean,
+            role: 'player',
+            activeRoomId: '',
+            savedRooms: []
+          },
+          { merge: true }
+        );
+      }
+
+      setVirtualAccountId(generatedVirtualUid);
+      setGateAuthenticated(true);
+      setGoogleFallbackOpen(false);
+      try {
+        window.localStorage?.setItem(
+          `arcane_auth_gate_${appId}`,
+          JSON.stringify({
+            authenticated: true,
+            method: 'google-sandbox',
+            virtualAccountId: generatedVirtualUid
+          })
+        );
+      } catch {}
+      showToast(`Добро пожаловать, ${snap.data()?.displayName || nameClean}!`);
+    } catch (err) {
+      setAuthError(err?.message || 'Не удалось завершить вход через Google.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleManualAuthSubmit = async (e) => {
+    e.preventDefault();
+    setAuthError('');
+    const emailClean = authForm.email.trim().toLowerCase();
+    const passwordClean = authForm.password;
+    const nameClean = authForm.displayName.trim() || emailClean.split('@')[0] || 'Странник';
+
+    if (!emailClean || !passwordClean) {
+      setAuthError('Введите Email и пароль.');
+      return;
+    }
+    if (passwordClean.length < 6) {
+      setAuthError('Пароль должен содержать минимум 6 символов.');
+      return;
+    }
+
+    setAuthLoading(true);
+    try {
+      let targetUid = '';
+      try {
+        if (authTab === 'register') {
+          const cred = await createUserWithEmailAndPassword(auth, emailClean, passwordClean);
+          await updateFirebaseProfile(cred.user, { displayName: nameClean });
+          targetUid = cred.user.uid;
+        } else {
+          const cred = await signInWithEmailAndPassword(auth, emailClean, passwordClean);
+          targetUid = cred.user.uid;
+        }
+        setVirtualAccountId('');
+      } catch (fbErr) {
+        if (
+          fbErr?.code === 'auth/operation-not-allowed' ||
+          fbErr?.code === 'auth/admin-restricted-operation'
+        ) {
+          if (!auth.currentUser) {
+            await signInAnonymously(auth);
+          }
+          const safeKey = encodeURIComponent(emailClean).replace(/\./g, '%2E');
+          const accRef = doc(db, 'artifacts', appId, 'public', 'data', 'manual_accounts', safeKey);
+          const accSnap = await getDoc(accRef);
+
+          if (authTab === 'register') {
+            if (accSnap.exists()) {
+              throw new Error('Аккаунт с таким Email уже зарегистрирован. Переключитесь на вкладку «Вход».');
+            }
+            const generatedVirtualUid = `acc_${safeKey}`;
+            await setDoc(accRef, {
+              email: emailClean,
+              password: passwordClean,
+              displayName: nameClean,
+              role: 'player',
+              virtualUid: generatedVirtualUid,
+              createdAt: Date.now()
+            });
+            targetUid = generatedVirtualUid;
+          } else {
+            if (!accSnap.exists()) {
+              throw new Error('Аккаунт с таким Email не найден. Пожалуйста, зарегистрируйтесь.');
+            }
+            const accData = accSnap.data();
+            if (accData.password !== passwordClean) {
+              throw new Error('Неверный пароль.');
+            }
+            targetUid = accData.virtualUid;
+          }
+          setVirtualAccountId(targetUid);
+        } else if (fbErr?.code === 'auth/email-already-in-use') {
+          throw new Error('Этот Email уже зарегистрирован. Переключитесь на вкладку «Вход».');
+        } else if (
+          fbErr?.code === 'auth/invalid-credential' ||
+          fbErr?.code === 'auth/wrong-password' ||
+          fbErr?.code === 'auth/user-not-found'
+        ) {
+          throw new Error('Неверный Email или пароль.');
+        } else {
+          throw fbErr;
+        }
+      }
+
+      const profileRef = doc(db, 'artifacts', appId, 'users', targetUid, 'settings', 'profile');
+      const snap = await getDoc(profileRef);
+      if (!snap.exists() || authTab === 'register') {
+        await setDoc(
+          profileRef,
+          {
+            displayName: nameClean,
+            email: emailClean,
+            role: 'player',
+            activeRoomId: '',
+            savedRooms: []
+          },
+          { merge: true }
+        );
+      }
+
+      setGateAuthenticated(true);
+      try {
+        window.localStorage?.setItem(
+          `arcane_auth_gate_${appId}`,
+          JSON.stringify({
+            authenticated: true,
+            method: 'manual',
+            virtualAccountId: targetUid.startsWith('acc_') ? targetUid : ''
+          })
+        );
+      } catch {}
+      showToast(
+        authTab === 'register'
+          ? `Аккаунт создан! Добро пожаловать, ${nameClean}!`
+          : `С возвращением, ${snap.data()?.displayName || nameClean}!`
+      );
+    } catch (err) {
+      setAuthError(err?.message || 'Ошибка авторизации.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSignOutAccount = async () => {
+    try {
+      window.localStorage?.removeItem(`arcane_auth_gate_${appId}`);
+      if (effectiveUid) {
+        window.localStorage?.removeItem(`arcane_vtt_room_${appId}_${effectiveUid}`);
+      }
+    } catch {}
+    setGateAuthenticated(false);
+    setVirtualAccountId('');
+    setRoomCode('');
+    setRoomData(null);
+    setCharacters([]);
+    setActiveChar(null);
+    setIsEditingProfile(false);
+    autoReconnectedRef.current = false;
+    try {
+      await signOut(auth);
+    } catch {}
+    showToast('Вы вышли из аккаунта.');
+  };
+
+  // 2. Подписка на профиль, список комнат и персонажей пользователя
+  useEffect(() => {
+    if (!user || !gateAuthenticated || !effectiveUid) return;
+
+    const profileRef = doc(db, 'artifacts', appId, 'users', effectiveUid, 'settings', 'profile');
+    const unsubProfile = onSnapshot(
+      profileRef,
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          setProfile((prev) => ({ ...prev, ...data }));
+          if (data.lastCampaignCode) {
+            setCampaignCode(data.lastCampaignCode);
+            setCampaignInput(data.lastCampaignCode);
+          }
+          if (data.activeWorldId) {
+            setActiveWorldId(data.activeWorldId);
+          }
+          if (!autoReconnectedRef.current) {
+            autoReconnectedRef.current = true;
+            let savedRoom = data.activeRoomId || '';
+            try {
+              const localRoom = window.localStorage?.getItem(`arcane_vtt_room_${appId}_${effectiveUid}`);
+              if (!savedRoom && localRoom) savedRoom = localRoom;
+            } catch {}
+            if (savedRoom) {
+              setRoomCode(savedRoom);
+              setRoomInput(savedRoom);
+            }
+          }
+        } else {
+          setDoc(
+            profileRef,
+            { displayName: `Герой_${effectiveUid.slice(0, 4)}`, role: 'player', activeRoomId: '', savedRooms: [] },
+            { merge: true }
+          );
+        }
+      },
+      (err) => console.error('Ошибка чтения профиля:', err)
+    );
+
+    const allRoomsCol = collection(db, 'artifacts', appId, 'public', 'data', 'vtt_rooms');
+    const unsubAllRooms = onSnapshot(
+      allRoomsCol,
+      (snap) => {
+        setAllRoomsList(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      },
+      (err) => console.error('Ошибка списка комнат:', err)
+    );
+
+    const charsCol = collection(db, 'artifacts', appId, 'users', effectiveUid, 'characters');
+    const unsubChars = onSnapshot(
+      charsCol,
+      async (snap) => {
+        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        if (list.length === 0) {
+          const newDoc = doc(charsCol);
+          await setDoc(newDoc, { ...DEFAULT_CHARACTER, createdAt: Date.now() });
+        } else {
+          setCharacters(list);
+        }
+      },
+      (err) => console.error('Ошибка чтения персонажей:', err)
+    );
+
+    return () => {
+      unsubProfile();
+      unsubAllRooms();
+      unsubChars();
+    };
+  }, [user, gateAuthenticated, effectiveUid]);
+
+  // Синхронизация активного персонажа по activeCharId из профиля
+  useEffect(() => {
+    if (characters.length === 0) {
+      setActiveChar(null);
+      return;
+    }
+    const found =
+      characters.find((c) => c.id === profile.activeCharId) || characters[0];
+    setActiveChar(found);
+  }, [characters, profile.activeCharId]);
+
+  // Подписка на список миров Хроники
+  useEffect(() => {
+    if (!user || !gateAuthenticated) return;
+    const worldsCol = collection(db, 'artifacts', appId, 'public', 'data', 'lore_worlds');
+    const unsubWorlds = onSnapshot(
+      worldsCol,
+      (snap) => {
+        const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        setWorldsList(items);
+      },
+      (err) => console.error('Ошибка чтения миров:', err)
+    );
+    return () => unsubWorlds();
+  }, [user, gateAuthenticated]);
+
+  // 3. Подписка на Хронологию и Бестиарий кампании
+  useEffect(() => {
+    if (!user || !gateAuthenticated) return;
+    const activeWorldKey = activeWorldId || campaignCode || 'DEFAULT';
+    const loreCol = collection(db, 'artifacts', appId, 'public', 'data', `lore_${activeWorldKey}`);
+    const unsubLore = onSnapshot(
+      loreCol,
+      (snap) => {
+        const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        setLoreEntries(items);
+      },
+      (err) => console.error('Ошибка чтения хроники:', err)
+    );
+
+    const bestiaryCol = collection(db, 'artifacts', appId, 'public', 'data', `bestiary_${campaignCode}`);
+    const unsubBestiary = onSnapshot(
+      bestiaryCol,
+      (snap) => {
+        const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        items.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        setBestiaryEntries(items);
+      },
+      (err) => console.error('Ошибка чтения бестиария:', err)
+    );
+
+    return () => {
+      unsubLore();
+      unsubBestiary();
+    };
+  }, [user, gateAuthenticated, activeWorldId, campaignCode]);
+
+  // 4. Подписка на комнату VTT
+  useEffect(() => {
+    if (!user || !gateAuthenticated || !roomCode) {
+      setRoomData(null);
+      setTokens([]);
+      setRoomLogs([]);
+      return;
+    }
+
+    const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'vtt_rooms', roomCode);
+    const unsubRoom = onSnapshot(
+      roomRef,
+      (snap) => {
+        if (snap.exists()) {
+          setRoomData({ id: snap.id, ...snap.data() });
+        } else {
+          showToast('Лобби не найдено или было закрыто Мастером.');
+          setRoomCode('');
+          try {
+            window.localStorage?.removeItem(`arcane_vtt_room_${appId}_${effectiveUid}`);
+          } catch {}
+          updateProfile({ activeRoomId: '' });
+        }
+      },
+      (err) => console.error('Ошибка комнаты VTT:', err)
+    );
+
+    const tokensCol = collection(db, 'artifacts', appId, 'public', 'data', `vtt_tokens_${roomCode}`);
+    const unsubTokens = onSnapshot(
+      tokensCol,
+      (snap) => {
+        setTokens(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      },
+      (err) => console.error('Ошибка токенов VTT:', err)
+    );
+
+    const logsCol = collection(db, 'artifacts', appId, 'public', 'data', `vtt_logs_${roomCode}`);
+    const unsubLogs = onSnapshot(
+      logsCol,
+      (snap) => {
+        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        list.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+        setRoomLogs(list.slice(-40));
+      },
+      (err) => console.error('Ошибка логов VTT:', err)
+    );
+
+    return () => {
+      unsubRoom();
+      unsubTokens();
+      unsubLogs();
+    };
+  }, [user, gateAuthenticated, effectiveUid, roomCode]);
+
+  // Heartbeat присутствия в постоянном лобби
+  useEffect(() => {
+    if (!user || !gateAuthenticated || !effectiveUid || !roomCode || !roomData) return;
+
+    const pingPresence = async (isOnline) => {
+      try {
+        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'vtt_rooms', roomCode);
+        const isHostMember = roomData.hostId === effectiveUid || roomData.members?.[effectiveUid]?.role === 'dm';
+        const patch = {
+          [`members.${effectiveUid}.online`]: isOnline,
+          [`members.${effectiveUid}.lastSeen`]: Date.now()
+        };
+        if (!isHostMember) {
+          patch[`members.${effectiveUid}.name`] = activeChar?.name || profile.displayName;
+        }
+        await updateDoc(roomRef, patch);
+      } catch {}
+    };
+
+    pingPresence(true);
+    const interval = setInterval(() => pingPresence(true), 25000);
+
+    const handleVisibility = () => pingPresence(!document.hidden);
+    const handleBeforeUnload = () => pingPresence(false);
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, [user, gateAuthenticated, effectiveUid, roomCode, Boolean(roomData), Boolean(roomData?.hostId === effectiveUid), activeChar?.name, profile.displayName]);
+
+  const updateProfile = async (patch) => {
+    if (!user || !effectiveUid) return;
+    setProfile((prev) => ({ ...prev, ...patch }));
+    const profileRef = doc(db, 'artifacts', appId, 'users', effectiveUid, 'settings', 'profile');
+    await setDoc(profileRef, patch, { merge: true });
+  };
+
+  const handleUpdateCharacter = async (patch) => {
+    if (!user || !effectiveUid || !activeChar) return;
+    setSaveStatus('saving');
+    const updated = { ...activeChar, ...patch };
+    setActiveChar(updated);
+    try {
+      const charRef = doc(db, 'artifacts', appId, 'users', effectiveUid, 'characters', activeChar.id);
+      await setDoc(charRef, patch, { merge: true });
+
+      if (roomCode && roomData?.hostId !== effectiveUid) {
+        const myTokenId = `player_${effectiveUid}_${activeChar.id}`;
+        const tokenRef = doc(db, 'artifacts', appId, 'public', 'data', `vtt_tokens_${roomCode}`, myTokenId);
+        const tokenSnap = await getDoc(tokenRef);
+        if (tokenSnap.exists()) {
+          await updateDoc(tokenRef, {
+            name: updated.name,
+            hpCurrent: updated.hpCurrent,
+            hpMax: updated.hpMax,
+            ac: updated.ac,
+            avatar: updated.avatar || ''
+          });
+        }
+      }
+      setSaveStatus('saved');
+    } catch (err) {
+      console.error('Ошибка сохранения персонажа:', err);
+      setSaveStatus('error');
+    }
+  };
+
+  const handleCreateCharacter = async () => {
+    if (!user || !effectiveUid) return;
+    if (characters.length >= 10) {
+      showToast('Достигнут лимит: максимум 10 персонажей.');
+      return;
+    }
+    const charsCol = collection(db, 'artifacts', appId, 'users', effectiveUid, 'characters');
+    const newDoc = doc(charsCol);
+    await setDoc(newDoc, {
+      ...DEFAULT_CHARACTER,
+      name: `Герой #${characters.length + 1}`,
+      createdAt: Date.now()
+    });
+    await updateProfile({ activeCharId: newDoc.id });
+    showToast('Новый лист персонажа создан!');
+  };
+
+  const handleDeleteCharacter = async (charId) => {
+    if (!user || !effectiveUid || characters.length <= 1) return;
+    await deleteDoc(doc(db, 'artifacts', appId, 'users', effectiveUid, 'characters', charId));
+    const remaining = characters.filter((c) => c.id !== charId);
+    if (remaining[0]) {
+      await updateProfile({ activeCharId: remaining[0].id });
+    }
+    showToast('Персонаж удалён');
+  };
+
+  // Единый обработчик бросков кубиков и заклинаний
+  const triggerRoll = async (label, formulaStr, spellMeta = null) => {
+    const parsed = formulaStr ? rollDiceFormula(formulaStr) : null;
+    const isDmRoll = profile.role === 'dm';
+    const rollerName =
+      isDmRoll ? `${profile.displayName} (Мастер)` : activeChar?.name || profile.displayName;
+
+    const entry = {
+      id: Date.now().toString() + Math.random().toString(36).slice(2, 5),
+      roller: rollerName,
+      label: isDmRoll ? `[Скрыто] ${label}` : label,
+      formula: parsed ? parsed.formula : spellMeta ? `${spellMeta.level} кр.` : '',
+      rolls: parsed ? parsed.rolls : [],
+      modifier: parsed ? parsed.modifier : 0,
+      total: parsed ? parsed.total : null,
+      isCrit: parsed && parsed.sides === 20 && parsed.count === 1 && parsed.rolls[0] === 20,
+      isFumble: parsed && parsed.sides === 20 && parsed.count === 1 && parsed.rolls[0] === 1,
+      spellMeta: spellMeta
+        ? {
+            name: spellMeta.name,
+            level: spellMeta.level,
+            school: spellMeta.school,
+            range: spellMeta.range,
+            duration: spellMeta.duration,
+            description: spellMeta.description
+          }
+        : null,
+      isSecret: isDmRoll,
+      timestamp: Date.now()
+    };
+
+    if (parsed) {
+      setLocalRolls((prev) => [entry, ...prev].slice(0, 25));
+      setRollFeedOpen(true);
+    } else if (spellMeta) {
+      showToast(`Сотворено заклинание: ${spellMeta.name}`);
+    }
+
+    if (user && roomCode && !isDmRoll) {
+      try {
+        const logsCol = collection(db, 'artifacts', appId, 'public', 'data', `vtt_logs_${roomCode}`);
+        await addDoc(logsCol, entry);
+      } catch (err) {
+        console.error('Ошибка отправки броска в комнату:', err);
+      }
+    }
+  };
+
+  const rollQuickDicePool = async () => {
+    const entries = Object.entries(quickDiceCounts).filter(([, qty]) => qty > 0);
+    if (entries.length === 0) return;
+
+    const allRolls = [];
+    let grandTotal = 0;
+    const parts = [];
+
+    for (const [sidesStr, qty] of entries) {
+      const sides = Number(sidesStr);
+      parts.push(`${qty}d${sides}`);
+      for (let i = 0; i < qty; i++) {
+        const r = Math.floor(Math.random() * sides) + 1;
+        allRolls.push(r);
+        grandTotal += r;
+      }
+    }
+
+    const formulaLabel = parts.join(' + ');
+    const isSingleD20 = entries.length === 1 && Number(entries[0][0]) === 20 && entries[0][1] === 1;
+    const isDmRoll = profile.role === 'dm';
+    const rollerName =
+      isDmRoll ? `${profile.displayName} (Мастер)` : activeChar?.name || profile.displayName;
+
+    const entry = {
+      id: Date.now().toString() + Math.random().toString(36).slice(2, 5),
+      roller: rollerName,
+      label: isDmRoll ? `[Скрыто] Быстрый бросок: ${formulaLabel}` : `Быстрый бросок: ${formulaLabel}`,
+      formula: formulaLabel,
+      rolls: allRolls,
+      modifier: 0,
+      total: grandTotal,
+      isCrit: isSingleD20 && allRolls[0] === 20,
+      isFumble: isSingleD20 && allRolls[0] === 1,
+      spellMeta: null,
+      isSecret: isDmRoll,
+      timestamp: Date.now()
+    };
+
+    setLocalRolls((prev) => [entry, ...prev].slice(0, 25));
+    setRollFeedOpen(true);
+    setQuickDiceCounts({});
+
+    if (user && roomCode && !isDmRoll) {
+      try {
+        const logsCol = collection(db, 'artifacts', appId, 'public', 'data', `vtt_logs_${roomCode}`);
+        await addDoc(logsCol, entry);
+      } catch (err) {
+        console.error('Ошибка отправки броска в комнату:', err);
+      }
+    }
+  };
+
+  if (authChecking) {
+    return <AuthLoadingScreen />;
+  }
+
+  if (!gateAuthenticated) {
+    return (
+      <AuthGate
+        googleFallbackOpen={googleFallbackOpen}
+        setGoogleFallbackOpen={setGoogleFallbackOpen}
+        googleFallbackForm={googleFallbackForm}
+        setGoogleFallbackForm={setGoogleFallbackForm}
+        authTab={authTab}
+        setAuthTab={setAuthTab}
+        authForm={authForm}
+        setAuthForm={setAuthForm}
+        authError={authError}
+        setAuthError={setAuthError}
+        authLoading={authLoading}
+        onGoogleSignIn={handleGoogleSignIn}
+        onGoogleFallbackSubmit={handleGoogleFallbackSubmit}
+        onManualAuthSubmit={handleManualAuthSubmit}
+      />
+    );
+  }
+
+  return (
+    <div className="min-h-screen font-serif bg-gradient-to-t from-slate-950 to-slate-900 text-slate-100 flex flex-col">
+      <header className="sticky top-0 z-40 bg-slate-950/90 backdrop-blur-md border-b border-amber-500/20 shadow-md shadow-slate-950/50">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-1 flex flex-wrap md:flex-nowrap md:justify-between lg:grid lg:grid-cols-[1fr_auto_1fr] items-center justify-between gap-2 md:gap-3 lg:gap-4">
+          <div className="flex items-center gap-2.5 shrink-0 lg:justify-self-start">
+            <div className="w-16 h-16 rounded-xl bg-slate-900/5 overflow-hidden flex items-center justify-center shrink-0">
+              <img src="/squadMain.png" alt="ULTIMA DRACONIS" className="w-full h-full object-cover" />
+            </div>
+            <h1 className="text-sm sm:text-base font-serif font-extrabold tracking-wide text-amber-400 leading-none whitespace-nowrap">
+              ULTIMA DRACONIS
+            </h1>
+          </div>
+
+          <nav className="grid grid-cols-4 md:flex items-center gap-0.5 bg-slate-900/90 p-0.5 rounded-xl border border-slate-800 order-3 md:order-2 w-full md:w-auto lg:justify-self-center">
+            {[
+              { id: 'character', label: 'Персонаж', icon: Shield },
+              { id: 'lore', label: 'Хроника', icon: BookOpen },
+              { id: 'bestiary', label: 'Бестиарий', icon: Skull },
+              { id: 'battle', label: 'Боевой стол', icon: Sword }
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`min-w-0 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-1 sm:px-2.5 py-1.5 sm:py-1 rounded-lg text-[10px] sm:text-xs font-semibold transition-all whitespace-nowrap ${
+                    active
+                      ? 'bg-amber-500 text-slate-950 shadow-sm shadow-amber-500/30'
+                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate max-w-full">{tab.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <div
+            ref={profileMenuRef}
+            className="relative order-2 md:order-3 shrink-0 md:w-[175px] md:flex md:justify-end lg:w-auto lg:justify-self-end"
+          >
+            <button
+              type="button"
+              onClick={() => setProfileMenuOpen((prev) => !prev)}
+              className="flex font-serif items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800/90 border border-slate-800 hover:border-amber-500/40 text-xs text-slate-200 transition-all shadow-sm whitespace-nowrap shrink-0 max-w-full"
+              title="Меню профиля, роли и выхода"
+            >
+              {profile.role === 'dm' ? (
+                <Crown className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+              ) : (
+                <User className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+              )}
+              <span className="font-semibold truncate max-w-[75px] sm:max-w-[95px] lg:max-w-[130px]">
+                {profile.displayName}
+              </span>
+              <span
+                className={`px-1.5 py-0.5 rounded text-[10px] font-bold leading-none shrink-0 ${
+                  profile.role === 'dm'
+                    ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
+                    : 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
+                }`}
+              >
+                {profile.role === 'dm' ? 'Мастер' : 'Игрок'}
+              </span>
+            </button>
+
+            {profileMenuOpen && (
+              <div className="absolute right-0 top-full mt-2 w-72 bg-slate-900/95 backdrop-blur-xl border border-slate-700/90 rounded-2xl p-3.5 shadow-2xl z-50 space-y-3 text-left">
+                <div className="space-y-1.5">
+                  <span className="text-[10px] font-serif font-bold uppercase tracking-wider text-slate-400 block">
+                    Роль за столом
+                  </span>
+                  <div className="grid grid-cols-2 bg-slate-950 border border-slate-800 rounded-xl p-1 gap-1">
+                    <button
+                      type="button"
+                      onClick={() => updateProfile({ role: 'player' })}
+                      className={`py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                        profile.role !== 'dm'
+                          ? 'bg-sky-500 text-slate-950 shadow-sm'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      <User className="w-3.5 h-3.5 font-serif" /> Игрок
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateProfile({ role: 'dm' })}
+                      className={`py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                        profile.role === 'dm'
+                          ? 'bg-purple-500 text-black shadow-sm'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      <Crown className="w-3.5 h-3.5 font-serif" /> Мастер
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 pt-2 border-t border-slate-800">
+                  <span className="text-[10px] font-serif font-bold uppercase tracking-wider text-slate-400 block">
+                    Имя игрока
+                  </span>
+                  {isEditingProfile ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        setIsEditingProfile(false);
+                      }}
+                      className="flex items-center gap-1.5"
+                    >
+                      <input
+                        type="text"
+                        autoFocus
+                        maxLength={30}
+                        value={profile.displayName}
+                        onChange={(e) => updateProfile({ displayName: e.target.value.slice(0, 30) })}
+                        className="flex-1 px-2.5 py-1.5 rounded-xl bg-slate-950 border border-amber-500 text-xs text-slate-100 focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        className="p-1.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/30"
+                        title="Сохранить имя"
+                      >
+                        <Check className="w-4 h-4" />
+                      </button>
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingProfile(true)}
+                      className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs text-slate-200 transition-colors"
+                    >
+                      <span className="truncate">{profile.displayName}</span>
+                      <span className="flex items-center gap-1 text-[11px] text-amber-400 font-semibold shrink-0">
+                        <Edit3 className="w-3.5 h-3.5 font-serif" /> Изменить
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="pt-2 border-t border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      handleSignOutAccount();
+                    }}
+                    className="w-full py-2 px-3 rounded-xl bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 text-rose-300 font-bold text-xs flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <LogOut className="w-3.5 h-3.5 font-serif" /> Выйти из аккаунта
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 pt-4 pb-6">
+        <Suspense fallback={<TabFallback />}>
+          {activeTab === 'character' && (
+            <CharacterSheetTab
+              characters={characters}
+              activeChar={activeChar}
+              saveStatus={saveStatus}
+              onSelectChar={(id) => updateProfile({ activeCharId: id })}
+              onCreateChar={handleCreateCharacter}
+              onDeleteChar={handleDeleteCharacter}
+              onUpdateChar={handleUpdateCharacter}
+              onRoll={triggerRoll}
+              showToast={showToast}
+            />
+          )}
+
+          {activeTab === 'lore' && (
+            <LoreChronicleTab
+              user={user}
+              effectiveUid={effectiveUid}
+              profile={profile}
+              updateProfile={updateProfile}
+              worldsList={worldsList}
+              activeWorldId={activeWorldId}
+              setActiveWorldId={setActiveWorldId}
+              loreEntries={loreEntries}
+              showToast={showToast}
+            />
+          )}
+
+          {activeTab === 'bestiary' && (
+            <BestiaryTab
+              user={user}
+              profile={profile}
+              campaignCode={campaignCode}
+              bestiaryEntries={bestiaryEntries}
+              onRoll={triggerRoll}
+              showToast={showToast}
+            />
+          )}
+
+          {activeTab === 'battle' && (
+            <VttBattleTab
+              user={user}
+              profile={profile}
+              updateProfile={updateProfile}
+              activeChar={activeChar}
+              bestiaryEntries={bestiaryEntries}
+              roomCode={roomCode}
+              setRoomCode={setRoomCode}
+              roomInput={roomInput}
+              setRoomInput={setRoomInput}
+              roomData={roomData}
+              allRoomsList={allRoomsList}
+              tokens={tokens}
+              roomLogs={roomLogs}
+              onRoll={triggerRoll}
+              showToast={showToast}
+            />
+          )}
+        </Suspense>
+      </main>
+
+      <DiceDrawer
+        localRolls={localRolls}
+        rollFeedOpen={rollFeedOpen}
+        setRollFeedOpen={setRollFeedOpen}
+        diceDrawerOpen={diceDrawerOpen}
+        setDiceDrawerOpen={setDiceDrawerOpen}
+        quickDiceCounts={quickDiceCounts}
+        setQuickDiceCounts={setQuickDiceCounts}
+        onRollQuickPool={rollQuickDicePool}
+      />
+
+      {toast && (
+        <div className="fixed bottom-4 left-4 z-50 bg-slate-900 border border-amber-500/50 text-amber-200 px-4 py-2.5 rounded-2xl shadow-2xl text-xs font-semibold flex items-center gap-2">
+          <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+          <span>{toast}</span>
+        </div>
+      )}
+    </div>
+  );
+}

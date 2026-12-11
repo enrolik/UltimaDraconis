@@ -1,0 +1,1751 @@
+import { useState, useEffect, useMemo } from 'react';
+import {
+  collection, doc, setDoc, getDoc, updateDoc, deleteDoc, addDoc, onSnapshot
+} from 'firebase/firestore';
+import {
+  Image as ImageIcon, X, Shield, BookOpen, Edit3, Plus, Trash2,
+  Upload, Scroll, Users, Compass, Search, Copy, EyeOff,
+  Link2, List, Network, Sparkles, ArrowRight
+} from 'lucide-react';
+import { db, appId } from '../firebase.js';
+import { ABILITIES } from '../constants/dnd.js';
+import {
+  compressImageFile, getModifier, formatMod, getProficiencyBonus, generateCode
+} from '../utils/dndHelpers.js';
+import LoreAtlasCanvas from './LoreAtlasCanvas.jsx';
+
+export default function LoreChronicleTab({
+  user,
+  effectiveUid,
+  profile,
+  updateProfile,
+  worldsList,
+  activeWorldId,
+  setActiveWorldId,
+  loreEntries,
+  showToast
+}) {
+  const isDM = profile.role === 'dm';
+  const [newWorldName, setNewWorldName] = useState('');
+  const [newWorldDesc, setNewWorldDesc] = useState('');
+  const [isCreatingWorld, setIsCreatingWorld] = useState(false);
+  const [joinWorldCode, setJoinWorldCode] = useState('');
+  const [worldToDelete, setWorldToDelete] = useState(null);
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [viewMode, setViewMode] = useState('list');
+  const [selectedEntryId, setSelectedEntryId] = useState('');
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingEntry, setEditingEntry] = useState(null);
+  const [quickLinkTargetId, setQuickLinkTargetId] = useState('');
+  const [quickLinkLabel, setQuickLinkLabel] = useState('');
+  const [modalLinkTargetId, setModalLinkTargetId] = useState('');
+  const [modalLinkLabel, setModalLinkLabel] = useState('');
+  const [partyRosterOpen, setPartyRosterOpen] = useState(false);
+  const [partyRosterLoading, setPartyRosterLoading] = useState(false);
+  const [partyCharactersList, setPartyCharactersList] = useState([]);
+  const [inspectedCharId, setInspectedCharId] = useState('');
+  const [inspectedSubTab, setInspectedSubTab] = useState('main');
+
+  const [formState, setFormState] = useState({
+    category: 'npc',
+    name: '',
+    image: '',
+    origin: '',
+    faction: '',
+    status: 'alive',
+    eraDate: '',
+    description: '',
+    dmSecret: '',
+    isMain: false,
+    links: []
+  });
+
+  const joinedCodes = profile.joinedWorldCodes || [];
+  const availableWorlds = isDM
+    ? worldsList
+    : worldsList.filter(
+        (w) =>
+          joinedCodes.includes(w.code) ||
+          (Array.isArray(w.memberIds) && w.memberIds.includes(effectiveUid))
+      );
+
+  const activeWorld =
+    availableWorlds.find((w) => w.id === activeWorldId || w.code === activeWorldId) || null;
+
+  const handleSelectWorld = async (world) => {
+    const idToUse = world?.code || world?.id || '';
+    setActiveWorldId(idToUse);
+    setSelectedEntryId('');
+    await updateProfile({ activeWorldId: idToUse });
+  };
+
+  const handleCreateWorld = async (e) => {
+    e.preventDefault();
+    if (!user || !isDM || !newWorldName.trim()) return;
+    const code = generateCode();
+    const worldRef = doc(db, 'artifacts', appId, 'public', 'data', 'lore_worlds', code);
+    await setDoc(worldRef, {
+      code,
+      name: newWorldName.trim(),
+      description: newWorldDesc.trim(),
+      hostId: effectiveUid || user.uid,
+      hostName: profile.displayName,
+      memberIds: [effectiveUid || user.uid],
+      createdAt: Date.now()
+    });
+    setNewWorldName('');
+    setNewWorldDesc('');
+    setIsCreatingWorld(false);
+    setActiveWorldId(code);
+    await updateProfile({ activeWorldId: code });
+    showToast(`Мир «${newWorldName.trim()}» создан! Код: ${code}`);
+  };
+
+  const handleJoinWorldByCode = async (e) => {
+    e.preventDefault();
+    const clean = joinWorldCode.trim().toUpperCase();
+    if (!clean) return;
+    const found = worldsList.find((w) => (w.code || w.id)?.toUpperCase() === clean);
+    if (!found) {
+      showToast(`Мир с кодом ${clean} не найден.`);
+      return;
+    }
+    const worldCodeKey = found.code || found.id;
+    const nextJoined = Array.from(new Set([...joinedCodes, worldCodeKey]));
+    const nextMembers = Array.from(new Set([...(found.memberIds || []), effectiveUid]));
+    await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'lore_worlds', found.id), {
+      memberIds: nextMembers
+    });
+    setJoinWorldCode('');
+    setActiveWorldId(worldCodeKey);
+    await updateProfile({ activeWorldId: worldCodeKey, joinedWorldCodes: nextJoined });
+    showToast(`Вы присоединились к миру «${found.name}»!`);
+  };
+
+  const handleConfirmDeleteWorld = async () => {
+    if (!user || !isDM || !worldToDelete) return;
+    const target = worldToDelete;
+    const worldKey = target.code || target.id;
+    try {
+      await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'lore_worlds', target.id));
+      if (activeWorldId === target.id || activeWorldId === worldKey) {
+        setActiveWorldId('');
+        setSelectedEntryId('');
+        await updateProfile({ activeWorldId: '' });
+      }
+      showToast(`Мир «${target.name}» удалён.`);
+    } catch (err) {
+      console.error('Ошибка удаления мира:', err);
+      showToast('Не удалось удалить мир.');
+    } finally {
+      setWorldToDelete(null);
+    }
+  };
+
+  const filteredEntries = loreEntries.filter((item) => {
+    if (categoryFilter !== 'all' && item.category !== categoryFilter) return false;
+    if (statusFilter !== 'all' && item.category === 'npc' && item.status !== statusFilter) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      const matchName = item.name?.toLowerCase().includes(q);
+      const matchOrigin = item.origin?.toLowerCase().includes(q);
+      const matchDesc = item.description?.toLowerCase().includes(q);
+      const matchFaction = item.faction?.toLowerCase().includes(q);
+      if (!matchName && !matchOrigin && !matchDesc && !matchFaction) return false;
+    }
+    return true;
+  });
+
+  useEffect(() => {
+    if (filteredEntries.length === 0) {
+      setSelectedEntryId('');
+      return;
+    }
+    if (!selectedEntryId || !filteredEntries.some((item) => item.id === selectedEntryId)) {
+      setSelectedEntryId(filteredEntries[0].id);
+    }
+  }, [filteredEntries, selectedEntryId]);
+
+  const selectedEntry =
+    filteredEntries.find((item) => item.id === selectedEntryId) ||
+    loreEntries.find((item) => item.id === selectedEntryId) ||
+    null;
+
+  // Двунаправленные связи для выбранной записи (исходящие + входящие из других записей)
+  const entryMap = useMemo(
+    () => new Map(loreEntries.map((item) => [item.id, item])),
+    [loreEntries]
+  );
+
+  const getConnectedItems = (entry) => {
+    if (!entry) return [];
+    const byTarget = new Map();
+
+    // Исходящие связи из самой записи
+    (Array.isArray(entry.links) ? entry.links : []).forEach((lnk) => {
+      if (!lnk?.targetId || lnk.targetId === entry.id) return;
+      const target = entryMap.get(lnk.targetId);
+      if (!target) return;
+      byTarget.set(target.id, {
+        target,
+        label: lnk.label || ''
+      });
+    });
+
+    // Входящие связи из других записей (чтобы от таверны можно было сразу перейти к NPC/квесту и обратно)
+    loreEntries.forEach((other) => {
+      if (other.id === entry.id) return;
+      const match = (Array.isArray(other.links) ? other.links : []).find(
+        (lnk) => lnk?.targetId === entry.id
+      );
+      if (match && !byTarget.has(other.id)) {
+        byTarget.set(other.id, {
+          target: other,
+          label: match.label || ''
+        });
+      }
+    });
+
+    return Array.from(byTarget.values());
+  };
+
+  const selectedConnections = getConnectedItems(selectedEntry);
+  const connectedIdsSet = new Set(selectedConnections.map((c) => c.target.id));
+
+  const handleJumpToEntry = (targetId) => {
+    const target = entryMap.get(targetId);
+    if (!target) return;
+    if (categoryFilter !== 'all' && target.category !== categoryFilter) {
+      setCategoryFilter('all');
+    }
+    if (statusFilter !== 'all' && target.category === 'npc' && target.status !== statusFilter) {
+      setStatusFilter('all');
+    }
+    if (searchQuery.trim()) {
+      setSearchQuery('');
+    }
+    setSelectedEntryId(targetId);
+  };
+
+  const handleCreateQuickLink = async (sourceId, targetId, customLabel = '') => {
+    if (!user || !activeWorld || !sourceId || !targetId || sourceId === targetId) return;
+    const sourceEntry = entryMap.get(sourceId);
+    const targetEntry = entryMap.get(targetId);
+    if (!sourceEntry || !targetEntry) return;
+
+    const alreadyLinked =
+      (Array.isArray(sourceEntry.links) ? sourceEntry.links : []).some((l) => l.targetId === targetId) ||
+      (Array.isArray(targetEntry.links) ? targetEntry.links : []).some((l) => l.targetId === sourceId);
+
+    if (alreadyLinked) {
+      showToast('Эти записи уже связаны!');
+      return;
+    }
+
+    const worldKey = activeWorld.code || activeWorld.id;
+    const loreCol = collection(db, 'artifacts', appId, 'public', 'data', `lore_${worldKey}`);
+    const nextLinks = [
+      ...(Array.isArray(sourceEntry.links) ? sourceEntry.links : []),
+      { targetId, label: customLabel.trim() }
+    ];
+
+    await updateDoc(doc(loreCol, sourceId), {
+      links: nextLinks,
+      updatedAt: Date.now()
+    });
+    showToast(`Связано: «${sourceEntry.name}» ↔ «${targetEntry.name}»`);
+  };
+
+  const handleRemoveLinkBetween = async (entryAId, entryBId) => {
+    if (!user || !activeWorld) return;
+    const worldKey = activeWorld.code || activeWorld.id;
+    const loreCol = collection(db, 'artifacts', appId, 'public', 'data', `lore_${worldKey}`);
+    const entryA = entryMap.get(entryAId);
+    const entryB = entryMap.get(entryBId);
+
+    if (entryA && Array.isArray(entryA.links) && entryA.links.some((l) => l.targetId === entryBId)) {
+      await updateDoc(doc(loreCol, entryAId), {
+        links: entryA.links.filter((l) => l.targetId !== entryBId),
+        updatedAt: Date.now()
+      });
+    }
+    if (entryB && Array.isArray(entryB.links) && entryB.links.some((l) => l.targetId === entryAId)) {
+      await updateDoc(doc(loreCol, entryBId), {
+        links: entryB.links.filter((l) => l.targetId !== entryAId),
+        updatedAt: Date.now()
+      });
+    }
+    showToast('Связь удалена');
+  };
+
+  const handleToggleMainEntry = async (entry) => {
+    if (!user || !activeWorld || !entry) return;
+    const worldKey = activeWorld.code || activeWorld.id;
+    const loreCol = collection(db, 'artifacts', appId, 'public', 'data', `lore_${worldKey}`);
+    await updateDoc(doc(loreCol, entry.id), {
+      isMain: !entry.isMain,
+      updatedAt: Date.now()
+    });
+    showToast(!entry.isMain ? 'Отмечено как главная запись' : 'Снята отметка главной записи');
+  };
+
+  const openCreateModal = () => {
+    setEditingEntry(null);
+    setModalLinkTargetId('');
+    setModalLinkLabel('');
+    setFormState({
+      category: categoryFilter === 'all' ? 'npc' : categoryFilter,
+      name: '',
+      image: '',
+      origin: '',
+      faction: '',
+      status: 'alive',
+      eraDate: '',
+      description: '',
+      dmSecret: '',
+      isMain: false,
+      links: []
+    });
+    setIsModalOpen(true);
+  };
+
+  const openEditModal = (entry) => {
+    setEditingEntry(entry);
+    setModalLinkTargetId('');
+    setModalLinkLabel('');
+    setFormState({
+      category: entry.category || 'npc',
+      name: entry.name || '',
+      image: entry.image || '',
+      origin: entry.origin || '',
+      faction: entry.faction || '',
+      status: entry.status || 'alive',
+      eraDate: entry.eraDate || '',
+      description: entry.description || '',
+      dmSecret: entry.dmSecret || '',
+      isMain: Boolean(entry.isMain),
+      links: Array.isArray(entry.links) ? entry.links : []
+    });
+    setIsModalOpen(true);
+  };
+
+  const handleLoreImageUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFile(file, 480, 0.8);
+      setFormState((prev) => ({ ...prev, image: dataUrl }));
+      showToast('Изображение загружено!');
+    } catch {
+      showToast('Не удалось обработать изображение.');
+    }
+  };
+
+  const handleSaveEntry = async (e) => {
+    e.preventDefault();
+    if (!user || !activeWorld || !formState.name.trim()) return;
+    const worldKey = activeWorld.code || activeWorld.id;
+    const loreCol = collection(db, 'artifacts', appId, 'public', 'data', `lore_${worldKey}`);
+
+    if (editingEntry) {
+      await updateDoc(doc(loreCol, editingEntry.id), {
+        ...formState,
+        updatedAt: Date.now()
+      });
+      setSelectedEntryId(editingEntry.id);
+      showToast('Запись хроники обновлена');
+    } else {
+      const created = await addDoc(loreCol, {
+        ...formState,
+        authorId: user.uid,
+        authorName: profile.displayName,
+        createdAt: Date.now()
+      });
+      setSelectedEntryId(created.id);
+      showToast('Новая запись добавлена в хронику!');
+    }
+    setIsModalOpen(false);
+  };
+
+  const handleDeleteEntry = async (id) => {
+    if (!user || !activeWorld) return;
+    const worldKey = activeWorld.code || activeWorld.id;
+    await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', `lore_${worldKey}`, id));
+    if (selectedEntryId === id) setSelectedEntryId('');
+    showToast('Запись удалена из хроники');
+  };
+
+  const loadPartyPlayerSheets = async () => {
+    if (!user || !isDM || !activeWorld) return;
+    setPartyRosterLoading(true);
+    try {
+      const candidateMemberIds = new Set();
+      (activeWorld.memberIds || []).forEach((memberUid) => {
+        if (
+          memberUid &&
+          memberUid !== effectiveUid &&
+          memberUid !== user.uid &&
+          memberUid !== activeWorld.hostId
+        ) {
+          candidateMemberIds.add(memberUid);
+        }
+      });
+
+      const foundChars = [];
+      for (const playerUid of candidateMemberIds) {
+        try {
+          const pSnap = await getDoc(
+            doc(db, 'artifacts', appId, 'users', playerUid, 'settings', 'profile')
+          );
+          const pData = pSnap.exists() ? pSnap.data() : {};
+          const cCol = collection(db, 'artifacts', appId, 'users', playerUid, 'characters');
+          const cSnap = await new Promise((resolve) => {
+            const unsub = onSnapshot(
+              cCol,
+              (s) => {
+                unsub();
+                resolve(s);
+              },
+              () => {
+                unsub();
+                resolve(null);
+              }
+            );
+          });
+          if (cSnap && !cSnap.empty) {
+            cSnap.docs.forEach((d) => {
+              foundChars.push({
+                id: `${playerUid}__${d.id}`,
+                rawId: d.id,
+                ownerUid: playerUid,
+                ownerName: pData.displayName || 'Игрок',
+                ...d.data()
+              });
+            });
+          }
+        } catch (err) {
+          console.error('Ошибка чтения листа игрока:', err);
+        }
+      }
+
+      setPartyCharactersList(foundChars);
+      if (foundChars.length > 0 && !foundChars.some((c) => c.id === inspectedCharId)) {
+        setInspectedCharId(foundChars[0].id);
+      }
+    } finally {
+      setPartyRosterLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (partyRosterOpen && isDM && activeWorld) {
+      loadPartyPlayerSheets();
+    }
+  }, [partyRosterOpen, isDM, activeWorld?.id, (activeWorld?.memberIds || []).length]);
+
+  const inspectedChar =
+    partyCharactersList.find((c) => c.id === inspectedCharId) || partyCharactersList[0] || null;
+
+  if (!activeWorld) {
+    return (
+      <div className="space-y-6">
+        <div className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-amber-400 flex items-center gap-2">
+              <BookOpen className="w-5 h-5" /> Миры
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {isDM
+                ? 'Общий мир кампании, позволяет всей партии видеть историю встреченных NPC, локаций и событий.'
+                : 'Присоединитесь к миру по коду Мастера, чтобы открыть его хронику.'}
+            </p>
+          </div>
+
+          {isDM ? (
+            <button
+              onClick={() => setIsCreatingWorld(!isCreatingWorld)}
+              className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-md shadow-amber-500/20"
+            >
+              <Plus className="w-4 h-4" /> Создать мир
+            </button>
+          ) : (
+            <form onSubmit={handleJoinWorldByCode} className="flex items-center gap-2">
+              <input
+                type="text"
+                maxLength={8}
+                placeholder="КОД МИРА"
+                value={joinWorldCode}
+                onChange={(e) => setJoinWorldCode(e.target.value.toUpperCase())}
+                className="w-32 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 font-mono text-xs uppercase tracking-widest text-amber-300 focus:outline-none focus:border-amber-500"
+              />
+              <button
+                type="submit"
+                className="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs"
+              >
+                Присоединиться
+              </button>
+            </form>
+          )}
+        </div>
+
+        {isDM && isCreatingWorld && (
+          <form
+            onSubmit={handleCreateWorld}
+            className="bg-slate-900 border border-amber-500/40 rounded-2xl p-5 space-y-3"
+          >
+            <h3 className="text-sm font-bold text-amber-400">Новый мир</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input
+                type="text"
+                required
+                placeholder="Название мира (напр. Забытые Королевства)"
+                value={newWorldName}
+                onChange={(e) => setNewWorldName(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
+              />
+              <input
+                type="text"
+                placeholder="Краткое описание (необязательно)"
+                value={newWorldDesc}
+                onChange={(e) => setNewWorldDesc(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsCreatingWorld(false)}
+                className="px-3 py-1.5 rounded-xl text-xs text-slate-400"
+              >
+                Отмена
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs"
+              >
+                Создать мир
+              </button>
+            </div>
+          </form>
+        )}
+
+        {availableWorlds.length === 0 ? (
+          <div className="bg-slate-900/50 border border-dashed border-slate-800 rounded-2xl p-12 text-center space-y-2">
+            <Compass className="w-10 h-10 text-slate-600 mx-auto" />
+            <p className="text-sm font-semibold text-slate-400">
+              {isDM ? 'Вы ещё не создали ни одного мира' : 'Вы ещё не присоединились ни к одному миру'}
+            </p>
+            <p className="text-xs text-slate-500">
+              {isDM
+                ? 'Нажмите «Создать мир», чтобы начать вести хронику кампании.'
+                : 'Введите код мира, полученный от вашего Мастера.'}
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {availableWorlds.map((w) => (
+              <div
+                key={w.id}
+                onClick={() => handleSelectWorld(w)}
+                className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 hover:border-amber-500/50 rounded-2xl p-4 cursor-pointer transition-all space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-bold text-base text-amber-300 truncate">{w.name}</h3>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 font-mono text-[11px] text-amber-400">
+                      {w.code || w.id}
+                    </span>
+                    {isDM && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setWorldToDelete(w);
+                        }}
+                        className="p-1 rounded-lg bg-rose-950/50 hover:bg-rose-900/70 border border-rose-500/30 text-rose-300 transition-colors"
+                        title="Удалить мир"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {w.description && (
+                  <p className="text-xs text-slate-400 line-clamp-2">{w.description}</p>
+                )}
+                <div className="text-[11px] text-slate-500 pt-1">
+                  Мастер: {w.hostName || 'Мастер'}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {worldToDelete && (
+          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-slate-900 border border-rose-500/40 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+              <h3 className="text-base font-bold text-rose-300">Подтверждение удаления мира</h3>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                Вы действительно хотите удалить мир{' '}
+                <strong className="text-amber-300">«{worldToDelete.name}»</strong> (код:{' '}
+                <span className="font-mono text-amber-400">{worldToDelete.code || worldToDelete.id}</span>)?
+                Это действие нельзя отменить.
+              </p>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setWorldToDelete(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200"
+                >
+                  Отмена
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmDeleteWorld}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white"
+                >
+                  Удалить мир
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="border-b border-slate-800 pb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-bold text-amber-400 flex items-center gap-2">
+              <BookOpen className="w-5 h-5" /> Хронология Мира: {activeWorld.name}
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              История встреченных NPC, локаций и важных событий вашего приключения.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {isDM && (
+              <button
+                type="button"
+                onClick={() => setPartyRosterOpen(true)}
+                className="px-3.5 py-1.5 rounded-xl bg-purple-950/70 hover:bg-purple-900/80 border border-purple-500/40 text-purple-200 font-bold text-xs flex items-center gap-1.5 transition-all"
+                title="Просмотр листов персонажей игроков (только чтение)"
+              >
+                <Users className="w-4 h-4 text-purple-300" /> Листы игроков
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={openCreateModal}
+              className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md shadow-amber-500/20"
+            >
+              <Plus className="w-4 h-4" /> Добавить запись
+            </button>
+            <span className="px-2.5 py-1 rounded-xl bg-slate-950 border border-amber-500/30 font-mono text-xs text-amber-300 flex items-center gap-1.5">
+              Код: {activeWorld.code || activeWorld.id}
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(activeWorld.code || activeWorld.id);
+                  showToast('Код мира скопирован!');
+                }}
+                className="text-slate-400 hover:text-white"
+                title="Скопировать код мира"
+              >
+                <Copy className="w-3 h-3" />
+              </button>
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveWorldId('')}
+              className="px-3 py-1 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs text-slate-300"
+            >
+              Сменить мир
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: 'all', label: 'Все' },
+              { id: 'npc', label: 'NPC' },
+              { id: 'event', label: 'События' },
+              { id: 'location', label: 'Локации' }
+            ].map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setCategoryFilter(cat.id)}
+                className={`px-3 py-1 rounded-xl text-xs font-semibold border transition-all ${
+                  categoryFilter === cat.id
+                    ? 'bg-amber-500 border-amber-400 text-slate-950'
+                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                }`}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+            <div className="inline-flex items-center bg-slate-950 p-0.5 rounded-xl border border-slate-800">
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+                  viewMode === 'list'
+                    ? 'bg-amber-500 text-slate-950 shadow-sm'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <List className="w-3.5 h-3.5" />
+                <span>Список</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('atlas')}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+                  viewMode === 'atlas'
+                    ? 'bg-amber-500 text-slate-950 shadow-sm'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Network className="w-3.5 h-3.5" />
+                <span>Атлас связей</span>
+              </button>
+            </div>
+
+            <div className="relative flex-1 sm:w-56">
+              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Поиск по хронике..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {filteredEntries.length === 0 ? (
+        <div className="bg-slate-900/50 border border-dashed border-slate-800 rounded-2xl p-12 text-center space-y-2">
+          <Scroll className="w-10 h-10 text-slate-600 mx-auto" />
+          <p className="text-sm font-semibold text-slate-400">В летописи пока нет подходящих записей</p>
+          <p className="text-xs text-slate-500">
+            Нажмите «Добавить запись», чтобы сохранить первого NPC, город или важное событие кампании.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {viewMode === 'atlas' ? (
+            <div className="lg:col-span-7">
+              <LoreAtlasCanvas
+                entries={filteredEntries}
+                allEntries={loreEntries}
+                selectedEntryId={selectedEntry?.id || ''}
+                onSelectEntry={(id) => {
+                  setSelectedEntryId(id);
+                  setQuickLinkTargetId('');
+                  setQuickLinkLabel('');
+                }}
+                canEdit={isDM || loreEntries.some((item) => item.authorId === user?.uid)}
+                onCreateQuickLink={(srcId, tgtId) => handleCreateQuickLink(srcId, tgtId)}
+              />
+            </div>
+          ) : (
+            <div className="lg:col-span-4 bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-3.5 space-y-2 max-h-[680px] overflow-y-auto shadow-xl">
+              <div className="flex items-center justify-between px-1 pb-1 border-b border-slate-800/80">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Записи ({filteredEntries.length})
+                </span>
+                <span className="text-[10px] text-slate-500">Выберите для просмотра</span>
+              </div>
+
+              <div className="space-y-1.5">
+                {filteredEntries.map((item) => {
+                  const isSelected = selectedEntry?.id === item.id;
+                  const isNpc = item.category === 'npc';
+                  const isEvent = item.category === 'event';
+                  const linksCount = getConnectedItems(item).length;
+
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => setSelectedEntryId(item.id)}
+                      className={`w-full text-left p-2.5 rounded-xl border flex items-center gap-3 transition-all ${
+                        isSelected
+                          ? 'bg-amber-500/15 border-amber-500 text-amber-100 shadow-sm'
+                          : 'bg-slate-950/90 border-slate-800 hover:border-slate-700 text-slate-300'
+                      }`}
+                    >
+                      <div className="w-11 h-11 rounded-xl bg-slate-900 border border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
+                        {item.image ? (
+                          <img src={item.image} alt={item.name} className="w-full h-full object-cover" />
+                        ) : isNpc ? (
+                          <Users className="w-5 h-5 text-sky-400/70" />
+                        ) : isEvent ? (
+                          <Scroll className="w-5 h-5 text-amber-400/70" />
+                        ) : (
+                          <Compass className="w-5 h-5 text-emerald-400/70" />
+                        )}
+                      </div>
+
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-sm truncate">{item.name}</span>
+                          {item.isMain && (
+                            <Sparkles className="w-3 h-3 text-amber-400 shrink-0" title="Главная запись" />
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 text-[11px] text-slate-400 truncate mt-0.5">
+                          <span
+                            className={
+                              isNpc
+                                ? 'text-sky-400'
+                                : isEvent
+                                ? 'text-amber-400'
+                                : 'text-emerald-400'
+                            }
+                          >
+                            {isNpc ? 'NPC' : isEvent ? 'Событие' : 'Локация'}
+                          </span>
+                          {(item.origin || item.eraDate) && (
+                            <span className="truncate">• {item.origin || item.eraDate}</span>
+                          )}
+                          {linksCount > 0 && (
+                            <span className="text-amber-400/80 shrink-0 flex items-center gap-0.5">
+                              • <Link2 className="w-2.5 h-2.5" /> {linksCount}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {isNpc && (
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${
+                            item.status === 'alive'
+                              ? 'bg-emerald-400'
+                              : item.status === 'dead'
+                              ? 'bg-rose-500'
+                              : 'bg-slate-500'
+                          }`}
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className={viewMode === 'atlas' ? 'lg:col-span-5' : 'lg:col-span-8'}>
+            {selectedEntry ? (
+              (() => {
+                const isNpc = selectedEntry.category === 'npc';
+                const isEvent = selectedEntry.category === 'event';
+                const canModifyEntry = isDM || selectedEntry.authorId === user?.uid;
+                const availableLinkTargets = loreEntries.filter(
+                  (item) => item.id !== selectedEntry.id && !connectedIdsSet.has(item.id)
+                );
+
+                return (
+                  <div className="bg-slate-900 border border-amber-500/30 rounded-2xl overflow-hidden shadow-2xl">
+                    {selectedEntry.image && (
+                      <div className="w-full max-h-72 bg-slate-950 border-b border-slate-800 overflow-hidden flex items-center justify-center">
+                        <img
+                          src={selectedEntry.image}
+                          alt={selectedEntry.name}
+                          className="w-full max-h-72 object-cover"
+                        />
+                      </div>
+                    )}
+
+                    <div className="p-5 sm:p-6 space-y-5">
+                      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4">
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`px-2.5 py-0.5 rounded-md text-xs font-bold uppercase tracking-wider ${
+                                isNpc
+                                  ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
+                                  : isEvent
+                                  ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                                  : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                              }`}
+                            >
+                              {isNpc ? 'Персонаж (NPC)' : isEvent ? 'Событие хронологии' : 'Локация / Город'}
+                            </span>
+
+                            {selectedEntry.isMain && (
+                              <span className="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-semibold flex items-center gap-1">
+                                <Sparkles className="w-3 h-3" /> Главная
+                              </span>
+                            )}
+
+                            {isNpc && (
+                              <span
+                                className={`px-2.5 py-0.5 rounded-md text-xs font-semibold ${
+                                  selectedEntry.status === 'alive'
+                                    ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/30'
+                                    : selectedEntry.status === 'dead'
+                                    ? 'bg-rose-950 text-rose-400 border border-rose-500/30'
+                                    : 'bg-slate-800 text-slate-400'
+                                }`}
+                              >
+                                {selectedEntry.status === 'alive'
+                                  ? '● Жив'
+                                  : selectedEntry.status === 'dead'
+                                  ? '✝ Мертв'
+                                  : '? Неизвестно'}
+                              </span>
+                            )}
+
+                            {selectedEntry.eraDate && (
+                              <span className="px-2.5 py-0.5 rounded-md bg-slate-950 border border-slate-800 text-xs font-mono text-amber-300">
+                                {selectedEntry.eraDate}
+                              </span>
+                            )}
+                          </div>
+
+                          <h3 className="text-xl sm:text-2xl font-extrabold text-slate-100">
+                            {selectedEntry.name}
+                          </h3>
+
+                          {(selectedEntry.origin || selectedEntry.faction) && (
+                            <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm text-amber-400/90">
+                              {selectedEntry.origin && (
+                                <span className="flex items-center gap-1">
+                                  <Compass className="w-3.5 h-3.5" /> Откуда: {selectedEntry.origin}
+                                </span>
+                              )}
+                              {selectedEntry.faction && (
+                                <span className="flex items-center gap-1">
+                                  <Shield className="w-3.5 h-3.5" /> Фракция: {selectedEntry.faction}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {canModifyEntry && (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleMainEntry(selectedEntry)}
+                              className={`p-2 rounded-xl border text-xs transition-colors ${
+                                selectedEntry.isMain
+                                  ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                                  : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-400 hover:text-amber-300'
+                              }`}
+                              title={selectedEntry.isMain ? 'Убрать из главных записей' : 'Отметить как главную запись (крупнее на атласе)'}
+                            >
+                              <Sparkles className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => openEditModal(selectedEntry)}
+                              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold flex items-center gap-1.5"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" /> Изменить
+                            </button>
+                            <button
+                              onClick={() => handleDeleteEntry(selectedEntry.id)}
+                              className="p-2 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 text-rose-300 border border-rose-500/30"
+                              title="Удалить запись"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="space-y-2">
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                          История, характер и хроника
+                        </h4>
+                        <p className="text-sm text-slate-200 leading-relaxed whitespace-pre-line">
+                          {selectedEntry.description || 'Подробное описание пока не добавлено.'}
+                        </p>
+                      </div>
+
+                      {/* Связи между записями: переходы к локациям, NPC и квестам */}
+                      <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                            <Link2 className="w-3.5 h-3.5" /> Связи в хронике ({selectedConnections.length})
+                          </h4>
+                          {viewMode !== 'atlas' && loreEntries.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => setViewMode('atlas')}
+                              className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 flex items-center gap-1"
+                            >
+                              <Network className="w-3 h-3" /> Открыть на атласе
+                            </button>
+                          )}
+                        </div>
+
+                        {selectedConnections.length > 0 ? (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {selectedConnections.map(({ target, label }) => {
+                              const tNpc = target.category === 'npc';
+                              const tEvent = target.category === 'event';
+                              return (
+                                <div
+                                  key={target.id}
+                                  className="flex items-center gap-2 p-2 rounded-xl bg-slate-900 border border-slate-800 hover:border-amber-500/50 transition-all group"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => handleJumpToEntry(target.id)}
+                                    className="flex-1 min-w-0 flex items-center gap-2.5 text-left"
+                                  >
+                                    <div className="w-9 h-9 rounded-full bg-slate-950 border border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
+                                      {target.image ? (
+                                        <img
+                                          src={target.image}
+                                          alt={target.name}
+                                          className="w-full h-full object-cover"
+                                        />
+                                      ) : tNpc ? (
+                                        <Users className="w-4 h-4 text-sky-400" />
+                                      ) : tEvent ? (
+                                        <Scroll className="w-4 h-4 text-amber-400" />
+                                      ) : (
+                                        <Compass className="w-4 h-4 text-emerald-400" />
+                                      )}
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                      <div className="text-xs font-bold text-slate-100 group-hover:text-amber-300 truncate flex items-center gap-1">
+                                        <span className="truncate">{target.name}</span>
+                                        <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                                      </div>
+                                      <div className="text-[10px] text-slate-400 truncate">
+                                        <span
+                                          className={
+                                            tNpc
+                                              ? 'text-sky-400'
+                                              : tEvent
+                                              ? 'text-amber-400'
+                                              : 'text-emerald-400'
+                                          }
+                                        >
+                                          {tNpc ? 'NPC' : tEvent ? 'Событие' : 'Локация'}
+                                        </span>
+                                        {label && <span className="text-amber-300/90"> · {label}</span>}
+                                      </div>
+                                    </div>
+                                  </button>
+
+                                  {canModifyEntry && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveLinkBetween(selectedEntry.id, target.id)}
+                                      className="p-1 text-slate-500 hover:text-rose-400 shrink-0"
+                                      title="Убрать связь"
+                                    >
+                                      <X className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <p className="text-xs text-slate-500">
+                            Пока нет привязанных NPC, локаций или событий.
+                          </p>
+                        )}
+
+                        {canModifyEntry && availableLinkTargets.length > 0 && (
+                          <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center gap-2">
+                            <select
+                              value={quickLinkTargetId}
+                              onChange={(e) => setQuickLinkTargetId(e.target.value)}
+                              className="flex-1 min-w-[150px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                            >
+                              <option value="">Привязать запись...</option>
+                              {availableLinkTargets.map((cand) => (
+                                <option key={cand.id} value={cand.id}>
+                                  {cand.name} ({cand.category === 'npc' ? 'NPC' : cand.category === 'event' ? 'Событие' : 'Локация'})
+                                </option>
+                              ))}
+                            </select>
+                            <input
+                              type="text"
+                              maxLength={28}
+                              placeholder="Роль (напр. Хозяин, Квест)"
+                              value={quickLinkLabel}
+                              onChange={(e) => setQuickLinkLabel(e.target.value)}
+                              className="w-40 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                            />
+                            <button
+                              type="button"
+                              disabled={!quickLinkTargetId}
+                              onClick={async () => {
+                                await handleCreateQuickLink(
+                                  selectedEntry.id,
+                                  quickLinkTargetId,
+                                  quickLinkLabel
+                                );
+                                setQuickLinkTargetId('');
+                                setQuickLinkLabel('');
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-xs flex items-center gap-1"
+                            >
+                              <Plus className="w-3.5 h-3.5" /> Связать
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {selectedEntry.dmSecret && canModifyEntry && (
+                        <div className="p-4 rounded-2xl bg-purple-950/40 border border-purple-500/35 space-y-1.5">
+                          <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-purple-300">
+                            <EyeOff className="w-4 h-4" /> Тайна Мастера (скрыто от игроков)
+                          </div>
+                          <p className="text-xs sm:text-sm text-purple-100/90 leading-relaxed whitespace-pre-line">
+                            {selectedEntry.dmSecret}
+                          </p>
+                        </div>
+                      )}
+
+                      <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-500">
+                        <span>Летописец: {selectedEntry.authorName || 'Мастер'}</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()
+            ) : (
+              <div className="bg-slate-900/50 border border-dashed border-slate-800 rounded-2xl p-16 text-center space-y-2">
+                <BookOpen className="w-12 h-12 text-slate-700 mx-auto" />
+                <p className="text-sm font-semibold text-slate-400">
+                  {viewMode === 'atlas'
+                    ? 'Нажмите на любой кружок на атласе'
+                    : 'Выберите запись из списка слева'}
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <form
+            onSubmit={handleSaveEntry}
+            className="bg-slate-900 border border-amber-500/40 rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl my-8"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-amber-400">
+                {editingEntry ? 'Редактировать запись' : 'Новая запись в Хронику'}
+              </h3>
+              <button type="button" onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-3.5 bg-slate-950/90 border border-slate-800 rounded-xl p-3">
+              <div className="w-20 h-20 rounded-xl bg-slate-900 border border-amber-500/40 overflow-hidden flex items-center justify-center shrink-0">
+                {formState.image ? (
+                  <img src={formState.image} alt="" className="w-full h-full object-cover" />
+                ) : (
+                  <ImageIcon className="w-7 h-7 text-slate-600" />
+                )}
+              </div>
+
+              <div className="flex-1 space-y-2 min-w-0">
+                <div className="flex items-center gap-2">
+                  <label className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-amber-300 flex items-center gap-1.5 cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" /> Загрузить фото
+                    <input type="file" accept="image/*" onChange={handleLoreImageUpload} className="hidden" />
+                  </label>
+                  {formState.image && (
+                    <button
+                      type="button"
+                      onClick={() => setFormState({ ...formState, image: '' })}
+                      className="text-xs text-slate-500 hover:text-rose-400"
+                    >
+                      Удалить
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  placeholder="Или вставьте URL изображения..."
+                  value={formState.image?.startsWith('data:') ? '' : formState.image}
+                  onChange={(e) => setFormState({ ...formState, image: e.target.value })}
+                  className="w-full px-2.5 py-1 rounded-lg bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 text-xs text-slate-300 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs text-slate-400 block mb-1">Тип записи</label>
+                <select
+                  value={formState.category}
+                  onChange={(e) => setFormState({ ...formState, category: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                >
+                  <option value="npc">Персонаж (NPC)</option>
+                  <option value="event">Событие хронологии</option>
+                  <option value="location">Локация / Город</option>
+                </select>
+              </div>
+
+              {formState.category === 'npc' ? (
+                <div>
+                  <label className="text-xs text-slate-400 block mb-1">Текущий статус</label>
+                  <select
+                    value={formState.status}
+                    onChange={(e) => setFormState({ ...formState, status: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                  >
+                    <option value="alive">Жив</option>
+                    <option value="dead">Мертв</option>
+                    <option value="unknown">Неизвестно</option>
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <label className="text-xs text-slate-400 block mb-1">Дата / Эпоха / Сессия</label>
+                  <input
+                    type="text"
+                    placeholder="Напр. 1492 ЛД, Сессия #4"
+                    value={formState.eraDate}
+                    onChange={(e) => setFormState({ ...formState, eraDate: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="text-xs text-slate-400 block mb-1">
+                {formState.category === 'npc'
+                  ? 'Имя и титул NPC'
+                  : formState.category === 'event'
+                  ? 'Название события'
+                  : 'Название локации / города'}
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="Напр. Лорд Дагульт Неверембер или Невервинтер"
+                value={formState.name}
+                onChange={(e) => setFormState({ ...formState, name: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm font-semibold focus:outline-none focus:border-amber-500"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs text-slate-400 block mb-1">Откуда родом / Регион</label>
+                <input
+                  type="text"
+                  placeholder="Напр. Побережье Мечей"
+                  value={formState.origin}
+                  onChange={(e) => setFormState({ ...formState, origin: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-slate-400 block mb-1">Фракция / Гильдия</label>
+                <input
+                  type="text"
+                  placeholder="Напр. Альянс Лордов"
+                  value={formState.faction}
+                  onChange={(e) => setFormState({ ...formState, faction: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs text-slate-400 block mb-1">История, характер и заметки</label>
+              <textarea
+                rows={4}
+                placeholder="Подробная предыстория, мотивы, внешность или описание локации..."
+                value={formState.description}
+                onChange={(e) => setFormState({ ...formState, description: e.target.value })}
+                className="w-full p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
+              />
+            </div>
+
+            <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(formState.isMain)}
+                onChange={(e) => setFormState({ ...formState, isMain: e.target.checked })}
+                className="w-4 h-4 accent-amber-500 rounded"
+              />
+              <span className="text-xs text-amber-200 font-semibold flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                Главная запись (отображается крупнее на атласе связей)
+              </span>
+            </label>
+
+            {loreEntries.length > 0 && (
+              <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2.5">
+                <span className="text-xs font-semibold text-amber-300 flex items-center gap-1.5">
+                  <Link2 className="w-3.5 h-3.5" /> Привязать к записям хроники
+                </span>
+
+                {Array.isArray(formState.links) && formState.links.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {formState.links.map((lnk) => {
+                      const target = entryMap.get(lnk.targetId);
+                      if (!target) return null;
+                      return (
+                        <span
+                          key={lnk.targetId}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 border border-amber-500/30 text-xs text-slate-200"
+                        >
+                          <span className="font-semibold">{target.name}</span>
+                          {lnk.label && <span className="text-amber-300">({lnk.label})</span>}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFormState((prev) => ({
+                                ...prev,
+                                links: prev.links.filter((l) => l.targetId !== lnk.targetId)
+                              }))
+                            }
+                            className="text-slate-400 hover:text-rose-400"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={modalLinkTargetId}
+                    onChange={(e) => setModalLinkTargetId(e.target.value)}
+                    className="flex-1 min-w-[140px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200"
+                  >
+                    <option value="">Выберите NPC, локацию или событие...</option>
+                    {loreEntries
+                      .filter(
+                        (item) =>
+                          item.id !== editingEntry?.id &&
+                          !(formState.links || []).some((l) => l.targetId === item.id)
+                      )
+                      .map((cand) => (
+                        <option key={cand.id} value={cand.id}>
+                          {cand.name} ({cand.category === 'npc' ? 'NPC' : cand.category === 'event' ? 'Событие' : 'Локация'})
+                        </option>
+                      ))}
+                  </select>
+                  <input
+                    type="text"
+                    maxLength={28}
+                    placeholder="Связь (Хозяин, Квест...)"
+                    value={modalLinkLabel}
+                    onChange={(e) => setModalLinkLabel(e.target.value)}
+                    className="w-36 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200"
+                  />
+                  <button
+                    type="button"
+                    disabled={!modalLinkTargetId}
+                    onClick={() => {
+                      if (!modalLinkTargetId) return;
+                      setFormState((prev) => ({
+                        ...prev,
+                        links: [
+                          ...(prev.links || []),
+                          { targetId: modalLinkTargetId, label: modalLinkLabel.trim() }
+                        ]
+                      }));
+                      setModalLinkTargetId('');
+                      setModalLinkLabel('');
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-amber-300 text-xs font-semibold"
+                  >
+                    + Добавить
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {isDM && (
+              <div>
+                <label className="text-xs text-purple-300 flex items-center gap-1 mb-1">
+                  <EyeOff className="w-3.5 h-3.5" /> Тайна Мастера (игроки не увидят этот блок)
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="Скрытые мотивы, истинная личность, ловушки..."
+                  value={formState.dmSecret}
+                  onChange={(e) => setFormState({ ...formState, dmSecret: e.target.value })}
+                  className="w-full p-2.5 rounded-xl bg-purple-950/30 border border-purple-500/40 text-xs text-purple-100 focus:outline-none focus:border-purple-400"
+                />
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                className="px-4 py-2 rounded-xl text-xs text-slate-400 hover:text-white"
+              >
+                Отмена
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs"
+              >
+                Сохранить в летопись
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {isDM && partyRosterOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
+          <div className="bg-slate-900 border border-purple-500/40 rounded-3xl max-w-5xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl my-auto">
+            <div className="px-5 py-4 bg-slate-950/90 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-purple-500/20 border border-purple-500/40 flex items-center justify-center text-purple-300">
+                  <Users className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-amber-300 flex items-center gap-2">
+                    Листы персонажей игроков
+                    <span className="px-2 py-0.5 rounded-md bg-purple-950 border border-purple-500/40 text-purple-300 text-[10px] font-mono uppercase">
+                      Только чтение
+                    </span>
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    Просмотр характеристик, навыков, снаряжения и заклинаний участников без риска изменить лист
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={loadPartyPlayerSheets}
+                  disabled={partyRosterLoading}
+                  className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-amber-300 transition-colors"
+                >
+                  {partyRosterLoading ? 'Обновление...' : 'Обновить'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPartyRosterOpen(false)}
+                  className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {partyRosterLoading && partyCharactersList.length === 0 ? (
+              <div className="p-14 text-center text-xs text-slate-400">
+                Загрузка листов персонажей игроков...
+              </div>
+            ) : partyCharactersList.length === 0 ? (
+              <div className="p-14 text-center space-y-2">
+                <Users className="w-10 h-10 text-slate-700 mx-auto" />
+                <p className="text-sm font-semibold text-slate-400">
+                  В этом мире пока нет листов других игроков
+                </p>
+                <p className="text-xs text-slate-500 max-w-md mx-auto">
+                  Передайте игрокам код мира ({activeWorld.code || activeWorld.id}), чтобы они присоединились к хронике — после этого их листы персонажей сразу появятся здесь.
+                </p>
+              </div>
+            ) : (
+              <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-hidden">
+                <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-slate-800 p-3.5 space-y-2 overflow-y-auto bg-slate-950/50">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1">
+                    Персонажи ({partyCharactersList.length})
+                  </div>
+                  {partyCharactersList.map((c) => {
+                    const selected = inspectedChar?.id === c.id;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setInspectedCharId(c.id)}
+                        className={`w-full text-left p-3 rounded-xl border flex items-center gap-3 transition-all ${
+                          selected
+                            ? 'bg-amber-500/15 border-amber-500 text-amber-100'
+                            : 'bg-slate-900/90 border-slate-800 hover:border-slate-700 text-slate-300'
+                        }`}
+                      >
+                        <div className="w-10 h-10 rounded-xl bg-slate-950 border border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
+                          {c.avatar ? (
+                            <img src={c.avatar} alt={c.name} className="w-full h-full object-cover" />
+                          ) : (
+                            <Shield className="w-5 h-5 text-amber-400/70" />
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="font-bold text-sm truncate">
+                            {c.name || 'Безымянный'}
+                          </div>
+                          <div className="text-[11px] text-slate-400 truncate">
+                            {c.race || 'Раса'} • {c.className || 'Класс'} (ур. {c.level || 1})
+                          </div>
+                          <div className="text-[10px] text-purple-300/80 truncate mt-0.5">
+                            Игрок: {c.ownerName}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {inspectedChar && (
+                  <div className="lg:col-span-8 p-5 space-y-5 overflow-y-auto">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+                      <div className="flex items-center gap-3.5">
+                        <div className="w-14 h-14 rounded-2xl bg-slate-950 border-2 border-amber-500/40 overflow-hidden flex items-center justify-center shrink-0">
+                          {inspectedChar.avatar ? (
+                            <img
+                              src={inspectedChar.avatar}
+                              alt={inspectedChar.name}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <Shield className="w-7 h-7 text-amber-400/50" />
+                          )}
+                        </div>
+                        <div>
+                          <h4 className="text-xl font-extrabold text-amber-300">
+                            {inspectedChar.name || 'Безымянный'}
+                          </h4>
+                          <p className="text-xs text-slate-400">
+                            {inspectedChar.race} • {inspectedChar.className} • Уровень{' '}
+                            {inspectedChar.level || 1} • Игрок: {inspectedChar.ownerName}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                        {[
+                          { id: 'main', label: 'Статы и Бой' },
+                          { id: 'spells', label: `Заклинания (${(inspectedChar.spells || []).length})` },
+                          { id: 'story', label: 'История' }
+                        ].map((t) => (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => setInspectedSubTab(t.id)}
+                            className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                              inspectedSubTab === t.id
+                                ? 'bg-amber-500 text-slate-950'
+                                : 'text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            {t.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-center">
+                        <span className="text-[10px] uppercase text-slate-400 block">КД</span>
+                        <span className="text-lg font-extrabold font-mono text-sky-300">
+                          {inspectedChar.ac ?? 10}
+                        </span>
+                      </div>
+                      <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-center">
+                        <span className="text-[10px] uppercase text-slate-400 block">Хиты</span>
+                        <span className="text-lg font-extrabold font-mono text-rose-300">
+                          {inspectedChar.hpCurrent ?? 0}/{inspectedChar.hpMax ?? 0}
+                          {(inspectedChar.hpTemp || 0) > 0 && (
+                            <span className="text-xs text-sky-400 ml-1">+{inspectedChar.hpTemp}</span>
+                          )}
+                        </span>
+                      </div>
+                      <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-center">
+                        <span className="text-[10px] uppercase text-slate-400 block">Скорость</span>
+                        <span className="text-lg font-extrabold font-mono text-emerald-300">
+                          {inspectedChar.speed ?? 30} фт.
+                        </span>
+                      </div>
+                      <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-center">
+                        <span className="text-[10px] uppercase text-slate-400 block">Мастерство</span>
+                        <span className="text-lg font-extrabold font-mono text-amber-400">
+                          {formatMod(getProficiencyBonus(inspectedChar.level))}
+                        </span>
+                      </div>
+                    </div>
+
+                    {inspectedSubTab === 'main' && (
+                      <div className="space-y-4">
+                        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                          {ABILITIES.map((ab) => {
+                            const score = inspectedChar.stats?.[ab.key] ?? 10;
+                            const mod = getModifier(score);
+                            return (
+                              <div
+                                key={ab.key}
+                                className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-center"
+                              >
+                                <span className="text-[10px] font-bold text-slate-400 block">
+                                  {ab.short}
+                                </span>
+                                <span className="text-lg font-extrabold font-mono text-amber-400 block">
+                                  {formatMod(mod)}
+                                </span>
+                                <span className="text-[11px] font-mono text-slate-500">{score}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {(inspectedChar.classResources || []).length > 0 && (
+                          <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 space-y-2">
+                            <span className="text-xs font-bold uppercase tracking-wider text-amber-400 block">
+                              Ресурсы класса
+                            </span>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              {inspectedChar.classResources.map((res) => (
+                                <div
+                                  key={res.id}
+                                  className="flex items-center justify-between text-xs bg-slate-900/80 border border-slate-800 rounded-lg px-3 py-2"
+                                >
+                                  <span className="font-semibold text-slate-200 truncate">
+                                    {res.name}
+                                  </span>
+                                  <span className="font-mono font-bold text-amber-300 shrink-0 ml-2">
+                                    {res.current ?? 0}/{res.max ?? 1}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {(inspectedChar.attacks || []).length > 0 && (
+                          <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 space-y-2">
+                            <span className="text-xs font-bold uppercase tracking-wider text-amber-400 block">
+                              Атаки
+                            </span>
+                            <div className="space-y-1.5">
+                              {inspectedChar.attacks.map((atk) => (
+                                <div
+                                  key={atk.id}
+                                  className="flex items-center justify-between text-xs bg-slate-900/5 backdrop-blur-xl border border-amber-200/35/80 rounded-lg px-3 py-2"
+                                >
+                                  <div>
+                                    <span className="font-bold text-slate-200">{atk.name}</span>{' '}
+                                    <span className="text-[11px] text-slate-500">({atk.type})</span>
+                                  </div>
+                                  <div className="font-mono text-xs">
+                                    <span className="text-amber-300 font-bold mr-2">{atk.bonus}</span>
+                                    <span className="text-rose-300 font-bold">{atk.damage}</span>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 space-y-1.5">
+                            <span className="text-xs font-bold uppercase tracking-wider text-amber-400 block">
+                              Снаряжение и Монеты
+                            </span>
+                            <div className="text-[11px] font-mono text-amber-300">
+                              ПМ: {inspectedChar.currency?.pp || 0} • ЗМ: {inspectedChar.currency?.gp || 0} •
+                              СМ: {inspectedChar.currency?.sp || 0} • ММ: {inspectedChar.currency?.cp || 0}
+                            </div>
+                            <div
+                              className="text-xs text-slate-300 leading-relaxed"
+                              dangerouslySetInnerHTML={{
+                                __html: inspectedChar.equipment || '<span class="text-slate-500">Пусто</span>'
+                              }}
+                            />
+                          </div>
+
+                          <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 space-y-1.5">
+                            <span className="text-xs font-bold uppercase tracking-wider text-amber-400 block">
+                              Способности и Черты
+                            </span>
+                            <div
+                              className="text-xs text-slate-300 leading-relaxed"
+                              dangerouslySetInnerHTML={{
+                                __html: inspectedChar.features || '<span class="text-slate-500">Не указаны</span>'
+                              }}
+                            />
+                            {inspectedChar.feats && (
+                              <div
+                                className="text-xs text-purple-200/90 leading-relaxed pt-2 border-t border-slate-800"
+                                dangerouslySetInnerHTML={{ __html: inspectedChar.feats }}
+                              />
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {inspectedSubTab === 'spells' && (
+                      <div className="space-y-3">
+                        {(inspectedChar.spells || []).length === 0 ? (
+                          <p className="text-xs text-slate-500 py-8 text-center">
+                            У персонажа нет записанных заклинаний.
+                          </p>
+                        ) : (
+                          (inspectedChar.spells || []).map((sp) => (
+                            <div
+                              key={sp.id}
+                              className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-1.5"
+                            >
+                              <div className="flex items-center justify-between">
+                                <span className="font-bold text-sm text-purple-300">{sp.name}</span>
+                                <span className="text-[11px] font-mono text-slate-400">
+                                  {Number(sp.level) === 0 ? 'Заговор' : `${sp.level} круг`} • {sp.school}
+                                </span>
+                              </div>
+                              <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-line">
+                                {sp.description}
+                              </p>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
+
+                    {inspectedSubTab === 'story' && (
+                      <div className="space-y-3 text-xs text-slate-300">
+                        <div className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-1">
+                          <span className="font-bold text-emerald-400 block">Цели и Задачи</span>
+                          <p className="whitespace-pre-line">{inspectedChar.goals || 'Не указаны'}</p>
+                        </div>
+                        <div className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-1">
+                          <span className="font-bold text-amber-400 block">История персонажа</span>
+                          <p className="whitespace-pre-line leading-relaxed">
+                            {inspectedChar.backstory || 'История пока не написана.'}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

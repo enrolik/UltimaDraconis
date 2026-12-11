@@ -1,0 +1,246 @@
+export const ABILITIES = [
+  { key: 'str', label: 'Сила', short: 'СИЛ' },
+  { key: 'dex', label: 'Ловкость', short: 'ЛОВ' },
+  { key: 'con', label: 'Телосложение', short: 'ТЕЛ' },
+  { key: 'int', label: 'Интеллект', short: 'ИНТ' },
+  { key: 'wis', label: 'Мудрость', short: 'МДР' },
+  { key: 'cha', label: 'Харизма', short: 'ХАР' },
+];
+
+export const SKILLS = [
+  { key: 'acrobatics', label: 'Акробатика', ability: 'dex' },
+  { key: 'animalHandling', label: 'Уход за животными', ability: 'wis' },
+  { key: 'arcana', label: 'Магия', ability: 'int' },
+  { key: 'athletics', label: 'Атлетика', ability: 'str' },
+  { key: 'deception', label: 'Обман', ability: 'cha' },
+  { key: 'history', label: 'История', ability: 'int' },
+  { key: 'insight', label: 'Проницательность', ability: 'wis' },
+  { key: 'intimidation', label: 'Запугивание', ability: 'cha' },
+  { key: 'investigation', label: 'Анализ', ability: 'int' },
+  { key: 'medicine', label: 'Медицина', ability: 'wis' },
+  { key: 'nature', label: 'Природа', ability: 'int' },
+  { key: 'perception', label: 'Внимательность', ability: 'wis' },
+  { key: 'performance', label: 'Выступление', ability: 'cha' },
+  { key: 'persuasion', label: 'Убеждение', ability: 'cha' },
+  { key: 'religion', label: 'Религия', ability: 'int' },
+  { key: 'sleightOfHand', label: 'Ловкость рук', ability: 'dex' },
+  { key: 'stealth', label: 'Скрытность', ability: 'dex' },
+  { key: 'survival', label: 'Выживание', ability: 'wis' },
+];
+
+export const SPELL_SCHOOLS = [
+  'Воплощение',
+  'Ограждение',
+  'Прорицание',
+  'Иллюзия',
+  'Некромантия',
+  'Преобразование',
+  'Очарование',
+  'Вызов'
+];
+
+export const DAMAGE_TYPES = [
+  'Рубящий',
+  'Колющий',
+  'Дробящий',
+  'Огонь',
+  'Холод',
+  'Электричество',
+  'Кислота',
+  'Яд',
+  'Некротический',
+  'Излучение',
+  'Психический',
+  'Силовое поле',
+  'Звук'
+];
+
+export const RICH_TEXT_COLORS = [
+  { label: 'Светлый', hex: '#e2e8f0' },
+  { label: 'Золотой', hex: '#fbbf24' },
+  { label: 'Алый', hex: '#fb7185' },
+  { label: 'Изумрудный', hex: '#34d399' },
+  { label: 'Небесный', hex: '#38bdf8' },
+  { label: 'Аметистовый', hex: '#c084fc' }
+];
+
+export const CLASS_RESOURCE_PRESETS = [
+  { name: 'Второе дыхание', max: 1, resetOn: 'short' },
+  { name: 'Всплеск действий', max: 1, resetOn: 'short' },
+  { name: 'Ярость', max: 2, resetOn: 'long' },
+  { name: 'Очки Ки', max: 2, resetOn: 'short' },
+  { name: 'Единицы чародейства', max: 2, resetOn: 'long' },
+  { name: 'Вдохновение барда', max: 3, resetOn: 'long' },
+  { name: 'Божественный канал', max: 1, resetOn: 'short' },
+  { name: 'Наложение рук (хиты)', max: 5, resetOn: 'long' },
+  { name: 'Дикий облик', max: 2, resetOn: 'short' }
+];
+
+export const AOE_COLORS = [
+  { name: 'Огненный оранжевый', hex: '#f97316' },
+  { name: 'Ледяной голубой', hex: '#38bdf8' },
+  { name: 'Ядовитый зелёный', hex: '#22c55e' },
+  { name: 'Некротический фиолетовый', hex: '#a855f7' },
+  { name: 'Золотой свет', hex: '#eab308' },
+  { name: 'Кроваво-красный', hex: '#ef4444' },
+  { name: 'Белый', hex: '#f8fafc' }
+];
+
+export const TOKEN_CONDITIONS = [
+  {
+    id: 'blinded',
+    label: 'Ослеплён',
+    short: 'Слеп',
+    icon: '🙈',
+    badgeClass: 'bg-slate-800 border-slate-500 text-slate-200',
+    ruleHint: 'D&D 5e: не видит карту и окружение, проваливает проверки зрения; атаки с помехой, атаки по нему с преимуществом.'
+  },
+  {
+    id: 'poisoned',
+    label: 'Отравлен',
+    short: 'Яд',
+    icon: '🤢',
+    badgeClass: 'bg-emerald-950 border-emerald-500 text-emerald-300',
+    ruleHint: 'D&D 5e: помеха на броски атаки и проверки характеристик.'
+  },
+  {
+    id: 'prone',
+    label: 'Сбит с ног',
+    short: 'Лежит',
+    icon: '🛌',
+    badgeClass: 'bg-amber-950 border-amber-500 text-amber-300',
+    ruleHint: 'D&D 5e: может только ползать (встать — половина скорости); помеха на атаки, ближние атаки по нему с преимуществом.'
+  },
+  {
+    id: 'concentration',
+    label: 'Концентрация',
+    short: 'Конц.',
+    icon: '🔮',
+    badgeClass: 'bg-purple-950 border-purple-500 text-purple-300',
+    ruleHint: 'D&D 5e: при получении урона спасбросок ТЕЛ (Сл 10 или половина урона).'
+  },
+  {
+    id: 'cover',
+    label: 'Укрытие',
+    short: 'Укр.',
+    icon: '🛡️',
+    badgeClass: 'bg-sky-950 border-sky-500 text-sky-300',
+    ruleHint: 'D&D 5e: +2 к КД и спасброскам Ловкости (1/2) или +5 (3/4).'
+  },
+  {
+    id: 'invisible',
+    label: 'Невидимка',
+    short: 'Невид.',
+    icon: '👻',
+    badgeClass: 'bg-indigo-950 border-indigo-400 text-indigo-200',
+    ruleHint: 'D&D 5e: скрыт от глаз противников; его атаки с преимуществом, атаки по нему с помехой.'
+  }
+];
+
+export const DEFAULT_SPELL_SLOTS = {
+  1: { max: 2, used: 0 },
+  2: { max: 0, used: 0 },
+  3: { max: 0, used: 0 },
+  4: { max: 0, used: 0 },
+  5: { max: 0, used: 0 },
+  6: { max: 0, used: 0 },
+  7: { max: 0, used: 0 },
+  8: { max: 0, used: 0 },
+  9: { max: 0, used: 0 }
+};
+
+export const DEFAULT_CHARACTER = {
+  name: 'Новый Герой',
+  race: 'Человек',
+  className: 'Воин',
+  level: 1,
+  background: 'Солдат',
+  alignment: 'Законно-добрый',
+  avatar: '',
+  ac: 16,
+  initiativeBonus: 0,
+  speed: 30,
+  inspiration: false,
+  hpMax: 12,
+  hpCurrent: 12,
+  hpTemp: 0,
+  hitDice: '1к10',
+  deathSaves: { successes: 0, failures: 0 },
+  stats: { str: 16, dex: 14, con: 14, int: 10, wis: 12, cha: 8 },
+  saveProfs: { str: true, dex: false, con: true, int: false, wis: false, cha: false },
+  skillProfs: { athletics: true, intimidation: true, perception: true },
+  attacks: [
+    { id: '1', name: 'Длинный меч', bonus: '+5', damage: '1d8+3', type: 'Рубящий' },
+    { id: '2', name: 'Длинный лук', bonus: '+4', damage: '1d8+2', type: 'Колющий' }
+  ],
+  classResources: [
+    { id: 'res_1', name: 'Второе дыхание', current: 1, max: 1, resetOn: 'short' }
+  ],
+  spellcastingAbility: 'none',
+  spellSlots: DEFAULT_SPELL_SLOTS,
+  spells: [
+    {
+      id: 'sp_1',
+      name: 'Огненный снаряд',
+      level: 0,
+      school: 'Воплощение',
+      castingTime: '1 действие',
+      range: '120 фт.',
+      components: 'В, С',
+      duration: 'Мгновенная',
+      prepared: true,
+      concentration: false,
+      isAttack: true,
+      damageDice: '1d10',
+      description: 'Вы мечете сгусток огня в существо или объект в пределах дистанции. При попадании цель получает 1к10 урона огнём.'
+    },
+    {
+      id: 'sp_2',
+      name: 'Огненный шар',
+      level: 3,
+      school: 'Воплощение',
+      castingTime: '1 действие',
+      range: '150 фт. (Сфера 20 фт.)',
+      components: 'В, С, М',
+      duration: 'Мгновенная',
+      prepared: true,
+      concentration: false,
+      isAttack: false,
+      damageDice: '8d6',
+      description: 'Яркий луч устремляется из вашего указательного пальца в точку в пределах дистанции и взрывается пламенем в сфере радиусом 20 футов. Спасбросок Ловкости.'
+    }
+  ],
+  currency: { gp: 15, sp: 40, cp: 0 },
+  size: 'Средний',
+  equipment: 'Кольчуга, щит, длинный меч, длинный лук, 20 стрел, набор путешественника.',
+  features: 'Боевой стиль: Оборона (+1 к КД в доспехах).\nВторое дыхание: бонусным действием восстановить 1к10 + уровень хитов.',
+  feats: '',
+  notes: 'Ищет пропавший фамильный клинок в землях Невервинтера.',
+  personalityTraits: '',
+  ideals: '',
+  bonds: '',
+  flaws: '',
+  otherProficiencies: 'Все доспехи, щиты, простое и воинское оружие.',
+  languages: 'Общий',
+  allies: '',
+  goals: '',
+  backstory: '',
+  appearance: {
+    age: '',
+    height: '',
+    weight: '',
+    eyes: '',
+    skin: '',
+    hair: ''
+  }
+};
+
+export const WEATHER_PRESETS = [
+  { id: 'none', label: 'Ясно' },
+  { id: 'rain', label: 'Дождь' },
+  { id: 'storm', label: 'Гроза' },
+  { id: 'snow', label: 'Снег' },
+  { id: 'fog', label: 'Туман' },
+  { id: 'embers', label: 'Пепел и искры' },
+  { id: 'night', label: 'Ночь / Сумерки' }
+];
