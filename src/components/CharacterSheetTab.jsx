@@ -569,6 +569,7 @@ export default function CharacterSheetTab({
                     color={activeChar.tokenColor || '#38bdf8'}
                     tokenFrame={activeChar.tokenFrame || 'default'}
                     customFrameUrl={activeChar.tokenCustomFrame || ''}
+                    frameScale={activeChar.tokenFrameScale ?? 1}
                     imageScale={activeChar.tokenImageScale ?? 1}
                     imageX={activeChar.tokenImageX ?? 0}
                     imageY={activeChar.tokenImageY ?? 0}
@@ -645,6 +646,39 @@ export default function CharacterSheetTab({
                   </label>
                 </div>
               )}
+
+              {(activeChar.tokenFrame || 'default') !== 'default' &&
+                (activeChar.tokenFrame || 'default') !== 'none' && (
+                  <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-semibold text-slate-300">Размер рамки</span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-amber-300">
+                          {Math.round((activeChar.tokenFrameScale ?? 1) * 100)}%
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onUpdateChar({ tokenFrameScale: 1 })}
+                          className="text-[10px] text-slate-400 hover:text-amber-300 flex items-center gap-0.5"
+                          title="Сбросить размер рамки"
+                        >
+                          <RotateCcw className="w-3 h-3" /> 100%
+                        </button>
+                      </div>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.65}
+                      max={1.75}
+                      step={0.02}
+                      value={activeChar.tokenFrameScale ?? 1}
+                      onChange={(e) =>
+                        onUpdateChar({ tokenFrameScale: parseFloat(e.target.value) })
+                      }
+                      className="w-full h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                    />
+                  </div>
+                )}
             </div>
 
             {/* Цвет контура */}

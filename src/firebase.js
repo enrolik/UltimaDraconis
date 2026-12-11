@@ -3,13 +3,13 @@ import { getAuth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 
 const firebaseConfig = {
-  apiKey: "AIzaSyAVrtGz0518rVO6lvHb67i3lwHq4rvyehg",
-  authDomain: "arcane-table-dnd.firebaseapp.com",
-  projectId: "arcane-table-dnd",
-  storageBucket: "arcane-table-dnd.firebasestorage.app",
-  messagingSenderId: "155848196322",
-  appId: "1:155848196322:web:b29acf2182de5bf3251ebb",
-  measurementId: "G-FZ2PCVZD6P"
+  apiKey: "AIzaSyBzHj3RhtE1061mk8Qn9Z5bkiqAIJ63FhQ",
+  authDomain: "ultimadraconis.firebaseapp.com",
+  projectId: "ultimadraconis",
+  storageBucket: "ultimadraconis.firebasestorage.app",
+  messagingSenderId: "663193228024",
+  appId: "1:663193228024:web:66e59d2ddd79d76759a10d",
+  measurementId: "G-TL7TCM6Z59"
 };
 
 export const app = initializeApp(firebaseConfig);

@@ -158,6 +158,7 @@ export const DEFAULT_CHARACTER = {
   alignment: 'Законно-добрый',
   avatar: '',
   tokenFrame: 'default',
+  tokenFrameScale: 1,
   tokenColor: '#38bdf8',
   tokenCustomFrame: '',
   tokenImageScale: 1,

@@ -7,7 +7,8 @@ import {
   LogOut, DoorOpen, Image as ImageIcon, CloudRain, Volume2, VolumeX, X,
   BookOpen, Skull, Sword, Crown, Check, Trash2, Upload, Eye,
   Users, Copy, EyeOff, Move, Ruler, Pencil, Circle, Triangle, Minus,
-  Square, Grid, ZoomOut, ZoomIn, RotateCcw, SkipForward, MessageSquare, Settings, Crosshair
+  Square, Grid, ZoomOut, ZoomIn, RotateCcw, SkipForward, MessageSquare, Settings, Crosshair,
+  SlidersHorizontal
 } from 'lucide-react';
 import { db, appId } from '../firebase.js';
 import {
@@ -469,6 +470,7 @@ export default function VttBattleTab({
     avatar: '',
     color: '#ef4444',
     tokenFrame: 'default',
+    tokenFrameScale: 1,
     tokenCustomFrame: '',
     size: 1,
     hp: 7,
@@ -483,6 +485,9 @@ export default function VttBattleTab({
   const bestiaryDropdownRef = useRef(null);
   const [selectedQueueTokenId, setSelectedQueueTokenId] = useState(null);
   const [selectedMapTokenId, setSelectedMapTokenId] = useState(null);
+  const [leftDockPanel, setLeftDockPanel] = useState(null);
+  const [mapSettingsTab, setMapSettingsTab] = useState('maps');
+  const [enemyModalOpen, setEnemyModalOpen] = useState(false);
   const [queuePopoverPos, setQueuePopoverPos] = useState({ bottom: 96, left: 0 });
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [mapImageBounds, setMapImageBounds] = useState(null);
@@ -490,13 +495,17 @@ export default function VttBattleTab({
   const tokenClickCandidateRef = useRef(null);
 
   useEffect(() => {
-    if (!selectedMapTokenId) return;
+    if (!selectedMapTokenId && !leftDockPanel && !enemyModalOpen) return;
     const handleEsc = (e) => {
-      if (e.key === 'Escape') setSelectedMapTokenId(null);
+      if (e.key === 'Escape') {
+        setSelectedMapTokenId(null);
+        setLeftDockPanel(null);
+        setEnemyModalOpen(false);
+      }
     };
     window.addEventListener('keydown', handleEsc);
     return () => window.removeEventListener('keydown', handleEsc);
-  }, [selectedMapTokenId]);
+  }, [selectedMapTokenId, leftDockPanel, enemyModalOpen]);
 
   useEffect(() => {
     if (!roomData?.mapImage) {
@@ -693,6 +702,7 @@ export default function VttBattleTab({
           avatar: activeChar.avatar || '',
           color: activeChar.tokenColor || '#38bdf8',
           tokenFrame: activeChar.tokenFrame || 'default',
+          tokenFrameScale: activeChar.tokenFrameScale ?? 1,
           tokenCustomFrame: activeChar.tokenCustomFrame || '',
           tokenImageScale: activeChar.tokenImageScale ?? 1,
           tokenImageX: activeChar.tokenImageX ?? 0,
@@ -730,6 +740,7 @@ export default function VttBattleTab({
         avatar: activeChar.avatar || '',
         color: activeChar.tokenColor || '#38bdf8',
         tokenFrame: activeChar.tokenFrame || 'default',
+        tokenFrameScale: activeChar.tokenFrameScale ?? 1,
         tokenCustomFrame: activeChar.tokenCustomFrame || '',
         tokenImageScale: activeChar.tokenImageScale ?? 1,
         tokenImageX: activeChar.tokenImageX ?? 0,
@@ -911,6 +922,7 @@ export default function VttBattleTab({
       avatar: enemyForm.avatar || '',
       color: enemyForm.color || '#ef4444',
       tokenFrame: enemyForm.tokenFrame || 'default',
+      tokenFrameScale: Number(enemyForm.tokenFrameScale) || 1,
       tokenCustomFrame: enemyForm.tokenCustomFrame || '',
       tokenShowName: true,
       tokenShowHp: true,
@@ -927,6 +939,7 @@ export default function VttBattleTab({
     });
     setEnemyForm((prev) => ({ ...prev, avatar: '' }));
     setSelectedBestiaryId('');
+    setEnemyModalOpen(false);
     showToast(`Добавлен токен: ${enemyForm.name}`);
   };
 
@@ -951,6 +964,7 @@ export default function VttBattleTab({
       avatar: monster.avatar || '',
       color: prev.color || '#ef4444',
       tokenFrame: prev.tokenFrame || 'default',
+      tokenFrameScale: prev.tokenFrameScale ?? 1,
       tokenCustomFrame: prev.tokenCustomFrame || '',
       size: sizeNum,
       hp: Number(monster.hp) || 10,
@@ -2125,6 +2139,7 @@ export default function VttBattleTab({
                       color={t.color || (t.type === 'enemy' ? '#ef4444' : '#38bdf8')}
                       tokenFrame={t.tokenFrame || 'default'}
                       customFrameUrl={t.tokenCustomFrame || ''}
+                      frameScale={t.tokenFrameScale ?? 1}
                       imageScale={t.tokenImageScale ?? 1}
                       imageX={t.tokenImageX ?? 0}
                       imageY={t.tokenImageY ?? 0}
@@ -2510,10 +2525,423 @@ export default function VttBattleTab({
               )}
             </div>
 
+            {/* Левая центральная панель навигации (Мастер) */}
+            {isDmModeActive && (
+              <>
+                <div
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onTouchStart={(e) => e.stopPropagation()}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 z-[25] flex flex-col gap-1.5 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 p-1.5 rounded-2xl shadow-2xl"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLeftDockPanel((prev) =>
+                        prev === 'map_settings' ? null : 'map_settings'
+                      );
+                    }}
+                    title="Настройки карты и тактической сетки"
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
+                      leftDockPanel === 'map_settings'
+                        ? 'bg-purple-500/25 border border-purple-400 text-purple-200 shadow-sm'
+                        : 'text-slate-300 hover:bg-slate-800 hover:text-amber-300 border border-transparent'
+                    }`}
+                  >
+                    <SlidersHorizontal className="w-4 h-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLeftDockPanel(null);
+                      setEnemyModalOpen(true);
+                    }}
+                    title="Добавить существо или врага на карту"
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
+                      enemyModalOpen
+                        ? 'bg-rose-500/25 border border-rose-400 text-rose-200 shadow-sm'
+                        : 'text-slate-300 hover:bg-slate-800 hover:text-rose-300 border border-transparent'
+                    }`}
+                  >
+                    <Skull className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {leftDockPanel === 'map_settings' && (
+                  <div
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onTouchStart={(e) => e.stopPropagation()}
+                    className="absolute left-16 top-1/2 -translate-y-1/2 z-30 w-[calc(100vw-80px)] max-w-[348px] max-h-[68vh] flex flex-col bg-slate-900/95 backdrop-blur-xl border border-purple-500/40 rounded-2xl shadow-2xl overflow-hidden text-slate-100"
+                  >
+                    <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-slate-800 shrink-0">
+                      <span className="text-xs font-bold uppercase tracking-wider text-purple-300 flex items-center gap-1.5">
+                        <Settings className="w-3.5 h-3.5" /> Карта и сетка
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setLeftDockPanel(null)}
+                        className="p-1 rounded-lg text-slate-400 hover:text-white"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-1 p-1.5 bg-slate-950/70 border-b border-slate-800 shrink-0">
+                      {[
+                        { id: 'maps', label: 'Карта', icon: ImageIcon },
+                        { id: 'grid', label: 'Сетка', icon: Grid },
+                        { id: 'weather', label: 'Погода', icon: CloudRain }
+                      ].map((tabItem) => {
+                        const TabIcon = tabItem.icon;
+                        const active = mapSettingsTab === tabItem.id;
+                        return (
+                          <button
+                            key={tabItem.id}
+                            type="button"
+                            onClick={() => setMapSettingsTab(tabItem.id)}
+                            className={`px-2 py-1.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 transition-all ${
+                              active
+                                ? 'bg-purple-500/20 border border-purple-400/50 text-purple-200'
+                                : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                            }`}
+                          >
+                            <TabIcon className="w-3.5 h-3.5" />
+                            <span>{tabItem.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="p-3 space-y-3 overflow-y-auto">
+                      {mapSettingsTab === 'maps' && (
+                        <>
+                          <div className="space-y-2">
+                            <input
+                              type="text"
+                              placeholder="Название карты (Таверна, Лес...)"
+                              value={newMapTitle}
+                              onChange={(e) => setNewMapTitle(e.target.value)}
+                              className="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
+                            />
+                            <input
+                              type="text"
+                              placeholder="URL изображения карты (https://...)"
+                              value={mapUrlInput}
+                              onChange={(e) => setMapUrlInput(e.target.value)}
+                              className="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
+                            />
+                            <div className="flex items-center gap-2">
+                              <label className="flex-1 px-3 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-amber-300 flex items-center justify-center gap-1.5 cursor-pointer">
+                                <Upload className="w-3.5 h-3.5" /> Файл
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  onChange={handleMapFileUpload}
+                                  className="hidden"
+                                />
+                              </label>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  if (!mapUrlInput.trim()) return;
+                                  await saveMapToLibrary(mapUrlInput, newMapTitle);
+                                  setMapUrlInput('');
+                                }}
+                                className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shrink-0"
+                              >
+                                + Добавить
+                              </button>
+                            </div>
+                          </div>
+
+                          {(roomData.maps || []).length > 0 ? (
+                            <div className="space-y-1.5 pt-2 border-t border-slate-800">
+                              <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                                Карты лобби ({(roomData.maps || []).length})
+                              </div>
+                              <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+                                {(roomData.maps || []).map((m, idx) => {
+                                  const isActive =
+                                    roomData.activeMapId
+                                      ? roomData.activeMapId === m.id
+                                      : roomData.mapImage === m.image;
+                                  return (
+                                    <div
+                                      key={m.id || idx}
+                                      className={`flex items-center justify-between gap-2 rounded-xl border px-2 py-1.5 transition-all ${
+                                        isActive
+                                          ? 'bg-amber-500/20 border-amber-500 text-amber-200'
+                                          : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                                      }`}
+                                    >
+                                      <button
+                                        type="button"
+                                        onClick={() => handleSelectSavedMap(m)}
+                                        className="flex items-center gap-2 text-left min-w-0 flex-1"
+                                      >
+                                        {m.image ? (
+                                          <img
+                                            src={m.image}
+                                            alt={m.title}
+                                            className="w-8 h-8 rounded-lg object-cover border border-slate-700 shrink-0"
+                                          />
+                                        ) : (
+                                          <div className="w-8 h-8 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-center shrink-0">
+                                            <ImageIcon className="w-4 h-4 text-slate-500" />
+                                          </div>
+                                        )}
+                                        <div className="min-w-0">
+                                          <div className="text-xs font-bold truncate">{m.title}</div>
+                                          <div className="text-[10px] opacity-75">
+                                            {isActive ? 'Активна' : 'Выбрать'}
+                                          </div>
+                                        </div>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteSavedMap(m.id)}
+                                        className="p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-slate-900 shrink-0"
+                                        title="Удалить карту"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          ) : (
+                            <p className="text-[11px] text-slate-500 pt-1">
+                              Добавьте карту по ссылке или загрузите файл с устройства.
+                            </p>
+                          )}
+                        </>
+                      )}
+
+                      {mapSettingsTab === 'grid' && (
+                        <>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => updateRoomSettings({ gridEnabled: !roomData.gridEnabled })}
+                              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition-colors ${
+                                roomData.gridEnabled
+                                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
+                                  : 'bg-slate-950 border-slate-800 text-slate-400'
+                              }`}
+                            >
+                              Сетка: {roomData.gridEnabled ? 'Вкл' : 'Скрыта'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setSnapToGrid(!snapToGrid)}
+                              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition-colors ${
+                                snapToGrid
+                                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
+                                  : 'bg-slate-950 border-slate-800 text-slate-400'
+                              }`}
+                            >
+                              Магнит: {snapToGrid ? 'Вкл' : 'Выкл'}
+                            </button>
+                          </div>
+
+                          <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="text-slate-400">Размер клетки</span>
+                              <span className="font-mono font-bold text-amber-400">
+                                {Number(roomData.gridSize) || 50} px
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={20}
+                              max={160}
+                              step={1}
+                              value={Number(roomData.gridSize) || 50}
+                              onChange={(e) =>
+                                updateRoomSettings({ gridSize: parseInt(e.target.value, 10) })
+                              }
+                              className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-500"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-2 space-y-1">
+                              <div className="flex items-center justify-between text-[10px]">
+                                <span className="text-slate-400">Сдвиг X</span>
+                                <button
+                                  type="button"
+                                  onClick={() => updateRoomSettings({ gridOffsetX: 0 })}
+                                  className="font-mono font-bold text-amber-400 hover:underline"
+                                  title="Сбросить на 0"
+                                >
+                                  {Number(roomData.gridOffsetX) || 0}
+                                </button>
+                              </div>
+                              <input
+                                type="range"
+                                min={-150}
+                                max={150}
+                                step={1}
+                                value={Number(roomData.gridOffsetX) || 0}
+                                onChange={(e) =>
+                                  updateRoomSettings({ gridOffsetX: parseInt(e.target.value, 10) })
+                                }
+                                className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-500"
+                              />
+                            </div>
+
+                            <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-2 space-y-1">
+                              <div className="flex items-center justify-between text-[10px]">
+                                <span className="text-slate-400">Сдвиг Y</span>
+                                <button
+                                  type="button"
+                                  onClick={() => updateRoomSettings({ gridOffsetY: 0 })}
+                                  className="font-mono font-bold text-amber-400 hover:underline"
+                                  title="Сбросить на 0"
+                                >
+                                  {Number(roomData.gridOffsetY) || 0}
+                                </button>
+                              </div>
+                              <input
+                                type="range"
+                                min={-150}
+                                max={150}
+                                step={1}
+                                value={Number(roomData.gridOffsetY) || 0}
+                                onChange={(e) =>
+                                  updateRoomSettings({ gridOffsetY: parseInt(e.target.value, 10) })
+                                }
+                                className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-500"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 space-y-2">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="text-slate-400">Цвет и прозрачность</span>
+                              <span className="font-mono font-bold text-amber-400">
+                                {Math.round((roomData.gridOpacity ?? 0.35) * 100)}%
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {[
+                                { label: 'Золотой', hex: '#f59e0b' },
+                                { label: 'Белый', hex: '#f8fafc' },
+                                { label: 'Чёрный', hex: '#020617' },
+                                { label: 'Небесный', hex: '#38bdf8' },
+                                { label: 'Изумрудный', hex: '#10b981' },
+                                { label: 'Алый', hex: '#ef4444' },
+                                { label: 'Фиолетовый', hex: '#a855f7' }
+                              ].map((presetColor) => {
+                                const active =
+                                  (roomData.gridColor || '#f59e0b').toLowerCase() ===
+                                  presetColor.hex;
+                                return (
+                                  <button
+                                    key={presetColor.hex}
+                                    type="button"
+                                    title={presetColor.label}
+                                    onClick={() =>
+                                      updateRoomSettings({ gridColor: presetColor.hex })
+                                    }
+                                    style={{ backgroundColor: presetColor.hex }}
+                                    className={`w-5 h-5 rounded-full border transition-transform ${
+                                      active
+                                        ? 'border-white scale-115 ring-2 ring-amber-400/70'
+                                        : 'border-slate-600 hover:scale-110'
+                                    }`}
+                                  />
+                                );
+                              })}
+                              <label
+                                title="Свой RGB-цвет"
+                                className="ml-auto px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-semibold text-slate-300 flex items-center gap-1 cursor-pointer"
+                              >
+                                <span>RGB</span>
+                                <input
+                                  type="color"
+                                  value={roomData.gridColor || '#f59e0b'}
+                                  onChange={(e) =>
+                                    updateRoomSettings({ gridColor: e.target.value })
+                                  }
+                                  className="w-4 h-4 rounded-full bg-transparent border-0 p-0 cursor-pointer"
+                                />
+                              </label>
+                            </div>
+                            <input
+                              type="range"
+                              min={5}
+                              max={100}
+                              step={5}
+                              value={Math.round((roomData.gridOpacity ?? 0.35) * 100)}
+                              onChange={(e) =>
+                                updateRoomSettings({
+                                  gridOpacity: parseInt(e.target.value, 10) / 100
+                                })
+                              }
+                              className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-500"
+                            />
+                          </div>
+                        </>
+                      )}
+
+                      {mapSettingsTab === 'weather' && (
+                        <div className="space-y-3">
+                          <div className="flex flex-wrap gap-1.5">
+                            {WEATHER_PRESETS.map((preset) => {
+                              const active = (roomData.weatherType || 'none') === preset.id;
+                              return (
+                                <button
+                                  key={preset.id}
+                                  type="button"
+                                  onClick={() => updateRoomSettings({ weatherType: preset.id })}
+                                  className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                                    active
+                                      ? 'bg-sky-500 border-sky-400 text-slate-950 font-bold shadow-sm'
+                                      : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                                  }`}
+                                >
+                                  {preset.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="text-slate-400">Интенсивность эффекта</span>
+                              <span className="font-mono font-bold text-sky-400">
+                                {Math.round((roomData.weatherIntensity ?? 0.65) * 100)}%
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={10}
+                              max={100}
+                              step={5}
+                              value={Math.round((roomData.weatherIntensity ?? 0.65) * 100)}
+                              onChange={(e) =>
+                                updateRoomSettings({
+                                  weatherIntensity: parseInt(e.target.value, 10) / 100
+                                })
+                              }
+                              className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-sky-500"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* Панель зума в нижнем левом углу */}
             <div
               onMouseDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
-              className="absolute top-3 left-3 z-20 flex items-center gap-1 bg-slate-900/95 border border-slate-700/90 p-1 rounded-xl shadow-lg"
+              className="absolute bottom-3 left-3 z-20 flex items-center gap-1 bg-slate-900/95 border border-slate-700/90 p-1 rounded-xl shadow-lg"
             >
               <button
                 type="button"
@@ -2547,213 +2975,236 @@ export default function VttBattleTab({
               </button>
             </div>
 
-            <div className="hidden 2xl:block absolute bottom-3 left-3 bg-slate-950/80 border border-slate-800/80 px-3 py-1.5 rounded-xl text-[11px] text-slate-400 pointer-events-none">
+            <div className="hidden 2xl:block absolute bottom-3.5 left-[174px] bg-slate-950/80 border border-slate-800/80 px-3 py-1.5 rounded-xl text-[11px] text-slate-400 pointer-events-none">
               {tool === 'move'
-                ? 'Нажмите на рисунок, чтобы изменить • 1 клетка = 5 фт.'
+                ? '1 клетка = 5 фт.'
                 : tool === 'ruler'
-                ? 'Тяните от токена или точки для измерения в футах'
-                : 'Зажмите и тяните — AoE-шаблон виден всем в реальном времени'}
+                ? 'Тяните от токена или точки для измерения'
+                : 'Зажмите и тяните — AoE-шаблон виден всем'}
             </div>
 
-            {/* Нижняя пошаговая лента инициативы в стиле тактических RPG (без квадратной рамки) */}
-            {(visibleQueueCombatants.length > 0 || isDmModeActive) && (
-              <div
-                onMouseDown={(e) => e.stopPropagation()}
-                onTouchStart={(e) => e.stopPropagation()}
-                className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-16px)] flex items-end justify-center gap-2 sm:gap-3 pointer-events-none"
-              >
-                {/* Раунд и сброс очереди */}
-                <div className="pointer-events-auto flex flex-col items-center gap-1 pb-3 shrink-0">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] tabular-nums">
-                    Раунд {roomData.round || 1}
-                  </span>
-                  {isDmModeActive && ((roomData.round || 1) > 1 || normalizedTurnIndex > 0) && (
-                    <button
-                      type="button"
-                      onClick={resetCombatRounds}
-                      className="w-7 h-7 rounded-full bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 text-slate-300 hover:text-amber-300 flex items-center justify-center shadow-lg transition-colors"
-                      title="Сбросить раунды (вернуть к исходному порядку по инициативе)"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-
-                {/* Круглые токены очереди по инициативе с плавной перестановкой */}
-                {visibleQueueCombatants.length === 0 ? (
+            {/* Нижняя пошаговая лента инициативы: активный токен (чей сейчас ход) всегда по центру внизу */}
+            {(visibleQueueCombatants.length > 0 || isDmModeActive) &&
+              (visibleQueueCombatants.length === 0 ? (
+                <div
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onTouchStart={(e) => e.stopPropagation()}
+                  className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 flex items-end justify-center gap-2 sm:gap-3 pointer-events-none"
+                >
+                  <div className="pointer-events-auto flex flex-col items-center gap-1 pb-3 shrink-0">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] tabular-nums whitespace-nowrap">
+                      Раунд {roomData.round || 1}
+                    </span>
+                    {isDmModeActive && ((roomData.round || 1) > 1 || normalizedTurnIndex > 0) && (
+                      <button
+                        type="button"
+                        onClick={resetCombatRounds}
+                        className="w-7 h-7 rounded-full bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 text-slate-300 hover:text-amber-300 flex items-center justify-center shadow-lg transition-colors"
+                        title="Сбросить раунды (вернуть к исходному порядку по инициативе)"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                   <span className="pointer-events-auto text-[11px] text-slate-300/80 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] pb-4 px-2">
                     Нет токенов на карте
                   </span>
-                ) : (
-                  (() => {
-                    const activeSlotW = 74;
-                    const normalSlotW = 60;
-                    const slotGap = 10;
-                    const count = visibleQueueCombatants.length;
-                    const trackWidth =
-                      activeSlotW + Math.max(0, count - 1) * (normalSlotW + slotGap);
+                </div>
+              ) : (
+                (() => {
+                  const activeSlotW = 74;
+                  const normalSlotW = 60;
+                  const slotGap = 10;
+                  const count = visibleQueueCombatants.length;
+                  const trackWidth =
+                    activeSlotW + Math.max(0, count - 1) * (normalSlotW + slotGap);
 
-                    return (
-                      <div className="pointer-events-auto overflow-x-auto max-w-[calc(100vw-180px)] sm:max-w-[66vw] px-3 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                        <div
-                          style={{ width: `${trackWidth}px`, height: '128px' }}
-                          className="relative mx-auto"
-                        >
-                          {visibleQueueCombatants.map((c, idx) => {
-                            const isCurrentTurn = idx === 0;
-                            const isEnemy = c.type === 'enemy';
-                            const hideStats = !isRoomDM && isEnemy && (c.hideStats ?? true);
-                            const condList = Array.isArray(c.conditions) ? c.conditions : [];
-                            const hpPct = Math.max(
-                              0,
-                              Math.min(100, ((c.hpCurrent || 0) / (c.hpMax || 1)) * 100)
-                            );
-                            const isDefeated = (c.hpCurrent ?? 1) <= 0;
-                            const isHiddenFromPlayers =
-                              isEnemy && Boolean(c.hiddenForPlayers);
-                            const isPopoverOpen = selectedQueueTokenId === c.id;
-                            const tokenColor =
-                              c.color || (isEnemy ? '#ef4444' : '#38bdf8');
-                            const slotW = isCurrentTurn ? activeSlotW : normalSlotW;
-                            const leftPx =
-                              idx === 0 ? 0 : activeSlotW + slotGap + (idx - 1) * (normalSlotW + slotGap);
-                            const isLastInQueue = count > 1 && idx === count - 1;
-
-                            return (
-                              <button
-                                key={c.id}
-                                type="button"
-                                data-queue-token-btn
-                                onClick={(e) => {
-                                  if (isPopoverOpen) {
-                                    setSelectedQueueTokenId(null);
-                                    return;
-                                  }
-                                  const rect = e.currentTarget.getBoundingClientRect();
-                                  const popW = 280;
-                                  const left = Math.max(
-                                    12,
-                                    Math.min(
-                                      window.innerWidth - popW - 12,
-                                      rect.left + rect.width / 2 - popW / 2
-                                    )
-                                  );
-                                  const bottom = Math.max(16, window.innerHeight - rect.top + 10);
-                                  setQueuePopoverPos({ bottom, left });
-                                  setSelectedQueueTokenId(c.id);
-                                }}
-                                style={{
-                                  width: `${slotW}px`,
-                                  transform: `translate3d(${leftPx}px, ${isCurrentTurn ? -3 : 0}px, 0)`,
-                                  transition:
-                                    'transform 420ms cubic-bezier(0.22, 1, 0.36, 1), width 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 280ms ease',
-                                  zIndex: isCurrentTurn ? 25 : isLastInQueue ? 2 : 18 - Math.min(idx, 12)
-                                }}
-                                title={`${c.name} • Инициатива ${c.initiative ?? 0} (нажмите для управления)`}
-                                className="group absolute bottom-0 left-0 flex flex-col items-center focus:outline-none hover:-translate-y-0.5"
-                              >
-                                <span
-                                  className={`h-4 flex items-center justify-center text-[10px] font-extrabold uppercase tracking-wider leading-none transition-opacity duration-200 pointer-events-none ${
-                                    isCurrentTurn ? 'opacity-100 text-amber-300' : 'opacity-0'
-                                  }`}
-                                  style={{
-                                    textShadow: '0 1px 4px rgba(0, 0, 0, 1)'
-                                  }}
-                                >
-                                  Ход
-                                </span>
-
-                                <div
-                                  className={`relative mt-1.5 flex items-center justify-center transition-all duration-300 ${
-                                    isPopoverOpen
-                                      ? 'drop-shadow-[0_0_10px_rgba(255,255,255,0.85)]'
-                                      : isCurrentTurn
-                                      ? 'drop-shadow-[0_0_14px_rgba(245,158,11,0.45)]'
-                                      : 'opacity-90 group-hover:opacity-100 drop-shadow-[0_6px_12px_rgba(0,0,0,0.8)]'
-                                  }`}
-                                >
-                                  {isCurrentTurn && (
-                                    <span className="absolute -inset-1 rounded-full bg-amber-400/20 blur-sm pointer-events-none transition-opacity duration-300" />
-                                  )}
-
-                                  <TokenFrameVisual
-                                    compact
-                                    avatar={c.avatar || ''}
-                                    name={c.name || ''}
-                                    color={tokenColor}
-                                    tokenFrame={c.tokenFrame || 'default'}
-                                    customFrameUrl={c.tokenCustomFrame || ''}
-                                    imageScale={c.tokenImageScale ?? 1}
-                                    imageX={c.tokenImageX ?? 0}
-                                    imageY={c.tokenImageY ?? 0}
-                                    isActiveTurn={isCurrentTurn}
-                                    isBlinded={condList.includes('blinded')}
-                                    isInvisible={condList.includes('invisible')}
-                                    isProne={condList.includes('prone')}
-                                    isDefeated={isDefeated}
-                                    isDimmed={isRoomDM && isHiddenFromPlayers}
-                                    showHpBar={!hideStats}
-                                    hpPct={hpPct}
-                                    sizeClass={isCurrentTurn ? 'w-14 h-14' : 'w-11 h-11'}
-                                    initialsClass={isCurrentTurn ? 'text-sm' : 'text-xs'}
-                                  />
-
-                                  {condList.length > 0 && (
-                                    <span
-                                      className="absolute -top-1 -right-1 z-20 w-4 h-4 rounded-full bg-purple-950 border border-purple-400 text-[9px] font-bold text-purple-200 flex items-center justify-center shadow"
-                                      title={`Эффекты: ${condList.length}`}
-                                    >
-                                      {condList.length}
-                                    </span>
-                                  )}
-                                </div>
-
-                                {/* Инициатива прямо под круглым токеном */}
-                                <span
-                                  className={`mt-0.5 relative z-20 min-w-[22px] h-5 px-1.5 rounded-full flex items-center justify-center font-mono tabular-nums text-[11px] font-extrabold shadow-md border transition-colors duration-300 ${
-                                    isCurrentTurn
-                                      ? 'bg-amber-400 border-amber-200 text-slate-950'
-                                      : 'bg-slate-950/95 border-slate-700 text-amber-300'
-                                  }`}
-                                >
-                                  {c.initiative ?? 0}
-                                </span>
-
-                                <span
-                                  className={`mt-0.5 w-full px-0.5 truncate text-center text-[10px] font-semibold transition-colors duration-300 ${
-                                    isCurrentTurn ? 'text-amber-200' : 'text-slate-200/90'
-                                  }`}
-                                  style={{
-                                    textShadow: '0 1px 4px rgba(0, 0, 0, 1)'
-                                  }}
-                                >
-                                  {c.name}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })()
-                )}
-
-                {/* Кнопка «Следующий ход»: сдвигает текущий токен в конец очереди */}
-                {isDmModeActive && visibleQueueCombatants.length > 0 && (
-                  <div className="pointer-events-auto pb-4 shrink-0">
-                    <button
-                      type="button"
-                      onClick={nextTurn}
-                      className="px-3.5 py-2.5 rounded-full bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-[0_8px_22px_rgba(245,158,11,0.4)] transition-all whitespace-nowrap"
-                      title="Передать ход следующему (первый токен уйдёт в конец очереди)"
+                  return (
+                    <div
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onTouchStart={(e) => e.stopPropagation()}
+                      className="pointer-events-none"
                     >
-                      <span>След. ход</span>
-                      <SkipForward className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
+                      {/* Раунд и сброс очереди слева от центрального активного токена */}
+                      <div className="pointer-events-auto absolute bottom-12 sm:bottom-5 right-[calc(50%+46px)] z-20 flex flex-col items-center gap-1">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] tabular-nums whitespace-nowrap">
+                          Раунд {roomData.round || 1}
+                        </span>
+                        {isDmModeActive && ((roomData.round || 1) > 1 || normalizedTurnIndex > 0) && (
+                          <button
+                            type="button"
+                            onClick={resetCombatRounds}
+                            className="w-7 h-7 rounded-full bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 text-slate-300 hover:text-amber-300 flex items-center justify-center shadow-lg transition-colors"
+                            title="Сбросить раунды (вернуть к исходному порядку по инициативе)"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Лента токенов с якорем на центре первого токена (50% - 53px + pl-4 + 37px = 50%) */}
+                      <div className="absolute bottom-2.5 left-[calc(50%-53px)] right-2 z-20 flex items-end gap-2 sm:gap-3 pointer-events-none">
+                        <div className="pointer-events-auto min-w-0 overflow-x-auto pl-4 pr-3 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                          <div
+                            style={{ width: `${trackWidth}px`, height: '128px' }}
+                            className="relative"
+                          >
+                            {visibleQueueCombatants.map((c, idx) => {
+                              const isCurrentTurn = idx === 0;
+                              const isEnemy = c.type === 'enemy';
+                              const hideStats = !isRoomDM && isEnemy && (c.hideStats ?? true);
+                              const condList = Array.isArray(c.conditions) ? c.conditions : [];
+                              const hpPct = Math.max(
+                                0,
+                                Math.min(100, ((c.hpCurrent || 0) / (c.hpMax || 1)) * 100)
+                              );
+                              const isDefeated = (c.hpCurrent ?? 1) <= 0;
+                              const isHiddenFromPlayers =
+                                isEnemy && Boolean(c.hiddenForPlayers);
+                              const isPopoverOpen = selectedQueueTokenId === c.id;
+                              const tokenColor =
+                                c.color || (isEnemy ? '#ef4444' : '#38bdf8');
+                              const slotW = isCurrentTurn ? activeSlotW : normalSlotW;
+                              const leftPx =
+                                idx === 0 ? 0 : activeSlotW + slotGap + (idx - 1) * (normalSlotW + slotGap);
+                              const isLastInQueue = count > 1 && idx === count - 1;
+
+                              return (
+                                <button
+                                  key={c.id}
+                                  type="button"
+                                  data-queue-token-btn
+                                  onClick={(e) => {
+                                    if (isPopoverOpen) {
+                                      setSelectedQueueTokenId(null);
+                                      return;
+                                    }
+                                    const rect = e.currentTarget.getBoundingClientRect();
+                                    const popW = 280;
+                                    const left = Math.max(
+                                      12,
+                                      Math.min(
+                                        window.innerWidth - popW - 12,
+                                        rect.left + rect.width / 2 - popW / 2
+                                      )
+                                    );
+                                    const bottom = Math.max(16, window.innerHeight - rect.top + 10);
+                                    setQueuePopoverPos({ bottom, left });
+                                    setSelectedQueueTokenId(c.id);
+                                  }}
+                                  style={{
+                                    width: `${slotW}px`,
+                                    transform: `translate3d(${leftPx}px, ${isCurrentTurn ? -3 : 0}px, 0)`,
+                                    transition:
+                                      'transform 420ms cubic-bezier(0.22, 1, 0.36, 1), width 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 280ms ease',
+                                    zIndex: isCurrentTurn ? 25 : isLastInQueue ? 2 : 18 - Math.min(idx, 12)
+                                  }}
+                                  title={`${c.name} • Инициатива ${c.initiative ?? 0} (нажмите для управления)`}
+                                  className="group absolute bottom-0 left-0 flex flex-col items-center focus:outline-none hover:-translate-y-0.5"
+                                >
+                                  <span
+                                    className={`h-4 flex items-center justify-center text-[10px] font-extrabold uppercase tracking-wider leading-none transition-opacity duration-200 pointer-events-none ${
+                                      isCurrentTurn ? 'opacity-100 text-amber-300' : 'opacity-0'
+                                    }`}
+                                    style={{
+                                      textShadow: '0 1px 4px rgba(0, 0, 0, 1)'
+                                    }}
+                                  >
+                                    Ход
+                                  </span>
+
+                                  <div
+                                    className={`relative mt-1.5 flex items-center justify-center transition-all duration-300 ${
+                                      isPopoverOpen
+                                        ? 'drop-shadow-[0_0_10px_rgba(255,255,255,0.85)]'
+                                        : isCurrentTurn
+                                        ? 'drop-shadow-[0_0_14px_rgba(245,158,11,0.45)]'
+                                        : 'opacity-90 group-hover:opacity-100 drop-shadow-[0_6px_12px_rgba(0,0,0,0.8)]'
+                                    }`}
+                                  >
+                                    {isCurrentTurn && (
+                                      <span className="absolute -inset-1 rounded-full bg-amber-400/20 blur-sm pointer-events-none transition-opacity duration-300" />
+                                    )}
+
+                                    <TokenFrameVisual
+                                      compact
+                                      avatar={c.avatar || ''}
+                                      name={c.name || ''}
+                                      color={tokenColor}
+                                      tokenFrame={c.tokenFrame || 'default'}
+                                      customFrameUrl={c.tokenCustomFrame || ''}
+                                      frameScale={c.tokenFrameScale ?? 1}
+                                      imageScale={c.tokenImageScale ?? 1}
+                                      imageX={c.tokenImageX ?? 0}
+                                      imageY={c.tokenImageY ?? 0}
+                                      isActiveTurn={isCurrentTurn}
+                                      isBlinded={condList.includes('blinded')}
+                                      isInvisible={condList.includes('invisible')}
+                                      isProne={condList.includes('prone')}
+                                      isDefeated={isDefeated}
+                                      isDimmed={isRoomDM && isHiddenFromPlayers}
+                                      showHpBar={!hideStats}
+                                      hpPct={hpPct}
+                                      sizeClass={isCurrentTurn ? 'w-14 h-14' : 'w-11 h-11'}
+                                      initialsClass={isCurrentTurn ? 'text-sm' : 'text-xs'}
+                                    />
+
+                                    {condList.length > 0 && (
+                                      <span
+                                        className="absolute -top-1 -right-1 z-20 w-4 h-4 rounded-full bg-purple-950 border border-purple-400 text-[9px] font-bold text-purple-200 flex items-center justify-center shadow"
+                                        title={`Эффекты: ${condList.length}`}
+                                      >
+                                        {condList.length}
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  {/* Инициатива прямо под круглым токеном */}
+                                  <span
+                                    className={`mt-0.5 relative z-20 min-w-[22px] h-5 px-1.5 rounded-full flex items-center justify-center font-mono tabular-nums text-[11px] font-extrabold shadow-md border transition-colors duration-300 ${
+                                      isCurrentTurn
+                                        ? 'bg-amber-400 border-amber-200 text-slate-950'
+                                        : 'bg-slate-950/95 border-slate-700 text-amber-300'
+                                    }`}
+                                  >
+                                    {c.initiative ?? 0}
+                                  </span>
+
+                                  <span
+                                    className={`mt-0.5 w-full px-0.5 truncate text-center text-[10px] font-semibold transition-colors duration-300 ${
+                                      isCurrentTurn ? 'text-amber-200' : 'text-slate-200/90'
+                                    }`}
+                                    style={{
+                                      textShadow: '0 1px 4px rgba(0, 0, 0, 1)'
+                                    }}
+                                  >
+                                    {c.name}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* Кнопка «Следующий ход»: сдвигает текущий токен в конец очереди */}
+                        {isDmModeActive && (
+                          <div className="pointer-events-auto pb-4 shrink-0">
+                            <button
+                              type="button"
+                              onClick={nextTurn}
+                              className="px-3.5 py-2.5 rounded-full bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-[0_8px_22px_rgba(245,158,11,0.4)] transition-all whitespace-nowrap"
+                              title="Передать ход следующему (первый токен уйдёт в конец очереди)"
+                            >
+                              <span>След. ход</span>
+                              <SkipForward className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()
+              ))}
 
             {/* Всплывающий инспектор токена при клике на круглый токен внизу */}
             {selectedQueueToken &&
@@ -2930,6 +3381,37 @@ export default function VttBattleTab({
                             })}
                           </div>
                         </div>
+
+                        {activeFrame !== 'default' && activeFrame !== 'none' && (
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[10px] text-slate-400">
+                              <span className="font-bold uppercase tracking-wider">Размер рамки</span>
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-mono text-amber-300">
+                                  {Math.round((c.tokenFrameScale ?? 1) * 100)}%
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => updateToken(c.id, { tokenFrameScale: 1 })}
+                                  className="text-[9px] text-slate-400 hover:text-amber-300"
+                                >
+                                  100%
+                                </button>
+                              </div>
+                            </div>
+                            <input
+                              type="range"
+                              min={0.65}
+                              max={1.75}
+                              step={0.02}
+                              value={c.tokenFrameScale ?? 1}
+                              onChange={(e) =>
+                                updateToken(c.id, { tokenFrameScale: parseFloat(e.target.value) })
+                              }
+                              className="w-full h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                            />
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -3013,7 +3495,7 @@ export default function VttBattleTab({
           <div
             onMouseDown={(e) => e.stopPropagation()}
             onTouchStart={(e) => e.stopPropagation()}
-            className="lg:absolute lg:top-3 lg:right-3 lg:bottom-24 lg:w-[336px] z-20 px-3 sm:px-6 lg:px-0 mt-4 lg:mt-0 space-y-3 lg:overflow-y-auto lg:pr-1 pointer-events-auto"
+            className="lg:absolute lg:top-3 lg:right-3 lg:bottom-28 lg:w-[336px] z-20 px-3 sm:px-6 lg:px-0 mt-4 lg:mt-0 space-y-3 lg:overflow-y-auto lg:pr-1 pointer-events-auto"
           >
             <div className="bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl p-3.5 space-y-2.5 shadow-2xl">
               <div className="flex items-center justify-between gap-2">
@@ -3183,14 +3665,71 @@ export default function VttBattleTab({
               )}
             </div>
 
-            {isDmModeActive && (
+            <div className="bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl p-3.5 space-y-2 shadow-2xl">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                <MessageSquare className="w-4 h-4" /> Лог стола и бросков
+              </h3>
+              <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                {roomLogs.length === 0 ? (
+                  <p className="text-xs text-slate-500">Броски участников появятся здесь...</p>
+                ) : (
+                  [...roomLogs].reverse().map((log) => (
+                    <div
+                      key={log.id}
+                      className="p-2 rounded-xl bg-slate-950/90 border border-slate-800/80 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-slate-300 truncate">{log.roller}</span>
+                        {log.total !== null && (
+                          <span
+                            className={`font-mono font-extrabold ${
+                              log.isCrit
+                                ? 'text-emerald-400'
+                                : log.isFumble
+                                ? 'text-rose-400'
+                                : 'text-amber-400'
+                            }`}
+                          >
+                            {log.total}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-slate-400">{log.label}</div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Всплывающее модальное окно «Добавить Существо / Врага» */}
+        {isDmModeActive &&
+          enemyModalOpen &&
+          typeof document !== 'undefined' &&
+          createPortal(
+            <div
+              onMouseDown={() => setEnemyModalOpen(false)}
+              className="fixed inset-0 z-[9998] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
+            >
               <form
                 onSubmit={handleAddEnemyToken}
-                className="bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl p-3.5 space-y-3 shadow-2xl"
+                onMouseDown={(e) => e.stopPropagation()}
+                onTouchStart={(e) => e.stopPropagation()}
+                className="w-full max-w-md max-h-[88vh] overflow-y-auto bg-slate-900 border border-rose-500/40 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-2xl text-slate-100"
               >
-                <h3 className="text-xs font-bold uppercase tracking-wider text-rose-400 flex items-center gap-1.5">
-                  <Skull className="w-4 h-4" /> Добавить Существо / Врага
-                </h3>
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                  <h3 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-rose-400 flex items-center gap-2">
+                    <Skull className="w-4 h-4" /> Добавить Существо / Врага
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setEnemyModalOpen(false)}
+                    className="p-1 rounded-lg text-slate-400 hover:text-white"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
 
                 <div ref={bestiaryDropdownRef} className="relative">
                   {(() => {
@@ -3257,7 +3796,7 @@ export default function VttBattleTab({
                         </button>
 
                         {bestiaryDropdownOpen && hasEntries && (
-                          <div className="absolute left-0 right-0 mt-1.5 max-h-56 overflow-y-auto bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 rounded-2xl p-1.5 shadow-2xl z-30 space-y-1">
+                          <div className="absolute left-0 right-0 mt-1.5 max-h-52 overflow-y-auto bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 rounded-2xl p-1.5 shadow-2xl z-30 space-y-1">
                             {selectedBestiaryId && (
                               <button
                                 type="button"
@@ -3318,34 +3857,40 @@ export default function VttBattleTab({
                   })()}
                 </div>
 
-                <div className="flex items-center gap-3">
+                {/* Живое превью токена + загрузка портрета и имя */}
+                <div className="flex items-center gap-4 bg-slate-950/70 border border-slate-800 rounded-2xl p-3">
                   <label
-                    className="relative group w-12 h-12 flex items-center justify-center shrink-0 cursor-pointer"
+                    className="relative group w-16 h-16 flex items-center justify-center shrink-0 cursor-pointer"
                     title="Нажмите, чтобы загрузить свою картинку для токена врага"
                   >
                     <TokenFrameVisual
-                      compact
                       avatar={enemyForm.avatar || ''}
                       name={enemyForm.name || 'Вр'}
                       color={enemyForm.color || '#ef4444'}
                       tokenFrame={enemyForm.tokenFrame || 'default'}
                       customFrameUrl={enemyForm.tokenCustomFrame || ''}
-                      sizeClass="w-11 h-11"
-                      initialsClass="text-xs"
+                      frameScale={enemyForm.tokenFrameScale ?? 1}
+                      sizeClass="w-14 h-14"
+                      initialsClass="text-sm"
                     />
-                    <div className="absolute inset-0 rounded-full bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center z-20">
-                      <Upload className="w-3.5 h-3.5 text-amber-300" />
+                    <div className="absolute inset-1 rounded-full bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center z-20">
+                      <Upload className="w-4 h-4 text-amber-300" />
                     </div>
                     <input type="file" accept="image/*" onChange={handleEnemyAvatarUpload} className="hidden" />
                   </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Имя врага"
-                    value={enemyForm.name}
-                    onChange={(e) => setEnemyForm({ ...enemyForm, name: e.target.value })}
-                    className="flex-1 px-3 py-1.5 rounded-xl bg-slate-950/90 border border-slate-800 text-xs"
-                  />
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold block">
+                      Имя существа
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Имя врага"
+                      value={enemyForm.name}
+                      onChange={(e) => setEnemyForm({ ...enemyForm, name: e.target.value })}
+                      className="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
                 </div>
 
                 {/* Выбор красивой рамки токена */}
@@ -3363,7 +3908,7 @@ export default function VttBattleTab({
                       />
                     </label>
                   </div>
-                  <div className="grid grid-cols-2 gap-1 max-h-40 overflow-y-auto pr-0.5">
+                  <div className="grid grid-cols-2 gap-1.5 max-h-40 overflow-y-auto pr-0.5">
                     {TOKEN_FRAMES.filter(
                       (f) => f.id !== 'custom' || Boolean(enemyForm.tokenCustomFrame)
                     ).map((frame) => {
@@ -3374,7 +3919,7 @@ export default function VttBattleTab({
                           type="button"
                           title={frame.description}
                           onClick={() => setEnemyForm({ ...enemyForm, tokenFrame: frame.id })}
-                          className={`px-2 py-1.5 rounded-lg border text-[10px] font-semibold truncate flex items-center gap-1.5 transition-all ${
+                          className={`px-2 py-1.5 rounded-lg border text-[11px] font-semibold truncate flex items-center gap-1.5 transition-all ${
                             active
                               ? 'bg-amber-500/20 border-amber-400 text-amber-200 shadow-sm'
                               : 'bg-slate-950/85 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
@@ -3392,6 +3937,41 @@ export default function VttBattleTab({
                       );
                     })}
                   </div>
+
+                  {(enemyForm.tokenFrame || 'default') !== 'default' &&
+                    (enemyForm.tokenFrame || 'default') !== 'none' && (
+                      <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-semibold text-slate-300">Размер рамки</span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-amber-300">
+                              {Math.round((enemyForm.tokenFrameScale ?? 1) * 100)}%
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setEnemyForm({ ...enemyForm, tokenFrameScale: 1 })}
+                              className="text-[10px] text-slate-400 hover:text-amber-300"
+                            >
+                              100%
+                            </button>
+                          </div>
+                        </div>
+                        <input
+                          type="range"
+                          min={0.65}
+                          max={1.75}
+                          step={0.02}
+                          value={enemyForm.tokenFrameScale ?? 1}
+                          onChange={(e) =>
+                            setEnemyForm({
+                              ...enemyForm,
+                              tokenFrameScale: parseFloat(e.target.value)
+                            })
+                          }
+                          className="w-full h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                        />
+                      </div>
+                    )}
                 </div>
 
                 {/* Цвет контура / без контура */}
@@ -3451,9 +4031,12 @@ export default function VttBattleTab({
                       inputMode="numeric"
                       value={enemyForm.hp}
                       onChange={(e) =>
-                        setEnemyForm({ ...enemyForm, hp: parseInt(e.target.value.replace(/\D/g, '') || '0', 10) })
+                        setEnemyForm({
+                          ...enemyForm,
+                          hp: parseInt(e.target.value.replace(/\D/g, '') || '0', 10)
+                        })
                       }
-                      className="w-full px-2 py-1 rounded-lg bg-slate-950/90 border border-slate-800 font-mono text-center"
+                      className="w-full px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 font-mono text-center"
                     />
                   </div>
                   <div>
@@ -3463,9 +4046,12 @@ export default function VttBattleTab({
                       inputMode="numeric"
                       value={enemyForm.ac}
                       onChange={(e) =>
-                        setEnemyForm({ ...enemyForm, ac: parseInt(e.target.value.replace(/\D/g, '') || '0', 10) })
+                        setEnemyForm({
+                          ...enemyForm,
+                          ac: parseInt(e.target.value.replace(/\D/g, '') || '0', 10)
+                        })
                       }
-                      className="w-full px-2 py-1 rounded-lg bg-slate-950/90 border border-slate-800 font-mono text-center"
+                      className="w-full px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 font-mono text-center"
                     />
                   </div>
                   <div>
@@ -3477,10 +4063,13 @@ export default function VttBattleTab({
                       onChange={(e) =>
                         setEnemyForm({
                           ...enemyForm,
-                          initiative: parseInt(e.target.value.replace(/(?!^)-|[^0-9-]/g, '') || '0', 10)
+                          initiative: parseInt(
+                            e.target.value.replace(/(?!^)-|[^0-9-]/g, '') || '0',
+                            10
+                          )
                         })
                       }
-                      className="w-full px-2 py-1 rounded-lg bg-slate-950/90 border border-slate-800 font-mono text-center"
+                      className="w-full px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 font-mono text-center"
                     />
                   </div>
                   <div>
@@ -3488,7 +4077,7 @@ export default function VttBattleTab({
                     <select
                       value={enemyForm.size}
                       onChange={(e) => setEnemyForm({ ...enemyForm, size: Number(e.target.value) })}
-                      className="w-full px-1.5 py-1 rounded-lg bg-slate-950/90 border border-slate-800 font-mono"
+                      className="w-full px-1.5 py-1 rounded-lg bg-slate-950 border border-slate-800 font-mono"
                     >
                       <option value={1}>1x1</option>
                       <option value={2}>2x2</option>
@@ -3497,389 +4086,25 @@ export default function VttBattleTab({
                   </div>
                 </div>
 
-                <button
-                  type="submit"
-                  className="w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs"
-                >
-                  + На карту
-                </button>
-              </form>
-            )}
-
-            <div className="bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl p-3.5 space-y-2 shadow-2xl">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                <MessageSquare className="w-4 h-4" /> Лог стола и бросков
-              </h3>
-              <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
-                {roomLogs.length === 0 ? (
-                  <p className="text-xs text-slate-500">Броски участников появятся здесь...</p>
-                ) : (
-                  [...roomLogs].reverse().map((log) => (
-                    <div
-                      key={log.id}
-                      className="p-2 rounded-xl bg-slate-950/90 border border-slate-800/80 text-xs"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-slate-300 truncate">{log.roller}</span>
-                        {log.total !== null && (
-                          <span
-                            className={`font-mono font-extrabold ${
-                              log.isCrit
-                                ? 'text-emerald-400'
-                                : log.isFumble
-                                ? 'text-rose-400'
-                                : 'text-amber-400'
-                            }`}
-                          >
-                            {log.total}
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[11px] text-slate-400">{log.label}</div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {isDmModeActive && (
-          <div className="max-w-7xl mx-auto px-3 sm:px-6">
-            <div className="bg-slate-900 border border-purple-500/30 rounded-2xl p-4 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-purple-300 flex items-center gap-1.5">
-                  <Settings className="w-4 h-4" /> Настройки Карты и Тактической Сетки (Мастер)
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => updateRoomSettings({ gridEnabled: !roomData.gridEnabled })}
-                  className={`px-3 py-1 rounded-xl text-xs font-semibold border ${
-                    roomData.gridEnabled
-                      ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
-                      : 'bg-slate-950 border-slate-800 text-slate-400'
-                  }`}
-                >
-                  Сетка: {roomData.gridEnabled ? 'Показана' : 'Скрыта'}
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-                <input
-                  type="text"
-                  placeholder="Название карты (Таверна, Лес...)"
-                  value={newMapTitle}
-                  onChange={(e) => setNewMapTitle(e.target.value)}
-                  className="sm:col-span-3 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
-                />
-                <input
-                  type="text"
-                  placeholder="URL изображения карты (https://...)"
-                  value={mapUrlInput}
-                  onChange={(e) => setMapUrlInput(e.target.value)}
-                  className="sm:col-span-5 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
-                />
-                <div className="sm:col-span-4 flex items-center gap-2">
-                  <label className="flex-1 px-3 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-amber-300 flex items-center justify-center gap-1.5 cursor-pointer">
-                    <Upload className="w-3.5 h-3.5" /> Загрузить файл
-                    <input type="file" accept="image/*" onChange={handleMapFileUpload} className="hidden" />
-                  </label>
+                <div className="flex items-center gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={async () => {
-                      if (!mapUrlInput.trim()) return;
-                      await saveMapToLibrary(mapUrlInput, newMapTitle);
-                      setMapUrlInput('');
-                    }}
-                    className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shrink-0"
+                    onClick={() => setEnemyModalOpen(false)}
+                    className="px-4 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-300"
                   >
-                    + Добавить карту
+                    Отмена
+                  </button>
+                  <button
+                    type="submit"
+                    className="flex-1 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs"
+                  >
+                    + Добавить на карту
                   </button>
                 </div>
-              </div>
-
-              {(roomData.maps || []).length > 0 && (
-                <div className="space-y-2 pt-2 border-t border-slate-800">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                      <ImageIcon className="w-3.5 h-3.5" /> Сохранённые карты лобби ({(roomData.maps || []).length})
-                    </span>
-                    <span className="text-[10px] text-slate-500">
-                      Нажмите на карту, чтобы переключить её для всех
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {(roomData.maps || []).map((m, idx) => {
-                      const isActive =
-                        roomData.activeMapId
-                          ? roomData.activeMapId === m.id
-                          : roomData.mapImage === m.image;
-                      return (
-                        <div
-                          key={m.id || idx}
-                          className={`group flex items-center gap-1.5 rounded-xl border px-2 py-1.5 transition-all ${
-                            isActive
-                              ? 'bg-amber-500/20 border-amber-500 text-amber-200 shadow-sm'
-                              : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => handleSelectSavedMap(m)}
-                            className="flex items-center gap-2 text-left"
-                          >
-                            {m.image ? (
-                              <img
-                                src={m.image}
-                                alt={m.title}
-                                className="w-8 h-8 rounded-lg object-cover border border-slate-700 shrink-0"
-                              />
-                            ) : (
-                              <div className="w-8 h-8 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-center shrink-0">
-                                <ImageIcon className="w-4 h-4 text-slate-500" />
-                              </div>
-                            )}
-                            <div className="max-w-[140px]">
-                              <div className="text-xs font-bold truncate">{m.title}</div>
-                              <div className="text-[10px] opacity-75">
-                                {isActive ? 'Активна на столе' : 'Нажмите для смены'}
-                              </div>
-                            </div>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteSavedMap(m.id)}
-                            className="p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-slate-900"
-                            title="Удалить карту из набора"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-slate-800">
-                <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3 space-y-2">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-slate-400 font-medium">Размер клетки</span>
-                    <span className="font-mono font-bold text-amber-400 bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 px-2 py-0.5 rounded-md">
-                      {Number(roomData.gridSize) || 50} px
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={20}
-                    max={160}
-                    step={1}
-                    value={Number(roomData.gridSize) || 50}
-                    onChange={(e) => updateRoomSettings({ gridSize: parseInt(e.target.value, 10) })}
-                    className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-500"
-                  />
-                  <div className="flex justify-between text-[10px] font-mono text-slate-600">
-                    <span>20px</span>
-                    <span>160px</span>
-                  </div>
-                </div>
-
-                <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3 space-y-2">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-slate-400 font-medium">Сдвиг сетки X</span>
-                    <span className="font-mono font-bold text-amber-400 bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 px-2 py-0.5 rounded-md">
-                      {Number(roomData.gridOffsetX) || 0} px
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={-150}
-                    max={150}
-                    step={1}
-                    value={Number(roomData.gridOffsetX) || 0}
-                    onChange={(e) => updateRoomSettings({ gridOffsetX: parseInt(e.target.value, 10) })}
-                    className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-500"
-                  />
-                  <div className="flex justify-between text-[10px] font-mono text-slate-600">
-                    <span>-150px</span>
-                    <button
-                      type="button"
-                      onClick={() => updateRoomSettings({ gridOffsetX: 0 })}
-                      className="text-slate-500 hover:text-amber-400 transition-colors"
-                    >
-                      0
-                    </button>
-                    <span>+150px</span>
-                  </div>
-                </div>
-
-                <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3 space-y-2">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-slate-400 font-medium">Сдвиг сетки Y</span>
-                    <span className="font-mono font-bold text-amber-400 bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 px-2 py-0.5 rounded-md">
-                      {Number(roomData.gridOffsetY) || 0} px
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={-150}
-                    max={150}
-                    step={1}
-                    value={Number(roomData.gridOffsetY) || 0}
-                    onChange={(e) => updateRoomSettings({ gridOffsetY: parseInt(e.target.value, 10) })}
-                    className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-500"
-                  />
-                  <div className="flex justify-between text-[10px] font-mono text-slate-600">
-                    <span>-150px</span>
-                    <button
-                      type="button"
-                      onClick={() => updateRoomSettings({ gridOffsetY: 0 })}
-                      className="text-slate-500 hover:text-amber-400 transition-colors"
-                    >
-                      0
-                    </button>
-                    <span>+150px</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-slate-800">
-                <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3 space-y-2">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-slate-400 font-medium">Цвет сетки</span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                    {[
-                      { label: 'Золотой', hex: '#f59e0b' },
-                      { label: 'Белый', hex: '#f8fafc' },
-                      { label: 'Чёрный', hex: '#020617' },
-                      { label: 'Небесный', hex: '#38bdf8' },
-                      { label: 'Изумрудный', hex: '#10b981' },
-                      { label: 'Алый', hex: '#ef4444' },
-                      { label: 'Фиолетовый', hex: '#a855f7' }
-                    ].map((presetColor) => {
-                      const active = (roomData.gridColor || '#f59e0b').toLowerCase() === presetColor.hex;
-                      return (
-                        <button
-                          key={presetColor.hex}
-                          type="button"
-                          title={presetColor.label}
-                          onClick={() => updateRoomSettings({ gridColor: presetColor.hex })}
-                          style={{ backgroundColor: presetColor.hex }}
-                          className={`w-6 h-6 rounded-full border transition-transform ${
-                            active
-                              ? 'border-white scale-115 ring-2 ring-amber-400/70'
-                              : 'border-slate-600 hover:scale-110'
-                          }`}
-                        />
-                      );
-                    })}
-                    <label
-                      title="Выбрать произвольный цвет сетки"
-                      className="ml-auto px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-semibold text-slate-300 flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <span>RGB</span>
-                      <input
-                        type="color"
-                        value={roomData.gridColor || '#f59e0b'}
-                        onChange={(e) => updateRoomSettings({ gridColor: e.target.value })}
-                        className="w-6 h-6 rounded-full bg-transparent border-0 p-0 appearance-none [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border [&::-webkit-color-swatch]:border-white/40 [&::-moz-color-swatch]:rounded-full [&::-moz-color-swatch]:border [&::-moz-color-swatch]:border-white/40"
-                      />
-                    </label>
-                  </div>
-                </div>
-
-                <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3 space-y-2">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-slate-400 font-medium">Прозрачность сетки</span>
-                    <span className="font-mono font-bold text-amber-400 bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 px-2 py-0.5 rounded-md">
-                      {Math.round((roomData.gridOpacity ?? 0.35) * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={5}
-                    max={100}
-                    step={5}
-                    value={Math.round((roomData.gridOpacity ?? 0.35) * 100)}
-                    onChange={(e) =>
-                      updateRoomSettings({
-                        gridOpacity: parseInt(e.target.value, 10) / 100
-                      })
-                    }
-                    className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-500"
-                  />
-                  <div className="flex justify-between text-[10px] font-mono text-slate-600">
-                    <span>5% (еле заметна)</span>
-                    <button
-                      type="button"
-                      onClick={() => updateRoomSettings({ gridOpacity: 0.35 })}
-                      className="text-slate-500 hover:text-amber-400 transition-colors"
-                    >
-                      35%
-                    </button>
-                    <span>100%</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-3 border-t border-slate-800 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
-                    <CloudRain className="w-3.5 h-3.5" /> Погода и GPU-эффекты атмосферы (Видно всем игрокам)
-                  </span>
-                  <span className="text-[10px] text-slate-500">
-                    WebGL шейдер в реальном времени
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-                  <div className="md:col-span-8 flex flex-wrap gap-1.5">
-                    {WEATHER_PRESETS.map((preset) => {
-                      const active = (roomData.weatherType || 'none') === preset.id;
-                      return (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          onClick={() => updateRoomSettings({ weatherType: preset.id })}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
-                            active
-                              ? 'bg-sky-500 border-sky-400 text-slate-950 font-bold shadow-sm'
-                              : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
-                          }`}
-                        >
-                          {preset.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="md:col-span-4 bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-slate-400 font-medium">Интенсивность</span>
-                      <span className="font-mono font-bold text-sky-400">
-                        {Math.round((roomData.weatherIntensity ?? 0.65) * 100)}%
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={10}
-                      max={100}
-                      step={5}
-                      value={Math.round((roomData.weatherIntensity ?? 0.65) * 100)}
-                      onChange={(e) =>
-                        updateRoomSettings({
-                          weatherIntensity: parseInt(e.target.value, 10) / 100
-                        })
-                      }
-                      className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-sky-500"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
+              </form>
+            </div>,
+            document.body
+          )}
       </div>
     </div>
   );

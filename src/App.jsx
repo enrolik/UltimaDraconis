@@ -685,6 +685,7 @@ export default function App() {
             avatar: updated.avatar || '',
             color: updated.tokenColor || '#38bdf8',
             tokenFrame: updated.tokenFrame || 'default',
+            tokenFrameScale: updated.tokenFrameScale ?? 1,
             tokenCustomFrame: updated.tokenCustomFrame || '',
             tokenImageScale: updated.tokenImageScale ?? 1,
             tokenImageX: updated.tokenImageX ?? 0,

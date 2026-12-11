@@ -4,38 +4,38 @@ import { EyeOff, Skull } from 'lucide-react';
 const BUILTIN_PNG_FRAMES = {
   forest_vine: {
     src: '/assets/aistudio/5q3mj5ont5mf1_886ee883.png',
-    boxClass: '-inset-[15%] w-[130%] h-[130%]',
-    compactClass: '-inset-[13%] w-[126%] h-[126%]'
+    basePct: 134,
+    compactPct: 128
   },
   celestial_crown: {
     src: '/assets/aistudio/jhdb66ont5mf1_30ccf8ce.png',
-    boxClass: '-inset-[18%] w-[136%] h-[136%]',
-    compactClass: '-inset-[15%] w-[130%] h-[130%]'
+    basePct: 146,
+    compactPct: 136
   },
   arcane_crystal: {
     src: '/assets/aistudio/uv7jw4ont5mf1_459b5b86.png',
-    boxClass: '-inset-[17%] w-[134%] h-[134%]',
-    compactClass: '-inset-[14%] w-[128%] h-[128%]'
+    basePct: 144,
+    compactPct: 134
   },
   ember_thorn: {
     src: '/assets/aistudio/sbt4fapnt5mf1_f4ff2ff1.png',
-    boxClass: '-inset-[20%] w-[140%] h-[140%]',
-    compactClass: '-inset-[16%] w-[132%] h-[132%]'
+    basePct: 146,
+    compactPct: 136
   },
   storm_wings: {
     src: '/assets/aistudio/pdeqe6ont5mf1_d2149df1.png',
-    boxClass: '-inset-[24%] w-[148%] h-[148%]',
-    compactClass: '-inset-[19%] w-[138%] h-[138%]'
+    basePct: 166,
+    compactPct: 150
   },
   raven_feathers: {
     src: '/assets/aistudio/fc8au4ont5mf1_1e93532b.png',
-    boxClass: '-inset-[22%] w-[144%] h-[144%]',
-    compactClass: '-inset-[18%] w-[136%] h-[136%]'
+    basePct: 162,
+    compactPct: 148
   },
   clockwork_mech: {
     src: '/assets/aistudio/1namo4ont5mf1_35033ea2.png',
-    boxClass: '-inset-[21%] w-[142%] h-[142%]',
-    compactClass: '-inset-[17%] w-[134%] h-[134%]'
+    basePct: 156,
+    compactPct: 144
   }
 };
 
@@ -43,6 +43,7 @@ export function TokenOrnateOverlay({
   frameId = 'default',
   customFrameUrl = '',
   accentColor = '#38bdf8',
+  frameScale = 1,
   compact = false
 }) {
   const uid = useId().replace(/:/g, '');
@@ -51,32 +52,42 @@ export function TokenOrnateOverlay({
     return null;
   }
 
-  const insetClass = compact ? '-inset-[13%] w-[126%] h-[126%]' : '-inset-[16%] w-[132%] h-[132%]';
+  const parsedScale = Math.max(0.6, Math.min(2, Number(frameScale) || 1));
+  const centeredStyle = (pct) => ({
+    width: `${pct}%`,
+    height: `${pct}%`,
+    transform: `translate(-50%, -50%) scale(${parsedScale})`
+  });
 
   const builtinPng = BUILTIN_PNG_FRAMES[frameId];
   if (builtinPng) {
+    const pct = compact ? builtinPng.compactPct : builtinPng.basePct;
     return (
       <img
         src={builtinPng.src}
         alt=""
         draggable={false}
-        className={`absolute ${
-          compact ? builtinPng.compactClass : builtinPng.boxClass
-        } object-contain pointer-events-none select-none z-10`}
+        style={centeredStyle(pct)}
+        className="absolute left-1/2 top-1/2 max-w-none object-contain pointer-events-none select-none z-10"
       />
     );
   }
 
   if (frameId === 'custom' && customFrameUrl) {
+    const pct = compact ? 128 : 136;
     return (
       <img
         src={customFrameUrl}
         alt=""
         draggable={false}
-        className={`absolute ${insetClass} object-contain pointer-events-none select-none z-10`}
+        style={centeredStyle(pct)}
+        className="absolute left-1/2 top-1/2 max-w-none object-contain pointer-events-none select-none z-10"
       />
     );
   }
+
+  const insetClass = compact ? '-inset-[13%] w-[126%] h-[126%]' : '-inset-[16%] w-[132%] h-[132%]';
+  const vectorStyle = parsedScale !== 1 ? { transform: `scale(${parsedScale})` } : undefined;
 
   if (frameId === 'steampunk') {
     const gradId = `brass_${uid}`;
@@ -88,6 +99,7 @@ export function TokenOrnateOverlay({
     return (
       <svg
         viewBox="0 0 200 200"
+        style={vectorStyle}
         className={`absolute ${insetClass} pointer-events-none select-none z-10 overflow-visible`}
       >
         <defs>
@@ -193,6 +205,7 @@ export function TokenOrnateOverlay({
     return (
       <svg
         viewBox="0 0 200 200"
+        style={vectorStyle}
         className={`absolute ${insetClass} pointer-events-none select-none z-10 overflow-visible`}
       >
         <defs>
@@ -259,6 +272,7 @@ export function TokenOrnateOverlay({
     return (
       <svg
         viewBox="0 0 200 200"
+        style={vectorStyle}
         className={`absolute ${insetClass} pointer-events-none select-none z-10 overflow-visible`}
       >
         <defs>
@@ -313,6 +327,7 @@ export function TokenOrnateOverlay({
     return (
       <svg
         viewBox="0 0 200 200"
+        style={vectorStyle}
         className={`absolute ${insetClass} pointer-events-none select-none z-10 overflow-visible`}
       >
         <defs>
@@ -374,6 +389,7 @@ export default function TokenFrameVisual({
   color = '#38bdf8',
   tokenFrame = 'default',
   customFrameUrl = '',
+  frameScale = 1,
   imageScale = 1,
   imageX = 0,
   imageY = 0,
@@ -465,6 +481,7 @@ export default function TokenFrameVisual({
         frameId={effectiveFrame}
         customFrameUrl={customFrameUrl}
         accentColor={color}
+        frameScale={frameScale}
         compact={compact}
       />
 
