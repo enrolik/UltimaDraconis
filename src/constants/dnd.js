@@ -176,7 +176,7 @@ export const DEFAULT_CHARACTER = {
   avatar: '',
   tokenFrame: 'default',
   tokenFrameScale: 1,
-  tokenColor: '#38bdf8',
+  tokenColor: '#efd8aa',
   tokenCustomFrame: '',
   tokenImageScale: 1,
   tokenImageX: 0,
