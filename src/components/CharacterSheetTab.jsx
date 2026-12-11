@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import {
-  Moon, User, Shield, BookOpen, Check, Sparkles, Plus, Trash2,
+  Moon, User, Users, Shield, BookOpen, Check, Sparkles, Plus, Trash2,
   Upload, Heart, Wand2, Flame, Scroll, Award, Backpack, Eye, Zap, Navigation,
   Settings, X, RotateCcw, Skull
 } from 'lucide-react';
@@ -15,6 +15,7 @@ import {
 import RichCharacterTextBlock from './RichCharacterTextBlock.jsx';
 import TokenFrameVisual from './TokenFrameVisual.jsx';
 import AttacksCombatPanel from './AttacksCombatPanel.jsx';
+import HeroSelectorModal from './HeroSelectorModal.jsx';
 
 export default function CharacterSheetTab({
   characters,
@@ -28,6 +29,7 @@ export default function CharacterSheetTab({
   showToast
 }) {
   const [sheetSubTab, setSheetSubTab] = useState('main');
+  const [heroSelectorOpen, setHeroSelectorOpen] = useState(false);
   const [charToDelete, setCharToDelete] = useState(null);
   const [tokenSettingsOpen, setTokenSettingsOpen] = useState(false);
   const [showAddResource, setShowAddResource] = useState(false);
@@ -375,59 +377,15 @@ export default function CharacterSheetTab({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 border border-slate-800 rounded-2xl p-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {characters.map((c) => (
-            <button
-              key={c.id}
-              onClick={() => onSelectChar(c.id)}
-              className={`px-3 py-1.5 rounded-xl text-left border transition-all ${
-                c.id === activeChar.id
-                  ? 'bg-amber-500 text-slate-950 border-amber-400'
-                  : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
-              }`}
-            >
-              <div className="text-xs font-serif font-bold leading-tight">
-                {c.name || 'Безымянный'} (ур. {c.level || 1})
-              </div>
-              <div
-                className={`text-[10px] leading-tight mt-0.5 ${
-                  c.id === activeChar.id ? 'text-slate-900/80 font-medium' : 'text-slate-500'
-                }`}
-              >
-                {[c.race, c.className].filter(Boolean).join(' • ') || 'Без расы и класса'}
-              </div>
-            </button>
-          ))}
-          <button
-            onClick={onCreateChar}
-            disabled={characters.length >= 10}
-            title={characters.length >= 10 ? 'Достигнут максимум (10 персонажей)' : 'Создать нового героя'}
-            className="px-3 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed border border-dashed border-slate-700 text-xs font-semibold text-amber-300 flex items-center gap-1"
-          >
-            <Plus className="w-3.5 h-3.5 font-serif" /> Новый герой ({characters.length}/10)
-          </button>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] font-serif text-slate-500">
-            {saveStatus === 'saving'
-              ? 'Сохранение...'
-              : saveStatus === 'error'
-              ? 'Ошибка сохранения'
-              : '✓ Сохранено в облаке'}
-          </span>
-          {characters.length > 1 && (
-            <button
-              onClick={() => setCharToDelete(activeChar)}
-              className="p-1.5 rounded-lg font-serif text-slate-500 hover:text-rose-400"
-              title="Удалить текущего персонажа"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          )}
-        </div>
-      </div>
+      <HeroSelectorModal
+        open={heroSelectorOpen}
+        onClose={() => setHeroSelectorOpen(false)}
+        characters={characters}
+        activeCharId={activeChar.id}
+        onSelectChar={onSelectChar}
+        onCreateChar={onCreateChar}
+        onRequestDeleteChar={setCharToDelete}
+      />
 
       {charToDelete && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -804,69 +762,113 @@ export default function CharacterSheetTab({
         </div>
       )}
 
-      <div className="bg-slate-900 border border-amber-500/25 rounded-2xl p-4 sm:p-5 shadow-xl">
-        <div className="flex flex-col sm:flex-row gap-5 items-start sm:items-center">
-          <div className="flex items-start gap-2 shrink-0">
-            <div className="relative group shrink-0">
-              <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-slate-950 border-2 border-amber-500/50 flex items-center justify-center overflow-hidden shadow-inner">
-                {activeChar.avatar ? (
-                  <img src={activeChar.avatar} alt={activeChar.name} className="w-full h-full object-cover" />
-                ) : (
-                  <Shield className="w-10 h-10 text-amber-500/40" />
+      <div className="relative overflow-hidden bg-slate-900 border border-amber-500/30 rounded-2xl p-4 sm:p-5 shadow-xl">
+        {/* Основной фон панели и плавное размытие левой стороны */}
+        <img
+          src="/assets/aistudio/Gemini_Generated_Image_qrbxjpqrbxjpqrbx_bce7d92e.jpeg"
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none"
+        />
+        <img
+          src="/assets/aistudio/Gemini_Generated_Image_qrbxjpqrbxjpqrbx_bce7d92e.jpeg"
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 w-full h-full object-cover object-center blur-md scale-105 pointer-events-none select-none"
+          style={{
+            maskImage: 'linear-gradient(to right, black 0%, black 38%, rgba(0,0,0,0.45) 68%, transparent 100%)',
+            WebkitMaskImage: 'linear-gradient(to right, black 0%, black 38%, rgba(0,0,0,0.45) 68%, transparent 100%)'
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-r from-slate-950/80 via-slate-950/55 to-slate-950/40 pointer-events-none"
+        />
+
+        <div className="relative z-10 flex flex-col sm:flex-row gap-5 items-start sm:items-center">
+          <div className="flex flex-col items-start gap-2 shrink-0">
+            <div className="flex items-start gap-2">
+              <div className="relative group shrink-0">
+                <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-slate-950/90 border-2 border-amber-500/55 flex items-center justify-center overflow-hidden shadow-inner">
+                  {activeChar.avatar ? (
+                    <img src={activeChar.avatar} alt={activeChar.name} className="w-full h-full object-cover" />
+                  ) : (
+                    <Shield className="w-10 h-10 text-amber-500/40" />
+                  )}
+                </div>
+                <label className="absolute inset-0 bg-black/65 opacity-0 group-hover:opacity-100 transition-opacity rounded-2xl flex flex-col items-center justify-center cursor-pointer text-[11px] font-serif font-semibold text-amber-300">
+                  <Upload className="w-4 h-4 mb-1" />
+                  <span>Токен</span>
+                  <input type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
+                </label>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setHeroSelectorOpen(true)}
+                  title="Сменить или создать героя"
+                  className="px-2 py-1.5 rounded-xl bg-slate-950/80 hover:bg-slate-900 border border-amber-400/40 hover:border-amber-400 text-amber-200 hover:text-amber-100 shadow transition-colors flex items-center gap-1.5 text-[11px] font-bold backdrop-blur-sm"
+                >
+                  <Users className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span className="tabular-nums">{characters.length}</span>
+                </button>
+
+                {activeChar.avatar && (
+                  <button
+                    type="button"
+                    onClick={() => setTokenSettingsOpen(true)}
+                    title="Настройка отображения токена на боевом столе"
+                    className="p-2 rounded-xl bg-slate-950/80 hover:bg-slate-900 border border-slate-700 hover:border-amber-500/60 text-slate-300 hover:text-amber-300 shadow transition-colors flex items-center justify-center backdrop-blur-sm"
+                  >
+                    <Settings className="w-4 h-4" />
+                  </button>
                 )}
               </div>
-              <label className="absolute inset-0 bg-black/65 opacity-0 group-hover:opacity-100 transition-opacity rounded-2xl flex flex-col items-center justify-center cursor-pointer text-[11px] font-serif font-semibold text-amber-300">
-                <Upload className="w-4 h-4 mb-1" />
-                <span>Токен</span>
-                <input type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
-              </label>
             </div>
 
-            {activeChar.avatar && (
-              <button
-                type="button"
-                onClick={() => setTokenSettingsOpen(true)}
-                title="Настройка отображения токена на боевом столе"
-                className="p-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 hover:border-amber-500/60 text-slate-300 hover:text-amber-300 shadow transition-colors"
-              >
-                <Settings className="w-4 h-4" />
-              </button>
-            )}
+            <span className="text-[10px] font-serif text-slate-300/75">
+              {saveStatus === 'saving'
+                ? 'Сохранение...'
+                : saveStatus === 'error'
+                ? 'Ошибка сохранения'
+                : '✓ Сохранено в облаке'}
+            </span>
           </div>
 
           <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 w-full">
             <div className="sm:col-span-2">
-              <label className="text-[11px] uppercase tracking-wider font-serif text-slate-400">Имя Персонажа</label>
+              <label className="text-[11px] uppercase tracking-wider font-serif text-slate-200 drop-shadow">Имя Персонажа</label>
               <input
                 type="text"
                 value={activeChar.name || ''}
                 onChange={(e) => onUpdateChar({ name: e.target.value })}
-                className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-base font-bold text-amber-300 focus:outline-none focus:border-amber-500"
+                className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 text-base font-bold text-amber-300 focus:outline-none focus:border-amber-500"
               />
             </div>
 
             <div>
-              <label className="text-[11px] uppercase tracking-wider font-serif text-slate-400">Раса / Народ</label>
+              <label className="text-[11px] uppercase tracking-wider font-serif text-slate-200 drop-shadow">Раса / Народ</label>
               <input
                 type="text"
                 value={activeChar.race || ''}
                 onChange={(e) => onUpdateChar({ race: e.target.value })}
-                className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm focus:outline-none focus:border-amber-500"
+                className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 text-sm text-slate-100 focus:outline-none focus:border-amber-500"
               />
             </div>
 
             <div>
-              <label className="text-[11px] uppercase tracking-wider font-serif text-slate-400">Класс</label>
+              <label className="text-[11px] uppercase tracking-wider font-serif text-slate-200 drop-shadow">Класс</label>
               <input
                 type="text"
                 value={activeChar.className || ''}
                 onChange={(e) => onUpdateChar({ className: e.target.value })}
-                className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm focus:outline-none focus:border-amber-500"
+                className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 text-sm text-slate-100 focus:outline-none focus:border-amber-500"
               />
             </div>
 
             <div>
-              <label className="text-[11px] uppercase tracking-wider font-serif text-slate-400">Уровень</label>
+              <label className="text-[11px] uppercase tracking-wider font-serif text-slate-200 drop-shadow">Уровень</label>
               <input
                 type="text"
                 inputMode="numeric"
@@ -883,32 +885,32 @@ export default function CharacterSheetTab({
                 onBlur={() => {
                   if (!activeChar.level) onUpdateChar({ level: 1 });
                 }}
-                className="w-full mt-1 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-sm font-mono font-serif font-bold text-amber-400 focus:outline-none focus:border-amber-500"
+                className="w-full mt-1 px-3 py-1.5 rounded-xl bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 text-sm font-mono font-serif font-bold text-amber-400 focus:outline-none focus:border-amber-500"
               />
             </div>
 
             <div>
-              <label className="text-[11px] uppercase tracking-wider font-serif text-slate-400">Предыстория</label>
+              <label className="text-[11px] uppercase tracking-wider font-serif text-slate-200 drop-shadow">Предыстория</label>
               <input
                 type="text"
                 value={activeChar.background || ''}
                 onChange={(e) => onUpdateChar({ background: e.target.value })}
-                className="w-full mt-1 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 font-serif text-sm focus:outline-none focus:border-amber-500"
+                className="w-full mt-1 px-3 py-1.5 rounded-xl bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 font-serif text-sm text-slate-100 focus:outline-none focus:border-amber-500"
               />
             </div>
 
             <div>
-              <label className="text-[11px] uppercase tracking-wider font-serif text-slate-400">Мировоззрение</label>
+              <label className="text-[11px] uppercase tracking-wider font-serif text-slate-200 drop-shadow">Мировоззрение</label>
               <input
                 type="text"
                 value={activeChar.alignment || ''}
                 onChange={(e) => onUpdateChar({ alignment: e.target.value })}
-                className="w-full mt-1 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-sm focus:outline-none focus:border-amber-500"
+                className="w-full mt-1 px-3 py-1.5 rounded-xl bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 text-sm text-slate-100 focus:outline-none focus:border-amber-500"
               />
             </div>
 
-            <div className="bg-slate-950/90 border border-amber-500/30 rounded-xl px-3 py-1.5 flex flex-col justify-center">
-              <span className="text-[10px] uppercase tracking-wider font-serif text-slate-400">Бонус Мастерства</span>
+            <div className="bg-slate-950/80 backdrop-blur-sm border border-amber-500/35 rounded-xl px-3 py-1.5 flex flex-col justify-center">
+              <span className="text-[10px] uppercase tracking-wider font-serif text-slate-300">Бонус Мастерства</span>
               <span className="text-lg font-extrabold text-amber-400 font-mono">
                 {formatMod(profBonus)}
               </span>
