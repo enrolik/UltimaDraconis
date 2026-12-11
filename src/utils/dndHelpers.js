@@ -14,7 +14,7 @@ export const getProficiencyBonus = (level) => {
 export const generateCode = () => Math.random().toString(36).substring(2, 8).toUpperCase();
 
 // Сжатие изображения на клиенте в DataURL для безопасного хранения в Firestore
-export const compressImageFile = (file, maxDim = 256, quality = 0.78) =>
+export const compressImageFile = (file, maxDim = 256, quality = 0.78, preserveAlpha = false) =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = reject;
@@ -38,7 +38,11 @@ export const compressImageFile = (file, maxDim = 256, quality = 0.78) =>
         canvas.height = h;
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL('image/jpeg', quality));
+        resolve(
+          preserveAlpha
+            ? canvas.toDataURL('image/png')
+            : canvas.toDataURL('image/jpeg', quality)
+        );
       };
       img.src = ev.target.result;
     };

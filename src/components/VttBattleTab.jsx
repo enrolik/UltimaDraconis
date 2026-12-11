@@ -5,14 +5,21 @@ import {
 } from 'firebase/firestore';
 import {
   LogOut, DoorOpen, Image as ImageIcon, CloudRain, Volume2, VolumeX, X,
-  BookOpen, Skull, Sword, Crown, Check, Sparkles, Trash2, Upload, Eye,
+  BookOpen, Skull, Sword, Crown, Check, Trash2, Upload, Eye,
   Users, Copy, EyeOff, Move, Ruler, Pencil, Circle, Triangle, Minus,
-  Square, Grid, ZoomOut, ZoomIn, RotateCcw, SkipForward, MessageSquare, Settings
+  Square, Grid, ZoomOut, ZoomIn, RotateCcw, SkipForward, MessageSquare, Settings, Crosshair
 } from 'lucide-react';
 import { db, appId } from '../firebase.js';
-import { AOE_COLORS, TOKEN_CONDITIONS, WEATHER_PRESETS } from '../constants/dnd.js';
+import {
+  AOE_COLORS,
+  TOKEN_BORDER_COLORS,
+  TOKEN_CONDITIONS,
+  TOKEN_FRAMES,
+  WEATHER_PRESETS
+} from '../constants/dnd.js';
 import { compressImageFile, getModifier, generateCode } from '../utils/dndHelpers.js';
 import VttWeatherGpuOverlay from './VttWeatherGpuOverlay.jsx';
+import TokenFrameVisual from './TokenFrameVisual.jsx';
 
 export default function VttBattleTab({
   user,
@@ -461,6 +468,8 @@ export default function VttBattleTab({
     name: 'Гоблин',
     avatar: '',
     color: '#ef4444',
+    tokenFrame: 'default',
+    tokenCustomFrame: '',
     size: 1,
     hp: 7,
     ac: 15,
@@ -472,10 +481,22 @@ export default function VttBattleTab({
   const [selectedBestiaryId, setSelectedBestiaryId] = useState('');
   const [bestiaryDropdownOpen, setBestiaryDropdownOpen] = useState(false);
   const bestiaryDropdownRef = useRef(null);
-  const [openConditionMenuTokenId, setOpenConditionMenuTokenId] = useState(null);
-  const [conditionMenuPos, setConditionMenuPos] = useState({ top: 0, left: 0 });
+  const [selectedQueueTokenId, setSelectedQueueTokenId] = useState(null);
+  const [selectedMapTokenId, setSelectedMapTokenId] = useState(null);
+  const [queuePopoverPos, setQueuePopoverPos] = useState({ bottom: 96, left: 0 });
+  const [nowTick, setNowTick] = useState(() => Date.now());
   const [mapImageBounds, setMapImageBounds] = useState(null);
   const viewportRef = useRef(null);
+  const tokenClickCandidateRef = useRef(null);
+
+  useEffect(() => {
+    if (!selectedMapTokenId) return;
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setSelectedMapTokenId(null);
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [selectedMapTokenId]);
 
   useEffect(() => {
     if (!roomData?.mapImage) {
@@ -499,29 +520,33 @@ export default function VttBattleTab({
   }, [bestiaryDropdownOpen]);
 
   useEffect(() => {
-    if (!openConditionMenuTokenId) return;
-    const handleCloseCondMenu = (e) => {
+    if (!roomCode || !roomData) return;
+    const id = setInterval(() => setNowTick(Date.now()), 20000);
+    return () => clearInterval(id);
+  }, [roomCode, Boolean(roomData)]);
+
+  useEffect(() => {
+    if (!selectedQueueTokenId) return;
+    const handleCloseQueuePopover = (e) => {
       if (
-        !e.target.closest?.('[data-condition-picker]') &&
-        !e.target.closest?.('[data-condition-menu-portal]')
+        !e.target.closest?.('[data-queue-token-btn]') &&
+        !e.target.closest?.('[data-queue-token-popover]')
       ) {
-        setOpenConditionMenuTokenId(null);
+        setSelectedQueueTokenId(null);
       }
     };
-    const handleRepositionOrClose = () => {
-      setOpenConditionMenuTokenId(null);
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setSelectedQueueTokenId(null);
     };
-    document.addEventListener('mousedown', handleCloseCondMenu);
-    document.addEventListener('touchstart', handleCloseCondMenu);
-    window.addEventListener('resize', handleRepositionOrClose);
-    window.addEventListener('scroll', handleRepositionOrClose, true);
+    document.addEventListener('mousedown', handleCloseQueuePopover);
+    document.addEventListener('touchstart', handleCloseQueuePopover);
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.removeEventListener('mousedown', handleCloseCondMenu);
-      document.removeEventListener('touchstart', handleCloseCondMenu);
-      window.removeEventListener('resize', handleRepositionOrClose);
-      window.removeEventListener('scroll', handleRepositionOrClose, true);
+      document.removeEventListener('mousedown', handleCloseQueuePopover);
+      document.removeEventListener('touchstart', handleCloseQueuePopover);
+      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [openConditionMenuTokenId]);
+  }, [selectedQueueTokenId]);
 
   const persistActiveRoom = async (code) => {
     if (!user) return;
@@ -630,15 +655,20 @@ export default function VttBattleTab({
     }
 
     const targetRoom = snap.data();
-    const isHost = targetRoom.hostId === user.uid || profile.role === 'dm';
+    const isHost = targetRoom.hostId === user.uid;
+    const playerName = profile.displayName || 'Игрок';
+    const charName = activeChar?.name || '';
 
     await updateDoc(roomRef, {
       [`members.${user.uid}`]: {
         uid: user.uid,
-        name: isHost ? profile.displayName : activeChar?.name || profile.displayName,
+        name: isHost ? playerName : charName || playerName,
+        playerName,
+        characterName: isHost ? '' : charName,
         role: isHost ? 'dm' : 'player',
         characterId: isHost ? '' : activeChar?.id || '',
         joinedAt: targetRoom.members?.[user.uid]?.joinedAt || Date.now(),
+        lastSeen: Date.now(),
         online: true
       }
     });
@@ -661,7 +691,14 @@ export default function VttBattleTab({
           type: 'player',
           name: activeChar.name,
           avatar: activeChar.avatar || '',
-          color: '#38bdf8',
+          color: activeChar.tokenColor || '#38bdf8',
+          tokenFrame: activeChar.tokenFrame || 'default',
+          tokenCustomFrame: activeChar.tokenCustomFrame || '',
+          tokenImageScale: activeChar.tokenImageScale ?? 1,
+          tokenImageX: activeChar.tokenImageX ?? 0,
+          tokenImageY: activeChar.tokenImageY ?? 0,
+          tokenShowName: activeChar.tokenShowName ?? true,
+          tokenShowHp: activeChar.tokenShowHp ?? true,
           size: 1,
           hpCurrent: activeChar.hpCurrent ?? 10,
           hpMax: activeChar.hpMax ?? 10,
@@ -674,6 +711,67 @@ export default function VttBattleTab({
       );
     }
     showToast(`Вы подключены к лобби ${code}`);
+  };
+
+  const spawnMyActiveToken = async () => {
+    if (!user || !roomCode || !activeChar) return;
+    const tokenId = `player_${user.uid}_${activeChar.id}`;
+    const tokenRef = doc(db, 'artifacts', appId, 'public', 'data', `vtt_tokens_${roomCode}`, tokenId);
+    const existing = await getDoc(tokenRef);
+    const dexMod = getModifier(activeChar.stats?.dex);
+    const autoInit = Math.floor(Math.random() * 20) + 1 + dexMod + (Number(activeChar.initiativeBonus) || 0);
+
+    await setDoc(
+      tokenRef,
+      {
+        ownerId: user.uid,
+        type: 'player',
+        name: activeChar.name,
+        avatar: activeChar.avatar || '',
+        color: activeChar.tokenColor || '#38bdf8',
+        tokenFrame: activeChar.tokenFrame || 'default',
+        tokenCustomFrame: activeChar.tokenCustomFrame || '',
+        tokenImageScale: activeChar.tokenImageScale ?? 1,
+        tokenImageX: activeChar.tokenImageX ?? 0,
+        tokenImageY: activeChar.tokenImageY ?? 0,
+        tokenShowName: activeChar.tokenShowName ?? true,
+        tokenShowHp: activeChar.tokenShowHp ?? true,
+        size: 1,
+        hpCurrent: activeChar.hpCurrent ?? 10,
+        hpMax: activeChar.hpMax ?? 10,
+        ac: activeChar.ac ?? 10,
+        initiative: existing.exists() ? existing.data().initiative : autoInit,
+        x: existing.exists() ? existing.data().x : 100,
+        y: existing.exists() ? existing.data().y : 100
+      },
+      { merge: true }
+    );
+    showToast(`Токен «${activeChar.name}» добавлен на карту!`);
+  };
+
+  const removeLobbyMember = async (memberUid) => {
+    if (!isRoomDM || !roomCode || !memberUid || memberUid === roomData?.hostId) return;
+    try {
+      const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'vtt_rooms', roomCode);
+      const nextMembers = { ...(roomData?.members || {}) };
+      delete nextMembers[memberUid];
+      await updateDoc(roomRef, { members: nextMembers });
+      showToast('Игрок убран из списка лобби');
+    } catch (err) {
+      console.error('Ошибка удаления участника:', err);
+    }
+  };
+
+  const focusTokenOnMap = (token) => {
+    if (!token || !viewportRef.current) return;
+    const rect = viewportRef.current.getBoundingClientRect();
+    const gsCur = roomData?.gridSize || 50;
+    const pos = localTokenPos[token.id] || { x: token.x || 100, y: token.y || 100 };
+    const half = (gsCur * (token.size || 1)) / 2;
+    setPan({
+      x: Math.round(rect.width / 2 - (pos.x + half) * zoom),
+      y: Math.round(rect.height / 2 - (pos.y + half) * zoom)
+    });
   };
 
   const handleJoinRoom = async (e) => {
@@ -811,7 +909,11 @@ export default function VttBattleTab({
       type: 'enemy',
       name: enemyForm.name,
       avatar: enemyForm.avatar || '',
-      color: enemyForm.color,
+      color: enemyForm.color || '#ef4444',
+      tokenFrame: enemyForm.tokenFrame || 'default',
+      tokenCustomFrame: enemyForm.tokenCustomFrame || '',
+      tokenShowName: true,
+      tokenShowHp: true,
       size: Number(enemyForm.size) || 1,
       hpCurrent: Number(enemyForm.hp) || 10,
       hpMax: Number(enemyForm.hp) || 10,
@@ -819,6 +921,7 @@ export default function VttBattleTab({
       initiative: Number(enemyForm.initiative) || 10,
       conditions: [],
       hideStats: true,
+      hiddenForPlayers: false,
       x: 150,
       y: 150
     });
@@ -842,15 +945,18 @@ export default function VttBattleTab({
         ? 2
         : 1;
 
-    setEnemyForm({
+    setEnemyForm((prev) => ({
+      ...prev,
       name: monster.name || 'Существо',
       avatar: monster.avatar || '',
-      color: '#ef4444',
+      color: prev.color || '#ef4444',
+      tokenFrame: prev.tokenFrame || 'default',
+      tokenCustomFrame: prev.tokenCustomFrame || '',
       size: sizeNum,
       hp: Number(monster.hp) || 10,
       ac: Number(monster.ac) || 12,
       initiative: rolledInit
-    });
+    }));
     showToast(`Загружен шаблон «${monster.name}» (инициатива ${rolledInit})`);
   };
 
@@ -864,6 +970,24 @@ export default function VttBattleTab({
     } catch {
       showToast('Не удалось обработать изображение.');
     }
+    e.target.value = '';
+  };
+
+  const handleEnemyCustomFrameUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFile(file, 256, 0.9, true);
+      setEnemyForm((prev) => ({
+        ...prev,
+        tokenFrame: 'custom',
+        tokenCustomFrame: dataUrl
+      }));
+      showToast('Своя прозрачная рамка врага загружена!');
+    } catch {
+      showToast('Не удалось обработать PNG-рамку.');
+    }
+    e.target.value = '';
   };
 
   const saveDrawingsToRoom = async (nextDrawings) => {
@@ -971,12 +1095,32 @@ export default function VttBattleTab({
     showToast('Лобби закрыто и удалено для всех участников.');
   };
 
-  const sortedCombatants = [...tokens].sort((a, b) => (b.initiative || 0) - (a.initiative || 0));
+  const sortedCombatants = [...tokens].sort(
+    (a, b) =>
+      (Number(b.initiative) || 0) - (Number(a.initiative) || 0) ||
+      (a.name || '').localeCompare(b.name || '') ||
+      String(a.id).localeCompare(String(b.id))
+  );
+
+  const normalizedTurnIndex =
+    sortedCombatants.length > 0
+      ? (((roomData?.activeTurnIndex || 0) % sortedCombatants.length) + sortedCombatants.length) %
+        sortedCombatants.length
+      : 0;
+
+  const rotatedCombatants =
+    sortedCombatants.length > 0
+      ? [
+          ...sortedCombatants.slice(normalizedTurnIndex),
+          ...sortedCombatants.slice(0, normalizedTurnIndex)
+        ]
+      : [];
+
+  const activeCombatantId = rotatedCombatants[0]?.id || null;
 
   const nextTurn = async () => {
-    if (!isRoomDM || sortedCombatants.length === 0) return;
-    const curIdx = roomData?.activeTurnIndex || 0;
-    let nextIdx = curIdx + 1;
+    if (!isDmModeActive || sortedCombatants.length === 0) return;
+    let nextIdx = normalizedTurnIndex + 1;
     let nextRound = roomData?.round || 1;
     if (nextIdx >= sortedCombatants.length) {
       nextIdx = 0;
@@ -986,7 +1130,7 @@ export default function VttBattleTab({
   };
 
   const resetCombatRounds = async () => {
-    if (!isRoomDM) return;
+    if (!isDmModeActive) return;
     await updateRoomSettings({ activeTurnIndex: 0, round: 1 });
     showToast('Раунды и порядок хода сброшены (Раунд 1).');
   };
@@ -1008,6 +1152,9 @@ export default function VttBattleTab({
 
     if (tool === 'move' && selectedDrawingId) {
       setSelectedDrawingId(null);
+    }
+    if (selectedMapTokenId) {
+      setSelectedMapTokenId(null);
     }
 
     if (tool === 'ruler') {
@@ -1097,6 +1244,13 @@ export default function VttBattleTab({
     }
     const worldPos = screenToWorld(clientX, clientY);
 
+    tokenClickCandidateRef.current = {
+      id: token.id,
+      type: token.type,
+      startX: clientX,
+      startY: clientY,
+      moved: false
+    };
     setDraggingTokenId(token.id);
     setDragOriginPos({ x: curPos.x, y: curPos.y });
     setDragOffset({ x: worldPos.x - curPos.x, y: worldPos.y - curPos.y });
@@ -1217,6 +1371,21 @@ export default function VttBattleTab({
     }
 
     if (draggingTokenId) {
+      if (
+        tokenClickCandidateRef.current &&
+        tokenClickCandidateRef.current.id === draggingTokenId &&
+        !tokenClickCandidateRef.current.moved
+      ) {
+        const dist = Math.hypot(
+          clientX - tokenClickCandidateRef.current.startX,
+          clientY - tokenClickCandidateRef.current.startY
+        );
+        if (dist > 5) {
+          tokenClickCandidateRef.current.moved = true;
+          if (selectedMapTokenId) setSelectedMapTokenId(null);
+        }
+      }
+
       let nx = rawWorld.x - dragOffset.x;
       let ny = rawWorld.y - dragOffset.y;
 
@@ -1252,9 +1421,26 @@ export default function VttBattleTab({
     if (draggingTokenId) {
       const finalPos = localTokenPos[draggingTokenId];
       const id = draggingTokenId;
+      const clickInfo =
+        tokenClickCandidateRef.current && tokenClickCandidateRef.current.id === id
+          ? tokenClickCandidateRef.current
+          : null;
+      tokenClickCandidateRef.current = null;
       setDraggingTokenId(null);
       setDragOriginPos(null);
-      if (finalPos) {
+
+      if (clickInfo && !clickInfo.moved) {
+        setLocalTokenPos((prev) => {
+          const copy = { ...prev };
+          delete copy[id];
+          return copy;
+        });
+        if (isRoomDM && clickInfo.type === 'enemy') {
+          setSelectedMapTokenId((prev) => (prev === id ? null : id));
+        } else if (selectedMapTokenId) {
+          setSelectedMapTokenId(null);
+        }
+      } else if (finalPos) {
         await updateToken(id, { x: Math.round(finalPos.x), y: Math.round(finalPos.y) });
         setLocalTokenPos((prev) => {
           const copy = { ...prev };
@@ -1604,8 +1790,8 @@ export default function VttBattleTab({
               <div className="space-y-2">
                 {myPersistentRooms.map((r) => {
                   const isOwner = r.hostId === user?.uid;
-                  const membersCount = Object.values(r.members || {}).filter(
-                    (m) => m.uid !== r.hostId && m.role !== 'dm'
+                  const membersCount = Object.entries(r.members || {}).filter(
+                    ([uid, m]) => (m?.uid || uid) !== r.hostId
                   ).length;
                   return (
                     <div
@@ -1715,9 +1901,29 @@ export default function VttBattleTab({
     ? mapImageBounds?.height || 1000
     : 1000;
   const drawingsList = roomData.drawings || [];
-  const membersList = Object.values(roomData.members || {}).filter(
-    (m) => m.uid !== roomData.hostId && m.role !== 'dm'
-  );
+  const memberEntries = Object.entries(roomData.members || {});
+  const hostMemberEntry =
+    memberEntries.find(([uid, m]) => (m?.uid || uid) === roomData.hostId)?.[1] || null;
+  const isMemberOnline = (m) => {
+    if (!m || m.online === false) return false;
+    if (typeof m.lastSeen === 'number') {
+      return nowTick - m.lastSeen < 75000;
+    }
+    return Boolean(m.online);
+  };
+  const isHostOnline = isMemberOnline(hostMemberEntry);
+  const membersList = memberEntries
+    .map(([uid, m]) => ({
+      ...(m || {}),
+      uid: m?.uid || uid
+    }))
+    .filter((m) => m.uid && m.uid !== roomData.hostId)
+    .sort((a, b) => {
+      const aOn = isMemberOnline(a);
+      const bOn = isMemberOnline(b);
+      if (aOn !== bOn) return aOn ? -1 : 1;
+      return (a.joinedAt || 0) - (b.joinedAt || 0);
+    });
 
   // Проверка по правилам D&D 5e: ослеплён ли текущий игрок (его активный токен)
   const myOwnedTokens = tokens.filter((t) => t.ownerId === user?.uid && t.type === 'player');
@@ -1725,6 +1931,18 @@ export default function VttBattleTab({
     myOwnedTokens.find((t) => activeChar && t.id === `player_${user?.uid}_${activeChar.id}`) ||
     myOwnedTokens[0] ||
     null;
+  const hasActiveCharToken = Boolean(
+    activeChar && tokens.some((t) => t.id === `player_${user?.uid}_${activeChar.id}`)
+  );
+  const visibleQueueCombatants = rotatedCombatants.filter((c) => {
+    const condList = Array.isArray(c.conditions) ? c.conditions : [];
+    const isHiddenEnemy =
+      c.type === 'enemy' && (Boolean(c.hiddenForPlayers) || condList.includes('invisible'));
+    return isRoomDM || !isHiddenEnemy;
+  });
+  const selectedQueueToken = selectedQueueTokenId
+    ? tokens.find((t) => t.id === selectedQueueTokenId) || null
+    : null;
   const isViewerBlinded =
     !isRoomDM &&
     Boolean(myPrimaryToken && Array.isArray(myPrimaryToken.conditions) && myPrimaryToken.conditions.includes('blinded'));
@@ -1835,10 +2053,16 @@ export default function VttBattleTab({
                     : null;
                 const isOverSpeed = heroSpeed !== null && dragFeet > heroSpeed;
                 const hpPct = Math.max(0, Math.min(100, ((t.hpCurrent || 0) / (t.hpMax || 1)) * 100));
-                const isActiveTurn = sortedCombatants[roomData.activeTurnIndex || 0]?.id === t.id;
+                const isActiveTurn = activeCombatantId === t.id;
                 const canDrag = isRoomDM || t.ownerId === user?.uid;
                 const isStatsHiddenForPlayer =
                   !isRoomDM && t.type === 'enemy' && (t.hideStats ?? true);
+                const isDefeated = (t.hpCurrent ?? 1) <= 0;
+                const isHiddenFromPlayers = t.type === 'enemy' && Boolean(t.hiddenForPlayers);
+                const showTokenName = t.tokenShowName ?? true;
+                const showTokenHp = !isStatsHiddenForPlayer && (t.tokenShowHp ?? true);
+                const showEyeToggle =
+                  isRoomDM && t.type === 'enemy' && selectedMapTokenId === t.id && !isBeingDragged;
 
                 const condList = Array.isArray(t.conditions) ? t.conditions : [];
                 const isBlinded = condList.includes('blinded');
@@ -1848,8 +2072,8 @@ export default function VttBattleTab({
                 const hasCover = condList.includes('cover');
                 const isInvisible = condList.includes('invisible');
 
-                // Невидимость D&D 5e: вражеский невидимый токен полностью скрыт от игроков
-                if (!isRoomDM && t.type === 'enemy' && isInvisible) {
+                // Невидимость D&D 5e или скрытие Мастером: скрытый токен врага не виден игрокам
+                if (!isRoomDM && t.type === 'enemy' && (isInvisible || isHiddenFromPlayers)) {
                   return null;
                 }
 
@@ -1895,53 +2119,89 @@ export default function VttBattleTab({
                       <div className="absolute -inset-1 rounded-full ring-2 ring-sky-400/80 pointer-events-none" />
                     )}
 
-                    <div
-                      style={{ borderColor: t.color || '#38bdf8' }}
-                      className={`w-full h-full rounded-full border-2 bg-slate-900 overflow-hidden shadow-lg flex items-center justify-center relative transition-transform duration-200 ${
-                        isActiveTurn ? 'ring-2 ring-amber-400' : ''
-                      } ${isInvisible ? 'opacity-45 border-dashed' : ''} ${
-                        isProne ? 'rotate-90 scale-90' : ''
-                      }`}
-                    >
-                      {t.avatar ? (
-                        <img
-                          src={t.avatar}
-                          alt={t.name}
-                          draggable={false}
-                          className={`w-full h-full object-cover pointer-events-none ${
-                            isBlinded ? 'grayscale brightness-75' : ''
-                          }`}
-                        />
-                      ) : (
-                        <span
-                          style={{ color: t.color || '#38bdf8' }}
-                          className="font-extrabold text-xs uppercase select-none"
-                        >
-                          {t.name?.slice(0, 2)}
-                        </span>
-                      )}
+                    <TokenFrameVisual
+                      avatar={t.avatar || ''}
+                      name={t.name || ''}
+                      color={t.color || (t.type === 'enemy' ? '#ef4444' : '#38bdf8')}
+                      tokenFrame={t.tokenFrame || 'default'}
+                      customFrameUrl={t.tokenCustomFrame || ''}
+                      imageScale={t.tokenImageScale ?? 1}
+                      imageX={t.tokenImageX ?? 0}
+                      imageY={t.tokenImageY ?? 0}
+                      isActiveTurn={isActiveTurn}
+                      isBlinded={isBlinded}
+                      isInvisible={isInvisible}
+                      isProne={isProne}
+                      isDefeated={isDefeated}
+                      isDimmed={isRoomDM && isHiddenFromPlayers}
+                      showHpBar={showTokenHp}
+                      hpPct={hpPct}
+                    />
 
-                      {isBlinded && (
-                        <div className="absolute inset-0 bg-slate-950/60 flex items-center justify-center pointer-events-none">
-                          <EyeOff className="w-4 h-4 text-slate-200" />
-                        </div>
-                      )}
-                    </div>
+                    {/* Индикатор скрытого токена для Мастера */}
+                    {isRoomDM && isHiddenFromPlayers && !showEyeToggle && (
+                      <span
+                        className="absolute -top-1 -right-1 z-20 pointer-events-none"
+                        style={{
+                          filter: 'drop-shadow(0 1px 3px rgba(2, 6, 23, 0.98))'
+                        }}
+                      >
+                        <EyeOff className="w-3.5 h-3.5 text-amber-300/90" />
+                      </span>
+                    )}
 
-                    {/* Плашка имени и ХП над токеном */}
-                    <div className="absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap bg-slate-950/90 border border-slate-800 px-1.5 py-0.5 rounded text-[10px] font-semibold text-slate-200 pointer-events-none shadow">
-                      {t.name}
-                      {!isStatsHiddenForPlayer && (
-                        <div className="w-full h-1 bg-slate-800 rounded-full overflow-hidden mt-0.5">
-                          <div
-                            style={{ width: `${hpPct}%` }}
-                            className={`h-full ${
-                              hpPct > 50 ? 'bg-emerald-500' : hpPct > 25 ? 'bg-amber-500' : 'bg-rose-500'
-                            }`}
-                          />
-                        </div>
-                      )}
-                    </div>
+                    {/* Плавающий глазик без фона над токеном врага при клике Мастера */}
+                    {showEyeToggle && (
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onTouchStart={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const nextHidden = !isHiddenFromPlayers;
+                          updateToken(t.id, { hiddenForPlayers: nextHidden });
+                          showToast(
+                            nextHidden
+                              ? `Токен «${t.name}» скрыт для игроков`
+                              : `Токен «${t.name}» снова виден игрокам`
+                          );
+                        }}
+                        title={
+                          isHiddenFromPlayers
+                            ? 'Показать токен игрокам'
+                            : 'Скрыть токен от игроков'
+                        }
+                        className={`absolute ${
+                          showTokenName ? '-top-9' : '-top-7'
+                        } left-1/2 -translate-x-1/2 z-30 p-0.5 bg-transparent border-0 transition-transform hover:scale-125 active:scale-95 focus:outline-none`}
+                        style={{
+                          filter:
+                            'drop-shadow(0 2px 4px rgba(2, 6, 23, 0.98)) drop-shadow(0 0 6px rgba(2, 6, 23, 0.92))'
+                        }}
+                      >
+                        {isHiddenFromPlayers ? (
+                          <EyeOff className="w-4 h-4 text-amber-300" />
+                        ) : (
+                          <Eye className="w-4 h-4 text-slate-100 hover:text-amber-300" />
+                        )}
+                      </button>
+                    )}
+
+                    {/* Компактная подпись имени над токеном без громоздкой рамки */}
+                    {showTokenName && (
+                      <div
+                        className={`absolute -top-4 left-1/2 -translate-x-1/2 max-w-[calc(100%+14px)] truncate whitespace-nowrap text-[10px] leading-tight font-semibold pointer-events-none transition-all duration-150 z-20 ${
+                          isActiveTurn
+                            ? 'text-amber-200 opacity-100'
+                            : 'text-slate-100/80 opacity-80'
+                        } group-hover:opacity-100 group-hover:max-w-[180px] group-hover:bg-slate-950/85 group-hover:px-1.5 group-hover:py-0.5 group-hover:rounded group-hover:-top-5 group-hover:z-30`}
+                        style={{
+                          textShadow: '0 1px 3px rgba(2, 6, 23, 0.98), 0 0 6px rgba(2, 6, 23, 0.9)'
+                        }}
+                      >
+                        {t.name}
+                      </div>
+                    )}
 
                     {/* Компактные значки активных эффектов прямо под токеном */}
                     {condList.length > 0 && !isBeingDragged && (
@@ -2287,22 +2547,475 @@ export default function VttBattleTab({
               </button>
             </div>
 
-            <div className="absolute bottom-3 left-3 bg-slate-950/85 border border-slate-800 px-3 py-1.5 rounded-xl text-[11px] text-slate-400 pointer-events-none">
+            <div className="hidden 2xl:block absolute bottom-3 left-3 bg-slate-950/80 border border-slate-800/80 px-3 py-1.5 rounded-xl text-[11px] text-slate-400 pointer-events-none">
               {tool === 'move'
-                ? 'Нажмите на рисунок, чтобы переместить или изменить размер • 1 клетка = 5 фт.'
+                ? 'Нажмите на рисунок, чтобы изменить • 1 клетка = 5 фт.'
                 : tool === 'ruler'
-                ? 'Тяните от любого токена или точки на карте, чтобы измерить дистанцию в футах'
-                : 'Зажмите и тяните по карте — AoE-шаблон виден всем в реальном времени'}
+                ? 'Тяните от токена или точки для измерения в футах'
+                : 'Зажмите и тяните — AoE-шаблон виден всем в реальном времени'}
             </div>
+
+            {/* Нижняя пошаговая лента инициативы в стиле тактических RPG (без квадратной рамки) */}
+            {(visibleQueueCombatants.length > 0 || isDmModeActive) && (
+              <div
+                onMouseDown={(e) => e.stopPropagation()}
+                onTouchStart={(e) => e.stopPropagation()}
+                className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-16px)] flex items-end justify-center gap-2 sm:gap-3 pointer-events-none"
+              >
+                {/* Раунд и сброс очереди */}
+                <div className="pointer-events-auto flex flex-col items-center gap-1 pb-3 shrink-0">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] tabular-nums">
+                    Раунд {roomData.round || 1}
+                  </span>
+                  {isDmModeActive && ((roomData.round || 1) > 1 || normalizedTurnIndex > 0) && (
+                    <button
+                      type="button"
+                      onClick={resetCombatRounds}
+                      className="w-7 h-7 rounded-full bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 text-slate-300 hover:text-amber-300 flex items-center justify-center shadow-lg transition-colors"
+                      title="Сбросить раунды (вернуть к исходному порядку по инициативе)"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Круглые токены очереди по инициативе с плавной перестановкой */}
+                {visibleQueueCombatants.length === 0 ? (
+                  <span className="pointer-events-auto text-[11px] text-slate-300/80 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] pb-4 px-2">
+                    Нет токенов на карте
+                  </span>
+                ) : (
+                  (() => {
+                    const activeSlotW = 74;
+                    const normalSlotW = 60;
+                    const slotGap = 10;
+                    const count = visibleQueueCombatants.length;
+                    const trackWidth =
+                      activeSlotW + Math.max(0, count - 1) * (normalSlotW + slotGap);
+
+                    return (
+                      <div className="pointer-events-auto overflow-x-auto max-w-[calc(100vw-180px)] sm:max-w-[66vw] px-3 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                        <div
+                          style={{ width: `${trackWidth}px`, height: '128px' }}
+                          className="relative mx-auto"
+                        >
+                          {visibleQueueCombatants.map((c, idx) => {
+                            const isCurrentTurn = idx === 0;
+                            const isEnemy = c.type === 'enemy';
+                            const hideStats = !isRoomDM && isEnemy && (c.hideStats ?? true);
+                            const condList = Array.isArray(c.conditions) ? c.conditions : [];
+                            const hpPct = Math.max(
+                              0,
+                              Math.min(100, ((c.hpCurrent || 0) / (c.hpMax || 1)) * 100)
+                            );
+                            const isDefeated = (c.hpCurrent ?? 1) <= 0;
+                            const isHiddenFromPlayers =
+                              isEnemy && Boolean(c.hiddenForPlayers);
+                            const isPopoverOpen = selectedQueueTokenId === c.id;
+                            const tokenColor =
+                              c.color || (isEnemy ? '#ef4444' : '#38bdf8');
+                            const slotW = isCurrentTurn ? activeSlotW : normalSlotW;
+                            const leftPx =
+                              idx === 0 ? 0 : activeSlotW + slotGap + (idx - 1) * (normalSlotW + slotGap);
+                            const isLastInQueue = count > 1 && idx === count - 1;
+
+                            return (
+                              <button
+                                key={c.id}
+                                type="button"
+                                data-queue-token-btn
+                                onClick={(e) => {
+                                  if (isPopoverOpen) {
+                                    setSelectedQueueTokenId(null);
+                                    return;
+                                  }
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  const popW = 280;
+                                  const left = Math.max(
+                                    12,
+                                    Math.min(
+                                      window.innerWidth - popW - 12,
+                                      rect.left + rect.width / 2 - popW / 2
+                                    )
+                                  );
+                                  const bottom = Math.max(16, window.innerHeight - rect.top + 10);
+                                  setQueuePopoverPos({ bottom, left });
+                                  setSelectedQueueTokenId(c.id);
+                                }}
+                                style={{
+                                  width: `${slotW}px`,
+                                  transform: `translate3d(${leftPx}px, ${isCurrentTurn ? -3 : 0}px, 0)`,
+                                  transition:
+                                    'transform 420ms cubic-bezier(0.22, 1, 0.36, 1), width 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 280ms ease',
+                                  zIndex: isCurrentTurn ? 25 : isLastInQueue ? 2 : 18 - Math.min(idx, 12)
+                                }}
+                                title={`${c.name} • Инициатива ${c.initiative ?? 0} (нажмите для управления)`}
+                                className="group absolute bottom-0 left-0 flex flex-col items-center focus:outline-none hover:-translate-y-0.5"
+                              >
+                                <span
+                                  className={`h-4 flex items-center justify-center text-[10px] font-extrabold uppercase tracking-wider leading-none transition-opacity duration-200 pointer-events-none ${
+                                    isCurrentTurn ? 'opacity-100 text-amber-300' : 'opacity-0'
+                                  }`}
+                                  style={{
+                                    textShadow: '0 1px 4px rgba(0, 0, 0, 1)'
+                                  }}
+                                >
+                                  Ход
+                                </span>
+
+                                <div
+                                  className={`relative mt-1.5 flex items-center justify-center transition-all duration-300 ${
+                                    isPopoverOpen
+                                      ? 'drop-shadow-[0_0_10px_rgba(255,255,255,0.85)]'
+                                      : isCurrentTurn
+                                      ? 'drop-shadow-[0_0_14px_rgba(245,158,11,0.45)]'
+                                      : 'opacity-90 group-hover:opacity-100 drop-shadow-[0_6px_12px_rgba(0,0,0,0.8)]'
+                                  }`}
+                                >
+                                  {isCurrentTurn && (
+                                    <span className="absolute -inset-1 rounded-full bg-amber-400/20 blur-sm pointer-events-none transition-opacity duration-300" />
+                                  )}
+
+                                  <TokenFrameVisual
+                                    compact
+                                    avatar={c.avatar || ''}
+                                    name={c.name || ''}
+                                    color={tokenColor}
+                                    tokenFrame={c.tokenFrame || 'default'}
+                                    customFrameUrl={c.tokenCustomFrame || ''}
+                                    imageScale={c.tokenImageScale ?? 1}
+                                    imageX={c.tokenImageX ?? 0}
+                                    imageY={c.tokenImageY ?? 0}
+                                    isActiveTurn={isCurrentTurn}
+                                    isBlinded={condList.includes('blinded')}
+                                    isInvisible={condList.includes('invisible')}
+                                    isProne={condList.includes('prone')}
+                                    isDefeated={isDefeated}
+                                    isDimmed={isRoomDM && isHiddenFromPlayers}
+                                    showHpBar={!hideStats}
+                                    hpPct={hpPct}
+                                    sizeClass={isCurrentTurn ? 'w-14 h-14' : 'w-11 h-11'}
+                                    initialsClass={isCurrentTurn ? 'text-sm' : 'text-xs'}
+                                  />
+
+                                  {condList.length > 0 && (
+                                    <span
+                                      className="absolute -top-1 -right-1 z-20 w-4 h-4 rounded-full bg-purple-950 border border-purple-400 text-[9px] font-bold text-purple-200 flex items-center justify-center shadow"
+                                      title={`Эффекты: ${condList.length}`}
+                                    >
+                                      {condList.length}
+                                    </span>
+                                  )}
+                                </div>
+
+                                {/* Инициатива прямо под круглым токеном */}
+                                <span
+                                  className={`mt-0.5 relative z-20 min-w-[22px] h-5 px-1.5 rounded-full flex items-center justify-center font-mono tabular-nums text-[11px] font-extrabold shadow-md border transition-colors duration-300 ${
+                                    isCurrentTurn
+                                      ? 'bg-amber-400 border-amber-200 text-slate-950'
+                                      : 'bg-slate-950/95 border-slate-700 text-amber-300'
+                                  }`}
+                                >
+                                  {c.initiative ?? 0}
+                                </span>
+
+                                <span
+                                  className={`mt-0.5 w-full px-0.5 truncate text-center text-[10px] font-semibold transition-colors duration-300 ${
+                                    isCurrentTurn ? 'text-amber-200' : 'text-slate-200/90'
+                                  }`}
+                                  style={{
+                                    textShadow: '0 1px 4px rgba(0, 0, 0, 1)'
+                                  }}
+                                >
+                                  {c.name}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()
+                )}
+
+                {/* Кнопка «Следующий ход»: сдвигает текущий токен в конец очереди */}
+                {isDmModeActive && visibleQueueCombatants.length > 0 && (
+                  <div className="pointer-events-auto pb-4 shrink-0">
+                    <button
+                      type="button"
+                      onClick={nextTurn}
+                      className="px-3.5 py-2.5 rounded-full bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-[0_8px_22px_rgba(245,158,11,0.4)] transition-all whitespace-nowrap"
+                      title="Передать ход следующему (первый токен уйдёт в конец очереди)"
+                    >
+                      <span>След. ход</span>
+                      <SkipForward className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Всплывающий инспектор токена при клике на круглый токен внизу */}
+            {selectedQueueToken &&
+              typeof document !== 'undefined' &&
+              (() => {
+                const c = selectedQueueToken;
+                const isEnemy = c.type === 'enemy';
+                const hideStats = !isRoomDM && isEnemy && (c.hideStats ?? true);
+                const canEditToken = isRoomDM || c.ownerId === user?.uid;
+                const condList = Array.isArray(c.conditions) ? c.conditions : [];
+                const activeColor = c.color || (isEnemy ? '#ef4444' : '#38bdf8');
+                const activeFrame = c.tokenFrame || 'default';
+
+                return createPortal(
+                  <div
+                    data-queue-token-popover
+                    style={{
+                      bottom: `${queuePopoverPos.bottom}px`,
+                      left: `${queuePopoverPos.left}px`,
+                      width: '280px'
+                    }}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onTouchStart={(e) => e.stopPropagation()}
+                    className="fixed z-[9999] max-h-[75vh] overflow-y-auto bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 rounded-2xl p-3 shadow-2xl space-y-2.5 text-slate-100"
+                  >
+                    <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800">
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-amber-300 truncate">{c.name}</div>
+                        <div className="text-[10px] text-slate-400">
+                          КД:{' '}
+                          <span className="font-mono font-bold text-sky-300">
+                            {hideStats ? '???' : `${c.ac ?? 10}${condList.includes('cover') ? ' (+укр.)' : ''}`}
+                          </span>{' '}
+                          • ХП:{' '}
+                          <span className="font-mono font-bold text-rose-300">
+                            {hideStats ? '???' : `${c.hpCurrent ?? 0}/${c.hpMax ?? 0}`}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => focusTokenOnMap(c)}
+                          className="p-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-amber-300"
+                          title="Найти токен на карте"
+                        >
+                          <Crosshair className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedQueueTokenId(null)}
+                          className="p-1 rounded-lg text-slate-400 hover:text-white"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-slate-400">Инициатива</span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        disabled={!canEditToken}
+                        value={c.initiative ?? 0}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/(?!^)-|[^0-9-]/g, '');
+                          updateToken(c.id, {
+                            initiative: raw === '' || raw === '-' ? 0 : parseInt(raw, 10)
+                          });
+                        }}
+                        className="w-14 py-1 rounded-lg bg-slate-950 border border-slate-700 text-center font-mono tabular-nums text-xs font-bold text-amber-400 focus:outline-none focus:border-amber-500 disabled:opacity-60"
+                      />
+                    </div>
+
+                    {canEditToken && (
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-[11px] text-slate-400">Здоровье</span>
+                        <div className="flex items-center gap-1">
+                          {[-5, -1, 1, 5].map((delta) => (
+                            <button
+                              key={delta}
+                              type="button"
+                              onClick={() =>
+                                updateToken(c.id, {
+                                  hpCurrent: Math.max(
+                                    0,
+                                    Math.min(c.hpMax || 999, (c.hpCurrent || 0) + delta)
+                                  )
+                                })
+                              }
+                              className={`px-2 py-1 rounded-lg border font-mono text-[11px] font-bold transition-colors ${
+                                delta < 0
+                                  ? 'bg-rose-950/80 hover:bg-rose-900 border-rose-500/40 text-rose-200'
+                                  : 'bg-emerald-950/80 hover:bg-emerald-900 border-emerald-500/40 text-emerald-200'
+                              }`}
+                            >
+                              {delta > 0 ? `+${delta}` : delta}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {canEditToken && (
+                      <div className="space-y-2 pt-1.5 border-t border-slate-800">
+                        <div>
+                          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                            <span>Цвет контура</span>
+                            <span className="text-[9px] font-normal normal-case text-slate-500">
+                              {activeColor === 'transparent' ? 'без контура' : activeColor}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {TOKEN_BORDER_COLORS.map((preset) => {
+                              const isTransparent = preset.hex === 'transparent';
+                              const isSelected = activeColor === preset.hex;
+                              return (
+                                <button
+                                  key={preset.id}
+                                  type="button"
+                                  title={preset.label}
+                                  onClick={() => updateToken(c.id, { color: preset.hex })}
+                                  style={!isTransparent ? { backgroundColor: preset.hex } : undefined}
+                                  className={`w-5 h-5 rounded-full border flex items-center justify-center transition-all ${
+                                    isTransparent ? 'bg-slate-950 text-slate-300' : ''
+                                  } ${
+                                    isSelected
+                                      ? 'border-white ring-2 ring-amber-400/80 scale-110'
+                                      : 'border-slate-600 opacity-85 hover:opacity-100'
+                                  }`}
+                                >
+                                  {isTransparent && <X className="w-3 h-3 text-rose-400" />}
+                                </button>
+                              );
+                            })}
+                            <label
+                              title="Выбрать произвольный RGB-цвет"
+                              className="w-5 h-5 rounded-full border border-slate-600 bg-slate-950 overflow-hidden cursor-pointer flex items-center justify-center hover:border-amber-400"
+                            >
+                              <input
+                                type="color"
+                                value={activeColor !== 'transparent' ? activeColor : '#38bdf8'}
+                                onChange={(e) => updateToken(c.id, { color: e.target.value })}
+                                className="w-7 h-7 cursor-pointer bg-transparent border-0 p-0"
+                              />
+                            </label>
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                            Рамка токена
+                          </div>
+                          <div className="grid grid-cols-2 gap-1 max-h-32 overflow-y-auto pr-0.5">
+                            {TOKEN_FRAMES.filter(
+                              (f) => f.id !== 'custom' || Boolean(c.tokenCustomFrame)
+                            ).map((frame) => {
+                              const selected = activeFrame === frame.id;
+                              return (
+                                <button
+                                  key={frame.id}
+                                  type="button"
+                                  onClick={() => updateToken(c.id, { tokenFrame: frame.id })}
+                                  className={`px-2 py-1 rounded-lg border text-[10px] font-semibold text-left truncate transition-all ${
+                                    selected
+                                      ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                                      : 'bg-slate-950/90 border-slate-800 text-slate-400 hover:text-slate-200'
+                                  }`}
+                                >
+                                  {frame.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {canEditToken && (
+                      <div className="space-y-1.5 pt-1 border-t border-slate-800">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Состояния D&amp;D 5e
+                        </div>
+                        <div className="grid grid-cols-2 gap-1">
+                          {TOKEN_CONDITIONS.map((cond) => {
+                            const active = condList.includes(cond.id);
+                            return (
+                              <button
+                                key={cond.id}
+                                type="button"
+                                title={cond.ruleHint}
+                                onClick={() => toggleTokenCondition(c, cond.id)}
+                                className={`px-2 py-1 rounded-lg border text-left text-[10px] font-semibold flex items-center gap-1 transition-all ${
+                                  active
+                                    ? `${cond.badgeClass} shadow-sm`
+                                    : 'bg-slate-950/90 border-slate-800 text-slate-400 hover:text-slate-200'
+                                }`}
+                              >
+                                <span>{cond.icon}</span>
+                                <span className="truncate">{cond.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {isDmModeActive && (
+                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-800">
+                        {isEnemy ? (
+                          <button
+                            type="button"
+                            onClick={() => updateToken(c.id, { hideStats: !(c.hideStats ?? true) })}
+                            className={`flex-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                              c.hideStats ?? true
+                                ? 'bg-slate-950 border-slate-700 text-slate-300 hover:text-amber-300'
+                                : 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
+                            }`}
+                          >
+                            {c.hideStats ?? true ? (
+                              <>
+                                <EyeOff className="w-3.5 h-3.5" />
+                                <span>Статы скрыты</span>
+                              </>
+                            ) : (
+                              <>
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>Статы видны</span>
+                              </>
+                            )}
+                          </button>
+                        ) : (
+                          <span className="text-[10px] text-slate-500">Токен игрока</span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            deleteToken(c.id);
+                            setSelectedQueueTokenId(null);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 text-rose-300 text-[11px] font-semibold flex items-center gap-1"
+                          title="Убрать токен с карты"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Убрать</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>,
+                  document.body
+                );
+              })()}
           </div>
 
           {/* Правая колонка боевого стола поверх карты */}
           <div
             onMouseDown={(e) => e.stopPropagation()}
             onTouchStart={(e) => e.stopPropagation()}
-            className="lg:absolute lg:top-3 lg:right-3 lg:bottom-3 lg:w-[348px] z-20 px-3 sm:px-6 lg:px-0 mt-4 lg:mt-0 space-y-3 lg:overflow-y-auto lg:pr-1 pointer-events-auto"
+            className="lg:absolute lg:top-3 lg:right-3 lg:bottom-24 lg:w-[336px] z-20 px-3 sm:px-6 lg:px-0 mt-4 lg:mt-0 space-y-3 lg:overflow-y-auto lg:pr-1 pointer-events-auto"
           >
-            <div className="bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl p-3.5 space-y-2 shadow-2xl">
+            <div className="bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl p-3.5 space-y-2.5 shadow-2xl">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
                   <Users className="w-4 h-4" /> Игроки в лобби ({membersList.length})
@@ -2338,288 +3051,135 @@ export default function VttBattleTab({
                   </button>
                 </div>
               </div>
-              {membersList.length === 0 ? (
-                <p className="text-xs text-slate-500 italic">Игроки ещё не подключились</p>
-              ) : (
-                <div className="flex flex-wrap gap-1.5">
-                  {membersList.map((m, idx) => (
-                    <span
-                      key={m.uid || `${m.name || 'player'}_${idx}`}
-                      className="px-2.5 py-1 rounded-lg bg-slate-950/90 border border-slate-800 text-xs flex items-center gap-1.5"
-                    >
-                      <span
-                        className={`w-2 h-2 rounded-full ${
-                          m.online ? 'bg-emerald-400' : 'bg-slate-600'
-                        }`}
-                      />
-                      {m.name}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
 
-            <div className="bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl p-3.5 space-y-3 shadow-2xl">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                  Порядок боя • Раунд {roomData.round || 1}
-                </h3>
-                {isDmModeActive && (
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {((roomData.round || 1) > 1 || (roomData.activeTurnIndex || 0) > 0) && (
-                      <button
-                        type="button"
-                        onClick={resetCombatRounds}
-                        className="p-1.5 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-amber-300 transition-colors"
-                        title="Обнулить раунды (вернуть к 1-му раунду)"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                    {sortedCombatants.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={nextTurn}
-                        className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1"
-                      >
-                        <span>След. ход</span> <SkipForward className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                )}
+              <div className="flex items-center justify-between text-[11px] text-slate-400 px-1">
+                <span className="flex items-center gap-1.5 truncate">
+                  <Crown className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                  <span className="truncate">
+                    Мастер:{' '}
+                    <strong className="text-slate-200 font-semibold">
+                      {hostMemberEntry?.playerName || hostMemberEntry?.name || roomData.hostName || 'Ведущий'}
+                    </strong>
+                  </span>
+                </span>
+                <span
+                  className={`flex items-center gap-1 text-[10px] shrink-0 ${
+                    isHostOnline ? 'text-emerald-400' : 'text-slate-500'
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      isHostOnline ? 'bg-emerald-400' : 'bg-slate-600'
+                    }`}
+                  />
+                  {isHostOnline ? 'онлайн' : 'офлайн'}
+                </span>
               </div>
 
-              {sortedCombatants.length === 0 ? (
-                <p className="text-xs text-slate-500 py-3 text-center">
-                  Нет токенов на поле
+              {membersList.length === 0 ? (
+                <p className="text-xs text-slate-500 italic px-1">
+                  Игроки ещё не подключились — передайте им код {roomCode}
                 </p>
               ) : (
-                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                  {sortedCombatants.map((c, idx) => {
-                    const isTurn = (roomData.activeTurnIndex || 0) === idx;
-                    const isEnemy = c.type === 'enemy';
-                    const hideStats = !isRoomDM && isEnemy && (c.hideStats ?? true);
-                    const canEditToken = isRoomDM || c.ownerId === user?.uid;
-                    const condList = Array.isArray(c.conditions) ? c.conditions : [];
-                    const isPickerOpen = openConditionMenuTokenId === c.id;
-
-                    // Скрываем невидимого врага из списка инициативы для игроков
-                    if (!isRoomDM && isEnemy && condList.includes('invisible')) {
-                      return null;
-                    }
+                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">
+                  {membersList.map((m, idx) => {
+                    const online = isMemberOnline(m);
+                    const playerToken =
+                      tokens.find(
+                        (t) =>
+                          t.ownerId === m.uid &&
+                          t.type === 'player' &&
+                          (!m.characterId || t.id === `player_${m.uid}_${m.characterId}`)
+                      ) ||
+                      tokens.find((t) => t.ownerId === m.uid && t.type === 'player') ||
+                      null;
+                    const primaryLabel = m.characterName || playerToken?.name || m.name || 'Игрок';
+                    const secondaryLabel =
+                      m.playerName && m.playerName !== primaryLabel ? m.playerName : '';
+                    const isSelf = m.uid === user?.uid;
 
                     return (
                       <div
-                        key={c.id}
-                        className={`p-2.5 rounded-xl border transition-all relative ${
-                          isTurn
-                            ? 'bg-amber-500/20 border-amber-500'
-                            : 'bg-slate-950/90 border-slate-800'
+                        key={m.uid || `${primaryLabel}_${idx}`}
+                        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-950/85 border transition-colors ${
+                          isSelf ? 'border-sky-500/40' : 'border-slate-800/90'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              disabled={!canEditToken}
-                              value={c.initiative ?? 0}
-                              onChange={(e) => {
-                                const raw = e.target.value.replace(/(?!^)-|[^0-9-]/g, '');
-                                updateToken(c.id, { initiative: raw === '' || raw === '-' ? 0 : parseInt(raw, 10) });
-                              }}
-                              className="w-9 py-0.5 rounded bg-slate-900 border border-slate-700 text-center font-mono text-xs font-bold text-amber-400"
-                              title="Инициатива"
-                            />
-                            <span className="font-bold text-xs text-slate-200 truncate">{c.name}</span>
+                        <button
+                          type="button"
+                          onClick={() => playerToken && focusTokenOnMap(playerToken)}
+                          disabled={!playerToken}
+                          title={playerToken ? 'Показать токен на карте' : 'Токен ещё не на карте'}
+                          className={`flex items-center gap-2 min-w-0 flex-1 text-left ${
+                            playerToken ? 'hover:opacity-90 cursor-pointer' : 'cursor-default'
+                          }`}
+                        >
+                          <div className="relative w-7 h-7 rounded-full bg-slate-900 border border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
+                            {playerToken?.avatar ? (
+                              <img
+                                src={playerToken.avatar}
+                                alt={primaryLabel}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <span className="text-[10px] font-bold text-sky-300 uppercase">
+                                {primaryLabel.slice(0, 2)}
+                              </span>
+                            )}
                           </div>
-
-                          <div className="flex items-center gap-1 shrink-0">
-                            {canEditToken && (
-                              <div data-condition-picker className="relative">
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    if (isPickerOpen) {
-                                      setOpenConditionMenuTokenId(null);
-                                      return;
-                                    }
-                                    const rect = e.currentTarget.getBoundingClientRect();
-                                    const menuWidth = 248;
-                                    const menuHeight = 168;
-                                    const left = Math.max(
-                                      12,
-                                      Math.min(
-                                        window.innerWidth - menuWidth - 12,
-                                        rect.right - menuWidth
-                                      )
-                                    );
-                                    const top =
-                                      rect.bottom + 6 + menuHeight > window.innerHeight - 12
-                                        ? Math.max(12, rect.top - menuHeight - 6)
-                                        : rect.bottom + 6;
-                                    setConditionMenuPos({ top, left });
-                                    setOpenConditionMenuTokenId(c.id);
-                                  }}
-                                  className={`px-2 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1 transition-colors ${
-                                    condList.length > 0
-                                      ? 'bg-purple-950/70 border-purple-500/50 text-purple-200'
-                                      : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-amber-300'
-                                  }`}
-                                  title="Статусы и эффекты D&D 5e"
-                                >
-                                  <Sparkles className="w-3 h-3" />
-                                  <span>Эффекты{condList.length > 0 ? ` (${condList.length})` : ''}</span>
-                                </button>
-
-                                {isPickerOpen &&
-                                  typeof document !== 'undefined' &&
-                                  createPortal(
-                                    <div
-                                      data-condition-menu-portal
-                                      style={{
-                                        top: `${conditionMenuPos.top}px`,
-                                        left: `${conditionMenuPos.left}px`,
-                                        width: '248px'
-                                      }}
-                                      onMouseDown={(e) => e.stopPropagation()}
-                                      onTouchStart={(e) => e.stopPropagation()}
-                                      className="fixed bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 rounded-xl p-2 shadow-2xl z-[9999] space-y-1"
-                                    >
-                                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1 pb-1 border-b border-slate-800">
-                                        Состояния D&amp;D 5e
-                                      </div>
-                                      <div className="grid grid-cols-2 gap-1 pt-0.5">
-                                        {TOKEN_CONDITIONS.map((cond) => {
-                                          const active = condList.includes(cond.id);
-                                          return (
-                                            <button
-                                              key={cond.id}
-                                              type="button"
-                                              title={cond.ruleHint}
-                                              onClick={() => toggleTokenCondition(c, cond.id)}
-                                              className={`px-2 py-1.5 rounded-lg border text-left text-[11px] font-semibold flex items-center gap-1.5 transition-all ${
-                                                active
-                                                  ? `${cond.badgeClass} shadow-sm`
-                                                  : 'bg-slate-950/90 border-slate-800 text-slate-400 hover:text-slate-200'
-                                              }`}
-                                            >
-                                              <span>{cond.icon}</span>
-                                              <span className="truncate">{cond.label}</span>
-                                            </button>
-                                          );
-                                        })}
-                                      </div>
-                                    </div>,
-                                    document.body
-                                  )}
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-bold text-slate-100 truncate">
+                              {primaryLabel}
+                              {isSelf && (
+                                <span className="ml-1 text-[10px] font-normal text-sky-400">(вы)</span>
+                              )}
+                            </div>
+                            {secondaryLabel && (
+                              <div className="text-[10px] text-slate-400 truncate">
+                                Игрок: {secondaryLabel}
                               </div>
                             )}
-
-                            {isDmModeActive && isEnemy && (
-                              <button
-                                onClick={() => updateToken(c.id, { hideStats: !(c.hideStats ?? true) })}
-                                className={`p-1 rounded-lg border transition-colors ${
-                                  c.hideStats ?? true
-                                    ? 'bg-slate-900 border-slate-700 text-slate-400 hover:text-amber-300'
-                                    : 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
-                                }`}
-                                title={
-                                  c.hideStats ?? true
-                                    ? 'КД и ХП скрыты от игроков (нажмите, чтобы показать)'
-                                    : 'КД и ХП видны игрокам (нажмите, чтобы скрыть)'
-                                }
-                              >
-                                {c.hideStats ?? true ? (
-                                  <EyeOff className="w-3.5 h-3.5" />
-                                ) : (
-                                  <Eye className="w-3.5 h-3.5" />
-                                )}
-                              </button>
-                            )}
-
-                            {isDmModeActive && (
-                              <button
-                                onClick={() => deleteToken(c.id)}
-                                className="p-1 text-slate-500 hover:text-rose-400"
-                                title="Убрать токен с карты"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
                           </div>
-                        </div>
+                        </button>
 
-                        {/* Активные бейджи состояний под именем в списке боя */}
-                        {condList.length > 0 && (
-                          <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                            {condList.map((cid) => {
-                              const meta = TOKEN_CONDITIONS.find((item) => item.id === cid);
-                              if (!meta) return null;
-                              return (
-                                <button
-                                  key={cid}
-                                  type="button"
-                                  disabled={!canEditToken}
-                                  onClick={() => canEditToken && toggleTokenCondition(c, cid)}
-                                  title={`${meta.ruleHint}${canEditToken ? ' (нажмите, чтобы снять)' : ''}`}
-                                  className={`px-1.5 py-0.5 rounded-md border text-[10px] font-semibold flex items-center gap-1 transition-opacity ${
-                                    meta.badgeClass
-                                  } ${canEditToken ? 'hover:opacity-80 cursor-pointer' : 'cursor-default'}`}
-                                >
-                                  <span>{meta.icon}</span>
-                                  <span>{meta.short}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-
-                        <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400">
-                          <div className="flex items-center gap-2">
-                            <span>
-                              КД:{' '}
-                              <strong className="text-sky-300 font-mono">
-                                {hideStats
-                                  ? '???'
-                                  : `${c.ac ?? 10}${condList.includes('cover') ? ' (+укр.)' : ''}`}
-                              </strong>
-                            </span>
-                            <span>
-                              ХП:{' '}
-                              <strong className="text-rose-300 font-mono">
-                                {hideStats ? '???' : `${c.hpCurrent ?? 0}/${c.hpMax ?? 0}`}
-                              </strong>
-                            </span>
-                          </div>
-
-                          {canEditToken && (
-                            <div className="flex items-center gap-1">
-                              <button
-                                onClick={() =>
-                                  updateToken(c.id, { hpCurrent: Math.max(0, (c.hpCurrent || 0) - 1) })
-                                }
-                                className="px-1.5 py-0.5 rounded bg-rose-950 border border-rose-500/40 text-rose-300 font-mono"
-                              >
-                                -1
-                              </button>
-                              <button
-                                onClick={() =>
-                                  updateToken(c.id, {
-                                    hpCurrent: Math.min(c.hpMax || 999, (c.hpCurrent || 0) + 1)
-                                  })
-                                }
-                                className="px-1.5 py-0.5 rounded bg-emerald-950 border border-emerald-500/40 text-emerald-300 font-mono"
-                              >
-                                +1
-                              </button>
-                            </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span
+                            className={`flex items-center gap-1 text-[10px] font-medium ${
+                              online ? 'text-emerald-400' : 'text-slate-500'
+                            }`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                online ? 'bg-emerald-400' : 'bg-slate-600'
+                              }`}
+                            />
+                            {online ? 'онлайн' : 'офлайн'}
+                          </span>
+                          {isDmModeActive && (
+                            <button
+                              type="button"
+                              onClick={() => removeLobbyMember(m.uid)}
+                              className="p-0.5 rounded text-slate-600 hover:text-rose-400 transition-colors"
+                              title="Убрать игрока из списка"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
                           )}
                         </div>
                       </div>
                     );
                   })}
                 </div>
+              )}
+
+              {!isRoomDM && activeChar && !hasActiveCharToken && (
+                <button
+                  type="button"
+                  onClick={spawnMyActiveToken}
+                  className="w-full py-1.5 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 text-xs font-bold transition-colors"
+                >
+                  Выставить «{activeChar.name}» на карту
+                </button>
               )}
             </div>
 
@@ -2758,17 +3318,22 @@ export default function VttBattleTab({
                   })()}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-3">
                   <label
-                    className="relative group w-9 h-9 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-slate-700 hover:border-amber-500/60 overflow-hidden flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                    className="relative group w-12 h-12 flex items-center justify-center shrink-0 cursor-pointer"
                     title="Нажмите, чтобы загрузить свою картинку для токена врага"
                   >
-                    {enemyForm.avatar ? (
-                      <img src={enemyForm.avatar} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      <Skull className="w-4 h-4 text-rose-400/70 group-hover:text-amber-300 transition-colors" />
-                    )}
-                    <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                    <TokenFrameVisual
+                      compact
+                      avatar={enemyForm.avatar || ''}
+                      name={enemyForm.name || 'Вр'}
+                      color={enemyForm.color || '#ef4444'}
+                      tokenFrame={enemyForm.tokenFrame || 'default'}
+                      customFrameUrl={enemyForm.tokenCustomFrame || ''}
+                      sizeClass="w-11 h-11"
+                      initialsClass="text-xs"
+                    />
+                    <div className="absolute inset-0 rounded-full bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center z-20">
                       <Upload className="w-3.5 h-3.5 text-amber-300" />
                     </div>
                     <input type="file" accept="image/*" onChange={handleEnemyAvatarUpload} className="hidden" />
@@ -2781,6 +3346,101 @@ export default function VttBattleTab({
                     onChange={(e) => setEnemyForm({ ...enemyForm, name: e.target.value })}
                     className="flex-1 px-3 py-1.5 rounded-xl bg-slate-950/90 border border-slate-800 text-xs"
                   />
+                </div>
+
+                {/* Выбор красивой рамки токена */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px] text-slate-400">
+                    <span className="font-bold uppercase tracking-wider">Рамка токена</span>
+                    <label className="text-amber-400 hover:text-amber-300 cursor-pointer flex items-center gap-1 font-semibold">
+                      <Upload className="w-3 h-3" />
+                      <span>Своя PNG</span>
+                      <input
+                        type="file"
+                        accept="image/png,image/webp,image/*"
+                        onChange={handleEnemyCustomFrameUpload}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 max-h-40 overflow-y-auto pr-0.5">
+                    {TOKEN_FRAMES.filter(
+                      (f) => f.id !== 'custom' || Boolean(enemyForm.tokenCustomFrame)
+                    ).map((frame) => {
+                      const active = (enemyForm.tokenFrame || 'default') === frame.id;
+                      return (
+                        <button
+                          key={frame.id}
+                          type="button"
+                          title={frame.description}
+                          onClick={() => setEnemyForm({ ...enemyForm, tokenFrame: frame.id })}
+                          className={`px-2 py-1.5 rounded-lg border text-[10px] font-semibold truncate flex items-center gap-1.5 transition-all ${
+                            active
+                              ? 'bg-amber-500/20 border-amber-400 text-amber-200 shadow-sm'
+                              : 'bg-slate-950/85 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+                          }`}
+                        >
+                          {frame.image && (
+                            <img
+                              src={frame.image}
+                              alt=""
+                              className="w-4 h-4 object-contain shrink-0"
+                            />
+                          )}
+                          <span className="truncate">{frame.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Цвет контура / без контура */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[10px] text-slate-400">
+                    <span className="font-bold uppercase tracking-wider">Цвет контура</span>
+                    <span className="text-[10px] text-slate-500">
+                      {enemyForm.color === 'transparent' ? 'без контура' : enemyForm.color}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {TOKEN_BORDER_COLORS.map((preset) => {
+                      const isTransparent = preset.hex === 'transparent';
+                      const isSelected = enemyForm.color === preset.hex;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          title={preset.label}
+                          onClick={() => setEnemyForm({ ...enemyForm, color: preset.hex })}
+                          style={!isTransparent ? { backgroundColor: preset.hex } : undefined}
+                          className={`w-6 h-6 rounded-full border flex items-center justify-center transition-all ${
+                            isTransparent ? 'bg-slate-950 text-slate-300' : ''
+                          } ${
+                            isSelected
+                              ? 'border-white ring-2 ring-amber-400/80 scale-110'
+                              : 'border-slate-600 opacity-85 hover:opacity-100'
+                          }`}
+                        >
+                          {isTransparent && <X className="w-3.5 h-3.5 text-rose-400" />}
+                        </button>
+                      );
+                    })}
+                    <label
+                      title="Выбрать свой цвет контура"
+                      className="w-6 h-6 rounded-full border border-slate-600 bg-slate-950 overflow-hidden cursor-pointer flex items-center justify-center hover:border-amber-400"
+                    >
+                      <input
+                        type="color"
+                        value={
+                          enemyForm.color && enemyForm.color !== 'transparent'
+                            ? enemyForm.color
+                            : '#ef4444'
+                        }
+                        onChange={(e) => setEnemyForm({ ...enemyForm, color: e.target.value })}
+                        className="w-8 h-8 cursor-pointer bg-transparent border-0 p-0"
+                      />
+                    </label>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-4 gap-2 text-[11px]">

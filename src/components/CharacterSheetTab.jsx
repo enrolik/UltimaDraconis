@@ -1,16 +1,19 @@
 import { useState, useEffect, useRef } from 'react';
 import {
   Moon, User, Shield, BookOpen, Sword, Check, Edit3, Sparkles, Plus, Trash2,
-  Upload, Heart, Wand2, Flame, Scroll, Award, Backpack, Eye, Zap, Navigation
+  Upload, Heart, Wand2, Flame, Scroll, Award, Backpack, Eye, Zap, Navigation,
+  Settings, X, RotateCcw
 } from 'lucide-react';
 import {
   ABILITIES, SKILLS, SPELL_SCHOOLS, DAMAGE_TYPES,
-  CLASS_RESOURCE_PRESETS, DEFAULT_SPELL_SLOTS
+  CLASS_RESOURCE_PRESETS, DEFAULT_SPELL_SLOTS,
+  TOKEN_BORDER_COLORS, TOKEN_FRAMES
 } from '../constants/dnd.js';
 import {
   compressImageFile, getModifier, formatMod, getProficiencyBonus
 } from '../utils/dndHelpers.js';
 import RichCharacterTextBlock from './RichCharacterTextBlock.jsx';
+import TokenFrameVisual from './TokenFrameVisual.jsx';
 
 export default function CharacterSheetTab({
   characters,
@@ -25,6 +28,7 @@ export default function CharacterSheetTab({
 }) {
   const [sheetSubTab, setSheetSubTab] = useState('main');
   const [charToDelete, setCharToDelete] = useState(null);
+  const [tokenSettingsOpen, setTokenSettingsOpen] = useState(false);
   const [newAttack, setNewAttack] = useState({ name: '', bonus: '+0', damage: '1d6', type: 'Рубящий' });
   const [editingAttackId, setEditingAttackId] = useState(null);
   const [editingAttackData, setEditingAttackData] = useState({
@@ -157,6 +161,19 @@ export default function CharacterSheetTab({
     } catch {
       showToast('Не удалось загрузить изображение.');
     }
+  };
+
+  const handleCustomFrameUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFile(file, 256, 0.9, true);
+      await onUpdateChar({ tokenFrame: 'custom', tokenCustomFrame: dataUrl });
+      showToast('Своя рамка PNG загружена!');
+    } catch {
+      showToast('Не удалось загрузить рамку.');
+    }
+    e.target.value = '';
   };
 
   const handleStatChange = (key, rawVal) => {
@@ -501,21 +518,342 @@ export default function CharacterSheetTab({
         </div>
       )}
 
-      <div className="bg-slate-900 border border-amber-500/25 rounded-2xl p-4 sm:p-5 shadow-xl">
-        <div className="flex flex-col sm:flex-row gap-5 items-start sm:items-center">
-          <div className="relative group shrink-0">
-            <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-slate-950 border-2 border-amber-500/50 flex items-center justify-center overflow-hidden shadow-inner">
-              {activeChar.avatar ? (
-                <img src={activeChar.avatar} alt={activeChar.name} className="w-full h-full object-cover" />
-              ) : (
-                <Shield className="w-10 h-10 text-amber-500/40" />
+      {tokenSettingsOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setTokenSettingsOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-slate-900 border border-amber-500/40 rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <Settings className="w-4 h-4 text-amber-400" />
+                <h4 className="text-sm font-bold text-amber-300">
+                  Настройка токена для боевого стола
+                </h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTokenSettingsOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Живой предпросмотр на тактической клетке */}
+            <div className="rounded-2xl bg-slate-950 border border-slate-800 p-4 flex flex-col items-center justify-center relative overflow-hidden">
+              <div
+                className="absolute inset-0 opacity-25 pointer-events-none"
+                style={{
+                  backgroundImage:
+                    'linear-gradient(to right, rgba(245,158,11,0.35) 1px, transparent 1px), linear-gradient(to bottom, rgba(245,158,11,0.35) 1px, transparent 1px)',
+                  backgroundSize: '32px 32px'
+                }}
+              />
+              <div className="relative z-10 flex flex-col items-center py-3">
+                {(activeChar.tokenShowName ?? true) && (
+                  <div
+                    className="mb-1.5 text-[11px] font-semibold text-slate-100 max-w-[140px] truncate"
+                    style={{ textShadow: '0 1px 3px rgba(2,6,23,0.98)' }}
+                  >
+                    {activeChar.name || 'Герой'}
+                  </div>
+                )}
+                <div className="w-24 h-24">
+                  <TokenFrameVisual
+                    avatar={activeChar.avatar}
+                    name={activeChar.name}
+                    color={activeChar.tokenColor || '#38bdf8'}
+                    tokenFrame={activeChar.tokenFrame || 'default'}
+                    customFrameUrl={activeChar.tokenCustomFrame || ''}
+                    imageScale={activeChar.tokenImageScale ?? 1}
+                    imageX={activeChar.tokenImageX ?? 0}
+                    imageY={activeChar.tokenImageY ?? 0}
+                    showHpBar={activeChar.tokenShowHp ?? true}
+                    hpPct={Math.max(
+                      0,
+                      Math.min(100, ((activeChar.hpCurrent ?? 10) / (activeChar.hpMax || 10)) * 100)
+                    )}
+                    initialsClass="text-lg"
+                  />
+                </div>
+              </div>
+              <span className="relative z-10 text-[10px] text-slate-400 mt-1">
+                Так ваш токен видят все участники на боевом столе
+              </span>
+            </div>
+
+            {/* Выбор рамки токена */}
+            <div className="space-y-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                Рамка токена
+              </span>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-64 overflow-y-auto pr-1 py-1">
+                {TOKEN_FRAMES.map((frame) => {
+                  const active = (activeChar.tokenFrame || 'default') === frame.id;
+                  return (
+                    <button
+                      key={frame.id}
+                      type="button"
+                      onClick={() => onUpdateChar({ tokenFrame: frame.id })}
+                      className={`p-2 rounded-xl border text-left flex items-center gap-2.5 transition-all ${
+                        active
+                          ? 'bg-amber-500/15 border-amber-400 text-amber-200 shadow-sm'
+                          : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="w-9 h-9 p-0.5 shrink-0">
+                        <TokenFrameVisual
+                          avatar={activeChar.avatar}
+                          name={activeChar.name}
+                          color={activeChar.tokenColor || '#38bdf8'}
+                          tokenFrame={frame.id}
+                          customFrameUrl={activeChar.tokenCustomFrame || ''}
+                          imageScale={activeChar.tokenImageScale ?? 1}
+                          imageX={activeChar.tokenImageX ?? 0}
+                          imageY={activeChar.tokenImageY ?? 0}
+                          compact
+                          initialsClass="text-[9px]"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold truncate">{frame.label}</div>
+                        <div className="text-[10px] text-slate-400 truncate">{frame.description}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {(activeChar.tokenFrame || 'default') === 'custom' && (
+                <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] text-slate-400">
+                    Загрузите PNG-рамку с прозрачным фоном:
+                  </span>
+                  <label className="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold cursor-pointer flex items-center gap-1.5">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{activeChar.tokenCustomFrame ? 'Заменить PNG' : 'Выбрать PNG'}</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/webp,image/*"
+                      onChange={handleCustomFrameUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
               )}
             </div>
-            <label className="absolute inset-0 bg-black/65 opacity-0 group-hover:opacity-100 transition-opacity rounded-2xl flex flex-col items-center justify-center cursor-pointer text-[11px] font-serif font-semibold text-amber-300">
-              <Upload className="w-4 h-4 mb-1" />
-              <span>Токен</span>
-              <input type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
-            </label>
+
+            {/* Цвет контура */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Цвет контура
+                </span>
+                <span className="text-[10px] text-slate-500">
+                  {(activeChar.tokenColor || '#38bdf8') === 'transparent'
+                    ? 'Контур скрыт'
+                    : activeChar.tokenColor || '#38bdf8'}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {TOKEN_BORDER_COLORS.map((c) => {
+                  const isActive = (activeChar.tokenColor || '#38bdf8') === c.hex;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      title={c.label}
+                      onClick={() => onUpdateChar({ tokenColor: c.hex })}
+                      style={
+                        c.hex === 'transparent'
+                          ? undefined
+                          : { backgroundColor: c.hex }
+                      }
+                      className={`h-7 rounded-full border transition-transform flex items-center justify-center ${
+                        c.hex === 'transparent'
+                          ? 'px-2.5 bg-slate-950 text-[11px] font-semibold text-slate-300'
+                          : 'w-7'
+                      } ${
+                        isActive
+                          ? 'border-white scale-110 ring-2 ring-amber-400/70'
+                          : 'border-slate-700 hover:scale-105'
+                      }`}
+                    >
+                      {c.hex === 'transparent' ? 'Без контура' : null}
+                    </button>
+                  );
+                })}
+                <label
+                  title="Выбрать произвольный цвет контура"
+                  className="ml-auto px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-[11px] font-semibold text-slate-300 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>RGB</span>
+                  <input
+                    type="color"
+                    value={
+                      activeChar.tokenColor && activeChar.tokenColor !== 'transparent'
+                        ? activeChar.tokenColor
+                        : '#38bdf8'
+                    }
+                    onChange={(e) => onUpdateChar({ tokenColor: e.target.value })}
+                    className="w-5 h-5 rounded-full bg-transparent border-0 p-0 cursor-pointer"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Кадрирование портрета */}
+            <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Положение и масштаб портрета
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateChar({ tokenImageScale: 1, tokenImageX: 0, tokenImageY: 0 })
+                  }
+                  className="text-[11px] text-amber-400 hover:text-amber-300 flex items-center gap-1"
+                >
+                  <RotateCcw className="w-3 h-3" /> Сброс
+                </button>
+              </div>
+              <div className="space-y-2 text-[11px]">
+                <div className="flex items-center gap-3">
+                  <span className="w-20 text-slate-400 shrink-0">Приближение</span>
+                  <input
+                    type="range"
+                    min={1}
+                    max={2.2}
+                    step={0.05}
+                    value={activeChar.tokenImageScale ?? 1}
+                    onChange={(e) =>
+                      onUpdateChar({ tokenImageScale: parseFloat(e.target.value) })
+                    }
+                    className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                  />
+                  <span className="w-10 text-right font-mono text-amber-300">
+                    {Number(activeChar.tokenImageScale ?? 1).toFixed(2)}×
+                  </span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="w-20 text-slate-400 shrink-0">Сдвиг X</span>
+                  <input
+                    type="range"
+                    min={-40}
+                    max={40}
+                    step={2}
+                    value={activeChar.tokenImageX ?? 0}
+                    onChange={(e) =>
+                      onUpdateChar({ tokenImageX: parseInt(e.target.value, 10) })
+                    }
+                    className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                  />
+                  <span className="w-10 text-right font-mono text-slate-300">
+                    {activeChar.tokenImageX ?? 0}%
+                  </span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="w-20 text-slate-400 shrink-0">Сдвиг Y</span>
+                  <input
+                    type="range"
+                    min={-40}
+                    max={40}
+                    step={2}
+                    value={activeChar.tokenImageY ?? 0}
+                    onChange={(e) =>
+                      onUpdateChar({ tokenImageY: parseInt(e.target.value, 10) })
+                    }
+                    className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                  />
+                  <span className="w-10 text-right font-mono text-slate-300">
+                    {activeChar.tokenImageY ?? 0}%
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Отображение на боевом столе */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateChar({ tokenShowName: !(activeChar.tokenShowName ?? true) })
+                }
+                className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-between transition-colors ${
+                  activeChar.tokenShowName ?? true
+                    ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
+                    : 'bg-slate-950 border-slate-800 text-slate-400'
+                }`}
+              >
+                <span>Имя над токеном</span>
+                <span className="font-mono text-[11px]">
+                  {activeChar.tokenShowName ?? true ? 'Вкл' : 'Скрыто'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateChar({ tokenShowHp: !(activeChar.tokenShowHp ?? true) })
+                }
+                className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-between transition-colors ${
+                  activeChar.tokenShowHp ?? true
+                    ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
+                    : 'bg-slate-950 border-slate-800 text-slate-400'
+                }`}
+              >
+                <span>Дуга ХП под токеном</span>
+                <span className="font-mono text-[11px]">
+                  {activeChar.tokenShowHp ?? true ? 'Вкл' : 'Скрыто'}
+                </span>
+              </button>
+            </div>
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => setTokenSettingsOpen(false)}
+                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs"
+              >
+                Готово
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="bg-slate-900 border border-amber-500/25 rounded-2xl p-4 sm:p-5 shadow-xl">
+        <div className="flex flex-col sm:flex-row gap-5 items-start sm:items-center">
+          <div className="flex items-start gap-2 shrink-0">
+            <div className="relative group shrink-0">
+              <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-slate-950 border-2 border-amber-500/50 flex items-center justify-center overflow-hidden shadow-inner">
+                {activeChar.avatar ? (
+                  <img src={activeChar.avatar} alt={activeChar.name} className="w-full h-full object-cover" />
+                ) : (
+                  <Shield className="w-10 h-10 text-amber-500/40" />
+                )}
+              </div>
+              <label className="absolute inset-0 bg-black/65 opacity-0 group-hover:opacity-100 transition-opacity rounded-2xl flex flex-col items-center justify-center cursor-pointer text-[11px] font-serif font-semibold text-amber-300">
+                <Upload className="w-4 h-4 mb-1" />
+                <span>Токен</span>
+                <input type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
+              </label>
+            </div>
+
+            {activeChar.avatar && (
+              <button
+                type="button"
+                onClick={() => setTokenSettingsOpen(true)}
+                title="Настройка отображения токена на боевом столе"
+                className="p-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 hover:border-amber-500/60 text-slate-300 hover:text-amber-300 shadow transition-colors"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+            )}
           </div>
 
           <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 w-full">

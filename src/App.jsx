@@ -609,13 +609,22 @@ export default function App() {
     const pingPresence = async (isOnline) => {
       try {
         const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'vtt_rooms', roomCode);
-        const isHostMember = roomData.hostId === effectiveUid || roomData.members?.[effectiveUid]?.role === 'dm';
+        const isHostMember = roomData.hostId === effectiveUid;
+        const playerName = profile.displayName || 'Игрок';
+        const charName = activeChar?.name || '';
         const patch = {
+          [`members.${effectiveUid}.uid`]: effectiveUid,
+          [`members.${effectiveUid}.role`]: isHostMember ? 'dm' : 'player',
           [`members.${effectiveUid}.online`]: isOnline,
-          [`members.${effectiveUid}.lastSeen`]: Date.now()
+          [`members.${effectiveUid}.lastSeen`]: Date.now(),
+          [`members.${effectiveUid}.playerName`]: playerName
         };
-        if (!isHostMember) {
-          patch[`members.${effectiveUid}.name`] = activeChar?.name || profile.displayName;
+        if (isHostMember) {
+          patch[`members.${effectiveUid}.name`] = playerName;
+        } else {
+          patch[`members.${effectiveUid}.name`] = charName || playerName;
+          patch[`members.${effectiveUid}.characterId`] = activeChar?.id || '';
+          patch[`members.${effectiveUid}.characterName`] = charName;
         }
         await updateDoc(roomRef, patch);
       } catch {}
@@ -635,7 +644,17 @@ export default function App() {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
-  }, [user, gateAuthenticated, effectiveUid, roomCode, Boolean(roomData), Boolean(roomData?.hostId === effectiveUid), activeChar?.name, profile.displayName]);
+  }, [
+    user,
+    gateAuthenticated,
+    effectiveUid,
+    roomCode,
+    Boolean(roomData),
+    roomData?.hostId,
+    activeChar?.id,
+    activeChar?.name,
+    profile.displayName
+  ]);
 
   const updateProfile = async (patch) => {
     if (!user || !effectiveUid) return;
@@ -663,7 +682,15 @@ export default function App() {
             hpCurrent: updated.hpCurrent,
             hpMax: updated.hpMax,
             ac: updated.ac,
-            avatar: updated.avatar || ''
+            avatar: updated.avatar || '',
+            color: updated.tokenColor || '#38bdf8',
+            tokenFrame: updated.tokenFrame || 'default',
+            tokenCustomFrame: updated.tokenCustomFrame || '',
+            tokenImageScale: updated.tokenImageScale ?? 1,
+            tokenImageX: updated.tokenImageX ?? 0,
+            tokenImageY: updated.tokenImageY ?? 0,
+            tokenShowName: updated.tokenShowName ?? true,
+            tokenShowHp: updated.tokenShowHp ?? true
           });
         }
       }
