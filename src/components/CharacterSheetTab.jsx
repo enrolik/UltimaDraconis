@@ -1,19 +1,20 @@
 import { useState, useEffect, useRef } from 'react';
 import {
-  Moon, User, Shield, BookOpen, Sword, Check, Edit3, Sparkles, Plus, Trash2,
+  Moon, User, Shield, BookOpen, Check, Sparkles, Plus, Trash2,
   Upload, Heart, Wand2, Flame, Scroll, Award, Backpack, Eye, Zap, Navigation,
-  Settings, X, RotateCcw
+  Settings, X, RotateCcw, Skull
 } from 'lucide-react';
 import {
-  ABILITIES, SKILLS, SPELL_SCHOOLS, DAMAGE_TYPES,
+  ABILITIES, SKILLS, SPELL_SCHOOLS,
   CLASS_RESOURCE_PRESETS, DEFAULT_SPELL_SLOTS,
-  TOKEN_BORDER_COLORS, TOKEN_FRAMES
+  EXHAUSTION_LEVELS, TOKEN_BORDER_COLORS, TOKEN_FRAMES
 } from '../constants/dnd.js';
 import {
   compressImageFile, getModifier, formatMod, getProficiencyBonus
 } from '../utils/dndHelpers.js';
 import RichCharacterTextBlock from './RichCharacterTextBlock.jsx';
 import TokenFrameVisual from './TokenFrameVisual.jsx';
+import AttacksCombatPanel from './AttacksCombatPanel.jsx';
 
 export default function CharacterSheetTab({
   characters,
@@ -29,14 +30,6 @@ export default function CharacterSheetTab({
   const [sheetSubTab, setSheetSubTab] = useState('main');
   const [charToDelete, setCharToDelete] = useState(null);
   const [tokenSettingsOpen, setTokenSettingsOpen] = useState(false);
-  const [newAttack, setNewAttack] = useState({ name: '', bonus: '+0', damage: '1d6', type: 'Рубящий' });
-  const [editingAttackId, setEditingAttackId] = useState(null);
-  const [editingAttackData, setEditingAttackData] = useState({
-    name: '',
-    bonus: '',
-    damage: '',
-    type: ''
-  });
   const [showAddResource, setShowAddResource] = useState(false);
   const [newResource, setNewResource] = useState({
     name: '',
@@ -47,21 +40,11 @@ export default function CharacterSheetTab({
   const [showAddSpell, setShowAddSpell] = useState(false);
   const [spellAbilityOpen, setSpellAbilityOpen] = useState(false);
   const spellAbilityRef = useRef(null);
-  const [addDamageTypeOpen, setAddDamageTypeOpen] = useState(false);
-  const addDamageTypeRef = useRef(null);
-  const [editDamageTypeOpen, setEditDamageTypeOpen] = useState(false);
-  const editDamageTypeRef = useRef(null);
 
   useEffect(() => {
     const handleOutsideDropdowns = (e) => {
       if (spellAbilityRef.current && !spellAbilityRef.current.contains(e.target)) {
         setSpellAbilityOpen(false);
-      }
-      if (addDamageTypeRef.current && !addDamageTypeRef.current.contains(e.target)) {
-        setAddDamageTypeOpen(false);
-      }
-      if (editDamageTypeRef.current && !editDamageTypeRef.current.contains(e.target)) {
-        setEditDamageTypeOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutsideDropdowns);
@@ -130,6 +113,9 @@ export default function CharacterSheetTab({
   const classResourcesList = Array.isArray(activeChar.classResources)
     ? activeChar.classResources
     : [];
+  const exhaustionLevel = Math.max(0, Math.min(6, Number(activeChar.exhaustion) || 0));
+  const baseMaxHp = Math.max(1, Number(activeChar.hpMax) || 1);
+  const effectiveMaxHp = exhaustionLevel >= 4 ? Math.max(1, Math.floor(baseMaxHp / 2)) : baseMaxHp;
 
   const creatureSize = activeChar.size || 'Средний';
   const sizeCarryMult =
@@ -197,52 +183,6 @@ export default function CharacterSheetTab({
     onUpdateChar({ skillProfs: { ...(activeChar.skillProfs || {}), [key]: nextVal } });
   };
 
-  const addAttack = (e) => {
-    e.preventDefault();
-    if (!newAttack.name.trim()) return;
-    const created = {
-      id: Date.now().toString(),
-      name: newAttack.name.trim(),
-      bonus: newAttack.bonus.trim() || '+0',
-      damage: newAttack.damage.trim() || '1d6',
-      type: newAttack.type.trim() || 'Обычный'
-    };
-    onUpdateChar({ attacks: [...(activeChar.attacks || []), created] });
-    setNewAttack({ name: '', bonus: '+0', damage: '1d6', type: 'Рубящий' });
-  };
-
-  const startEditAttack = (atk) => {
-    setEditingAttackId(atk.id);
-    setEditingAttackData({
-      name: atk.name || '',
-      bonus: atk.bonus || '+0',
-      damage: atk.damage || '1d6',
-      type: atk.type || ''
-    });
-  };
-
-  const saveEditAttack = (e) => {
-    e.preventDefault();
-    const updated = (activeChar.attacks || []).map((a) =>
-      a.id === editingAttackId
-        ? {
-            ...a,
-            name: editingAttackData.name.trim() || a.name,
-            bonus: editingAttackData.bonus.trim() || '+0',
-            damage: editingAttackData.damage.trim() || '1d6',
-            type: editingAttackData.type.trim() || 'Обычный'
-          }
-        : a
-    );
-    onUpdateChar({ attacks: updated });
-    setEditingAttackId(null);
-    showToast('Атака обновлена!');
-  };
-
-  const removeAttack = (id) => {
-    onUpdateChar({ attacks: (activeChar.attacks || []).filter((a) => a.id !== id) });
-  };
-
   const handleAddResource = (e) => {
     e.preventDefault();
     if (!newResource.name.trim()) return;
@@ -292,15 +232,20 @@ export default function CharacterSheetTab({
       (r) => (r.resetOn === 'short' || r.resetOn === 'long') && r.current < r.max
     ).length;
 
+    const nextExhaustion = exhaustionLevel > 0 ? exhaustionLevel - 1 : 0;
+    const restoredMaxHp = nextExhaustion >= 4 ? Math.max(1, Math.floor(baseMaxHp / 2)) : baseMaxHp;
+
     onUpdateChar({
-      hpCurrent: activeChar.hpMax,
+      hpCurrent: restoredMaxHp,
       spellSlots: resetSlots,
-      classResources: restoredResources
+      classResources: restoredResources,
+      ...(exhaustionLevel > 0 ? { exhaustion: nextExhaustion } : {})
     });
+    const exhSuffix = exhaustionLevel > 0 ? ' Снят 1 ур. истощения.' : '';
     showToast(
       restoredCount > 0
-        ? `Долгий отдых завершён: хиты, ячейки и ресурсы класса (${restoredCount}) восстановлены!`
-        : 'Долгий отдых завершён: хиты и ячейки заклинаний восстановлены!'
+        ? `Долгий отдых завершён: хиты, ячейки и ресурсы класса (${restoredCount}) восстановлены!${exhSuffix}`
+        : `Долгий отдых завершён: хиты и ячейки заклинаний восстановлены!${exhSuffix}`
     );
   };
 
@@ -312,8 +257,7 @@ export default function CharacterSheetTab({
     const rolled = Math.floor(Math.random() * dieSides) + 1;
     const healed = Math.max(1, rolled + conMod);
     const curHp = Number(activeChar.hpCurrent) || 0;
-    const maxHp = Number(activeChar.hpMax) || 10;
-    const nextHp = Math.min(maxHp, curHp + healed);
+    const nextHp = Math.min(effectiveMaxHp, curHp + healed);
     const actualHealed = nextHp - curHp;
 
     const restoredShortResources = classResourcesList.map((r) =>
@@ -1010,6 +954,24 @@ export default function CharacterSheetTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onUpdateChar({ inspiration: !activeChar.inspiration })}
+            aria-pressed={Boolean(activeChar.inspiration)}
+            title={
+              activeChar.inspiration
+                ? 'Вдохновение активно — даёт преимущество на один бросок атаки, спасбросок или проверку характеристики (нажмите, чтобы снять)'
+                : 'Вдохновение — нажмите, чтобы отметить получение'
+            }
+            className={`p-1.5 bg-transparent border-0 flex items-center justify-center transition-all hover:scale-110 active:scale-95 ${
+              activeChar.inspiration
+                ? 'text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.8)]'
+                : 'text-slate-500 hover:text-amber-300/80'
+            }`}
+          >
+            <Sparkles className="w-4 h-4" />
+          </button>
+
           <button
             onClick={handleShortRest}
             className="px-3.5 py-2 rounded-xl bg-teal-950/70 hover:bg-teal-900/80 border border-teal-500/40 text-teal-200 text-xs font-serif font-semibold flex items-center gap-1.5 transition-all"
@@ -1843,6 +1805,15 @@ export default function CharacterSheetTab({
                     />
                     <span className="text-[10px] text-slate-500">фт.</span>
                   </div>
+                  {exhaustionLevel >= 5 ? (
+                    <span className="text-[10px] text-rose-400 font-semibold mt-0.5 tabular-nums">
+                      Итог: 0 фт.
+                    </span>
+                  ) : exhaustionLevel >= 2 ? (
+                    <span className="text-[10px] text-amber-300 font-semibold mt-0.5 tabular-nums">
+                      Итог: {Math.floor((Number(activeChar.speed) || 0) / 2)} фт.
+                    </span>
+                  ) : null}
                 </div>
 
                 <div className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-xl p-2.5 flex flex-col items-center">
@@ -1861,48 +1832,114 @@ export default function CharacterSheetTab({
               </div>
 
               <div
-                className={`rounded-xl px-3.5 py-2 border flex items-center justify-between gap-2 transition-all ${
-                  activeChar.inspiration
-                    ? 'bg-amber-950/35 border-amber-500/50 shadow-sm shadow-amber-500/10'
-                    : 'bg-slate-900 border-slate-800'
+                className={`rounded-xl px-3.5 py-2.5 border space-y-2 transition-all ${
+                  exhaustionLevel >= 5
+                    ? 'bg-rose-950/30 border-rose-500/50 shadow-sm shadow-rose-500/10'
+                    : exhaustionLevel >= 3
+                    ? 'bg-orange-950/25 border-orange-500/45 shadow-sm shadow-orange-500/10'
+                    : exhaustionLevel >= 1
+                    ? 'bg-amber-950/25 border-amber-500/45 shadow-sm shadow-amber-500/10'
+                    : 'bg-slate-900/60 border-slate-800'
                 }`}
               >
-                <button
-                  type="button"
-                  onClick={() => onUpdateChar({ inspiration: !activeChar.inspiration })}
-                  className="flex items-center gap-2.5 text-left group"
-                >
-                  <div
-                    className={`w-6 h-6 rounded-lg border flex items-center justify-center transition-all ${
-                      activeChar.inspiration
-                        ? 'bg-amber-500 border-amber-300 text-slate-950 shadow-sm shadow-amber-500/40'
-                        : 'bg-slate-950 border-slate-700 text-slate-600 group-hover:border-amber-500/50'
-                    }`}
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                  </div>
-                  <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {exhaustionLevel >= 5 ? (
+                      <Skull className="w-4 h-4 text-rose-400 shrink-0" />
+                    ) : (
+                      <Flame
+                        className={`w-4 h-4 shrink-0 ${
+                          exhaustionLevel >= 3
+                            ? 'text-orange-400'
+                            : exhaustionLevel >= 1
+                            ? 'text-amber-400'
+                            : 'text-slate-500'
+                        }`}
+                      />
+                    )}
                     <span
-                      className={`text-xs font-bold block leading-tight ${
-                        activeChar.inspiration ? 'text-amber-300' : 'text-slate-300'
+                      className={`text-xs font-bold ${
+                        exhaustionLevel >= 5
+                          ? 'text-rose-200'
+                          : exhaustionLevel >= 1
+                          ? 'text-amber-200'
+                          : 'text-slate-300'
                       }`}
                     >
-                      Вдохновение
+                      Истощение
                     </span>
-                    <span className="text-[10px] text-slate-500">
-                      {activeChar.inspiration
-                        ? 'Активно — даёт преимущество на один бросок атаки, спасбросок или проверку характеристики'
-                        : 'Нажмите, чтобы отметить получение вдохновения'}
+                    <span className="text-[11px] font-mono tabular-nums text-slate-400">
+                      {exhaustionLevel} / 6
                     </span>
                   </div>
-                </button>
+
+                  <div className="flex items-center gap-1">
+                    {EXHAUSTION_LEVELS.map((item) => {
+                      const isActive = item.level <= exhaustionLevel;
+                      const activeStyle =
+                        item.level >= 5
+                          ? 'bg-rose-500/90 border-rose-300 text-slate-950 shadow-sm shadow-rose-500/30'
+                          : item.level >= 3
+                          ? 'bg-orange-500/90 border-orange-300 text-slate-950 shadow-sm shadow-orange-500/25'
+                          : 'bg-amber-400/90 border-amber-200 text-slate-950 shadow-sm shadow-amber-500/25';
+
+                      return (
+                        <button
+                          key={item.level}
+                          type="button"
+                          onClick={() =>
+                            onUpdateChar({
+                              exhaustion: exhaustionLevel === item.level ? item.level - 1 : item.level
+                            })
+                          }
+                          title={`${item.level} ур.: ${item.effect}`}
+                          className={`w-7 h-7 rounded-lg border font-mono tabular-nums text-xs font-extrabold flex items-center justify-center transition-all ${
+                            isActive
+                              ? activeStyle
+                              : 'bg-slate-950 border-slate-700/80 text-slate-400 hover:border-amber-500/50 hover:text-slate-200'
+                          }`}
+                        >
+                          {item.level}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {exhaustionLevel === 0 ? (
+                  <p className="text-[10px] text-slate-500 leading-snug">
+                    Нет истощения — выберите уровень 1–6 (эффекты суммируются)
+                  </p>
+                ) : (
+                  <div className="space-y-1 pt-1.5 border-t border-slate-800/70">
+                    {EXHAUSTION_LEVELS.filter((item) => item.level <= exhaustionLevel).map((item) => (
+                      <div
+                        key={item.level}
+                        className={`flex items-baseline gap-2 text-[11px] leading-snug ${
+                          item.level === 6
+                            ? 'text-rose-300 font-bold'
+                            : item.level >= 4
+                            ? 'text-rose-200'
+                            : item.level >= 3
+                            ? 'text-orange-200'
+                            : 'text-amber-200/90'
+                        }`}
+                      >
+                        <span className="font-mono tabular-nums font-bold opacity-80 w-3 shrink-0">
+                          {item.level}
+                        </span>
+                        <span>{item.effect}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
             <div className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-4 space-y-3">
               {(() => {
                 const curHpNum = Number(activeChar.hpCurrent) || 0;
-                const maxHpNum = Math.max(1, Number(activeChar.hpMax) || 1);
+                const maxHpNum = effectiveMaxHp;
                 const hpRatio = Math.max(0, Math.min(1, curHpNum / maxHpNum));
                 const hpTheme =
                   hpRatio > 0.66
@@ -1965,6 +2002,11 @@ export default function CharacterSheetTab({
                             title="Максимум хитов"
                           />
                         </div>
+                        {exhaustionLevel >= 4 && (
+                          <span className="text-[10px] text-rose-300 font-semibold block mt-0.5 tabular-nums">
+                            Истощение 4 (÷2): макс. {effectiveMaxHp}
+                          </span>
+                        )}
                       </div>
 
                       <div className="pl-3 border-l border-slate-800">
@@ -2005,7 +2047,7 @@ export default function CharacterSheetTab({
                               }
                               curHp = Math.max(0, curHp - dmg);
                             } else {
-                              curHp = Math.min(activeChar.hpMax, curHp + delta);
+                              curHp = Math.min(effectiveMaxHp, curHp + delta);
                             }
                             onUpdateChar({ hpCurrent: curHp, hpTemp: tempHp });
                           }}
@@ -2311,246 +2353,14 @@ export default function CharacterSheetTab({
               )}
             </div>
 
-            <div className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 space-y-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                <Sword className="w-4 h-4" /> Атаки и Боевые Действия
-              </h3>
-
-              <div className="space-y-2">
-                {(activeChar.attacks || []).map((atk) =>
-                  editingAttackId === atk.id ? (
-                    <form
-                      key={atk.id}
-                      onSubmit={saveEditAttack}
-                      className="bg-slate-950 border border-amber-500/50 rounded-xl p-2.5 space-y-2"
-                    >
-                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                        <input
-                          type="text"
-                          required
-                          placeholder="Название"
-                          value={editingAttackData.name}
-                          onChange={(e) =>
-                            setEditingAttackData({ ...editingAttackData, name: e.target.value })
-                          }
-                          className="sm:col-span-2 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs font-semibold text-amber-200 focus:outline-none focus:border-amber-500"
-                        />
-                        <div ref={editDamageTypeRef} className="relative sm:col-span-2">
-                          <button
-                            type="button"
-                            onClick={() => setEditDamageTypeOpen((prev) => !prev)}
-                            className="w-full px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-amber-500/50 text-xs text-slate-200 flex items-center justify-between gap-1.5 transition-colors"
-                          >
-                            <span className="truncate">{editingAttackData.type || 'Рубящий'}</span>
-                            <svg
-                              className={`w-3.5 h-3.5 text-amber-400 shrink-0 transition-transform ${
-                                editDamageTypeOpen ? 'rotate-180' : ''
-                              }`}
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2.2"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            >
-                              <polyline points="6 9 12 15 18 9" />
-                            </svg>
-                          </button>
-                          {editDamageTypeOpen && (
-                            <div className="absolute left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 rounded-xl p-1 shadow-2xl z-30 space-y-0.5">
-                              {DAMAGE_TYPES.map((dmgType) => {
-                                const selected = (editingAttackData.type || 'Рубящий') === dmgType;
-                                return (
-                                  <button
-                                    key={dmgType}
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingAttackData({ ...editingAttackData, type: dmgType });
-                                      setEditDamageTypeOpen(false);
-                                    }}
-                                    className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs flex items-center justify-between transition-colors ${
-                                      selected
-                                        ? 'bg-amber-500/20 text-amber-300 font-bold'
-                                        : 'text-slate-300 hover:bg-slate-800'
-                                    }`}
-                                  >
-                                    <span>{dmgType}</span>
-                                    {selected && <Check className="w-3.5 h-3.5 text-amber-400" />}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <div className="flex items-center gap-1">
-                            <span className="text-[10px] text-slate-400">Попадание:</span>
-                            <input
-                              type="text"
-                              placeholder="+5"
-                              value={editingAttackData.bonus}
-                              onChange={(e) =>
-                                setEditingAttackData({ ...editingAttackData, bonus: e.target.value })
-                              }
-                              className="w-16 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-center text-amber-300 focus:outline-none focus:border-amber-500"
-                            />
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <span className="text-[10px] text-slate-400">Урон:</span>
-                            <input
-                              type="text"
-                              placeholder="1d8+3"
-                              value={editingAttackData.damage}
-                              onChange={(e) =>
-                                setEditingAttackData({ ...editingAttackData, damage: e.target.value })
-                              }
-                              className="w-20 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-center text-rose-300 focus:outline-none focus:border-amber-500"
-                            />
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setEditingAttackId(null)}
-                            className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs"
-                          >
-                            Отмена
-                          </button>
-                          <button
-                            type="submit"
-                            className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1"
-                          >
-                            <Check className="w-3.5 h-3.5" /> Сохранить
-                          </button>
-                        </div>
-                      </div>
-                    </form>
-                  ) : (
-                    <div
-                      key={atk.id}
-                      className="flex flex-wrap items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl p-2.5"
-                    >
-                      <div className="font-semibold text-sm text-slate-200 min-w-[120px]">
-                        {atk.name}
-                        <span className="block text-[10px] text-slate-500">{atk.type}</span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          onClick={() => onRoll(`Атака: ${atk.name}`, `1d20${atk.bonus}`)}
-                          className="px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 font-mono text-xs font-bold hover:bg-amber-500 hover:text-slate-950 transition-colors"
-                        >
-                          Попадание {atk.bonus}
-                        </button>
-
-                        <button
-                          onClick={() => onRoll(`Урон: ${atk.name}`, atk.damage)}
-                          className="px-3 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 font-mono text-xs font-bold hover:bg-rose-500 hover:text-white transition-colors"
-                        >
-                          Урон {atk.damage}
-                        </button>
-
-                        <button
-                          onClick={() => startEditAttack(atk)}
-                          className="p-1 text-slate-500 hover:text-amber-400"
-                          title="Редактировать атаку"
-                        >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
-
-                        <button
-                          onClick={() => removeAttack(atk.id)}
-                          className="p-1 text-slate-500 hover:text-rose-400"
-                          title="Удалить атаку"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  )
-                )}
-              </div>
-
-              <form onSubmit={addAttack} className="grid grid-cols-2 sm:grid-cols-6 gap-2 pt-2">
-                <input
-                  type="text"
-                  placeholder="Оружие / Заговор"
-                  value={newAttack.name}
-                  onChange={(e) => setNewAttack({ ...newAttack, name: e.target.value })}
-                  className="col-span-2 px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
-                />
-                <div ref={addDamageTypeRef} className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setAddDamageTypeOpen((prev) => !prev)}
-                    className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 hover:border-amber-500/50 text-xs text-slate-200 flex items-center justify-between gap-1 transition-colors"
-                    title="Выберите тип урона"
-                  >
-                    <span className="truncate">{newAttack.type || 'Рубящий'}</span>
-                    <svg
-                      className={`w-3.5 h-3.5 text-amber-400 shrink-0 transition-transform ${
-                        addDamageTypeOpen ? 'rotate-180' : ''
-                      }`}
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <polyline points="6 9 12 15 18 9" />
-                    </svg>
-                  </button>
-                  {addDamageTypeOpen && (
-                    <div className="absolute left-0 min-w-[165px] mt-1.5 max-h-52 overflow-y-auto bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 rounded-xl p-1 shadow-2xl z-30 space-y-0.5">
-                      {DAMAGE_TYPES.map((dmgType) => {
-                        const selected = (newAttack.type || 'Рубящий') === dmgType;
-                        return (
-                          <button
-                            key={dmgType}
-                            type="button"
-                            onClick={() => {
-                              setNewAttack({ ...newAttack, type: dmgType });
-                              setAddDamageTypeOpen(false);
-                            }}
-                            className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs flex items-center justify-between transition-colors ${
-                              selected
-                                ? 'bg-amber-500/20 text-amber-300 font-bold'
-                                : 'text-slate-300 hover:bg-slate-800'
-                            }`}
-                          >
-                            <span>{dmgType}</span>
-                            {selected && <Check className="w-3.5 h-3.5 text-amber-400" />}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-                <input
-                  type="text"
-                  placeholder="+5"
-                  value={newAttack.bonus}
-                  onChange={(e) => setNewAttack({ ...newAttack, bonus: e.target.value })}
-                  className="px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-center focus:outline-none focus:border-amber-500"
-                />
-                <input
-                  type="text"
-                  placeholder="1d8+3"
-                  value={newAttack.damage}
-                  onChange={(e) => setNewAttack({ ...newAttack, damage: e.target.value })}
-                  className="px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-center focus:outline-none focus:border-amber-500"
-                />
-                <button
-                  type="submit"
-                  className="col-span-2 sm:col-span-1 px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs hover:bg-amber-400"
-                >
-                  + Добавить
-                </button>
-              </form>
-            </div>
+            <AttacksCombatPanel
+              attacks={activeChar.attacks || []}
+              stats={activeChar.stats}
+              profBonus={profBonus}
+              onUpdateAttacks={(nextAttacks) => onUpdateChar({ attacks: nextAttacks })}
+              onRoll={onRoll}
+              showToast={showToast}
+            />
 
             <div className="space-y-4">
               <div className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 space-y-2.5">

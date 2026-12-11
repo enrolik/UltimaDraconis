@@ -39,10 +39,13 @@ export const SPELL_SCHOOLS = [
   'Вызов'
 ];
 
-export const DAMAGE_TYPES = [
+export const PHYSICAL_DAMAGE_TYPES = [
   'Рубящий',
-  'Колющий',
   'Дробящий',
+  'Колющий'
+];
+
+export const ELEMENTAL_DAMAGE_TYPES = [
   'Огонь',
   'Холод',
   'Электричество',
@@ -53,6 +56,11 @@ export const DAMAGE_TYPES = [
   'Психический',
   'Силовое поле',
   'Звук'
+];
+
+export const DAMAGE_TYPES = [
+  ...PHYSICAL_DAMAGE_TYPES,
+  ...ELEMENTAL_DAMAGE_TYPES
 ];
 
 export const RICH_TEXT_COLORS = [
@@ -137,6 +145,15 @@ export const TOKEN_CONDITIONS = [
   }
 ];
 
+export const EXHAUSTION_LEVELS = [
+  { level: 1, effect: 'Помеха при проверках характеристик' },
+  { level: 2, effect: 'Скорость уменьшается вдвое' },
+  { level: 3, effect: 'Помеха при бросках атаки и спасбросках' },
+  { level: 4, effect: 'Максимум хитов уменьшается вдвое' },
+  { level: 5, effect: 'Скорость снижается до 0' },
+  { level: 6, effect: 'Смерть' }
+];
+
 export const DEFAULT_SPELL_SLOTS = {
   1: { max: 2, used: 0 },
   2: { max: 0, used: 0 },
@@ -170,6 +187,7 @@ export const DEFAULT_CHARACTER = {
   initiativeBonus: 0,
   speed: 30,
   inspiration: false,
+  exhaustion: 0,
   hpMax: 12,
   hpCurrent: 12,
   hpTemp: 0,

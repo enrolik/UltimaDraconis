@@ -49,26 +49,46 @@ export const compressImageFile = (file, maxDim = 256, quality = 0.78, preserveAl
     reader.readAsDataURL(file);
   });
 
-// Парсер и бросок формулы кубиков (напр. "1d20+5", "2d6+3", "1d8-1")
+// Парсер и бросок формулы кубиков (напр. "1d20+5", "2d6+3", "1d8+3+1d6")
 export const rollDiceFormula = (formulaStr) => {
   const clean = String(formulaStr).replace(/\s+/g, '').toLowerCase();
-  const match = clean.match(/^(\d+)?d(\d+)([+-]\d+)?$/);
-  if (!match) return null;
-  const count = Math.min(50, Math.max(1, parseInt(match[1] || '1', 10)));
-  const sides = Math.min(1000, Math.max(2, parseInt(match[2], 10)));
-  const modifier = parseInt(match[3] || '0', 10);
+  const normalized = clean.startsWith('+') || clean.startsWith('-') ? clean : `+${clean}`;
+  const tokens = normalized.match(/[+-](?:(?:\d+)?d\d+|\d+)/g);
+  if (!tokens || tokens.join('') !== normalized) return null;
 
   const rolls = [];
   let sum = 0;
-  for (let i = 0; i < count; i++) {
-    const r = Math.floor(Math.random() * sides) + 1;
-    rolls.push(r);
-    sum += r;
+  let modifier = 0;
+  let totalCount = 0;
+  let lastSides = 0;
+  let diceTermsCount = 0;
+
+  for (const token of tokens) {
+    const sign = token[0] === '-' ? -1 : 1;
+    const body = token.slice(1);
+    const dIdx = body.indexOf('d');
+    if (dIdx !== -1) {
+      diceTermsCount += 1;
+      const count = Math.min(50, Math.max(1, parseInt(body.slice(0, dIdx) || '1', 10)));
+      const sides = Math.min(1000, Math.max(2, parseInt(body.slice(dIdx + 1), 10)));
+      totalCount += count;
+      lastSides = sides;
+      for (let i = 0; i < count; i++) {
+        const r = Math.floor(Math.random() * sides) + 1;
+        rolls.push(sign * r);
+        sum += sign * r;
+      }
+    } else {
+      modifier += sign * parseInt(body, 10);
+    }
   }
+
+  if (diceTermsCount === 0) return null;
+
   return {
-    formula: `${count}d${sides}${modifier !== 0 ? formatMod(modifier) : ''}`,
-    count,
-    sides,
+    formula: clean,
+    count: totalCount,
+    sides: diceTermsCount === 1 ? lastSides : 0,
     rolls,
     modifier,
     total: sum + modifier
