@@ -1970,9 +1970,10 @@ export default function VttBattleTab({
     Boolean(myPrimaryToken && Array.isArray(myPrimaryToken.conditions) && myPrimaryToken.conditions.includes('blinded'));
 
   return (
-    <div className="space-y-4">
-      <div className="relative left-1/2 right-1/2 -ml-[50vw] -mr-[50vw] w-screen space-y-4">
-        <div className="relative">
+    <div className="flex-1 flex flex-col min-h-0 w-full">
+      <div className="relative flex-1 flex flex-col min-h-0 w-full">
+        <div className="relative flex-1 flex flex-col min-h-0 w-full">
+          {/* Контейнер карты: сам займёт всё оставшееся место до низа экрана */}
           <div
             ref={viewportRef}
             onMouseDown={handlePointerDownCanvas}
@@ -1982,7 +1983,7 @@ export default function VttBattleTab({
             onTouchStart={handlePointerDownCanvas}
             onTouchMove={handlePointerMove}
             onTouchEnd={handlePointerUp}
-            className={`relative w-full h-[80vh] min-h-[600px] max-h-[900px] bg-slate-950 border-b-2 border-slate-800 overflow-hidden select-none overscroll-contain touch-none shadow-inner ${
+            className={`relative w-full flex-1 min-h-[58dvh] md:min-h-0 bg-slate-950 overflow-hidden select-none overscroll-contain touch-none shadow-inner ${
               tool !== 'move' ? 'cursor-crosshair' : isPanning ? 'cursor-grabbing' : 'cursor-grab'
             }`}
           >
@@ -3589,7 +3590,7 @@ export default function VttBattleTab({
           <div
             onMouseDown={(e) => e.stopPropagation()}
             onTouchStart={(e) => e.stopPropagation()}
-            className="lg:absolute lg:top-3 lg:right-3 lg:bottom-28 lg:w-[336px] z-20 px-3 sm:px-6 lg:px-0 mt-4 lg:mt-0 space-y-3 lg:overflow-y-auto lg:pr-1 pointer-events-auto"
+            className="md:absolute md:top-3 md:right-3 md:bottom-28 md:w-[300px] lg:w-[336px] z-20 px-3 sm:px-6 md:px-0 mt-4 pb-6 md:pb-0 md:mt-0 space-y-3 md:overflow-y-auto md:pr-1 pointer-events-auto"
           >
             <div className="bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl p-3.5 space-y-2.5 shadow-2xl">
               <div className="flex items-center justify-between gap-2">

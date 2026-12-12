@@ -777,12 +777,59 @@ export default function App() {
     }
   };
 
-  const rollQuickDicePool = async () => {
-    const entries = Object.entries(quickDiceCounts).filter(([, qty]) => qty > 0);
+  const rollQuickDicePool = async (options = {}) => {
+    const rollMode = options?.mode || 'normal';
+    const modValue = Number(options?.modifier) || 0;
+    const modSuffix = modValue > 0 ? `+${modValue}` : modValue < 0 ? `${modValue}` : '';
+    const isDmRoll = profile.role === 'dm';
+    const rollerName =
+      isDmRoll ? `${profile.displayName} (Мастер)` : activeChar?.name || profile.displayName;
+
+    if (rollMode === 'advantage' || rollMode === 'disadvantage') {
+      const r1 = Math.floor(Math.random() * 20) + 1;
+      const r2 = Math.floor(Math.random() * 20) + 1;
+      const chosen = rollMode === 'advantage' ? Math.max(r1, r2) : Math.min(r1, r2);
+      const grandTotal = chosen + modValue;
+      const isAdv = rollMode === 'advantage';
+      const formulaLabel = `2d20 (${isAdv ? 'Преим.' : 'Помеха'})${modSuffix}`;
+      const baseLabel = `${isAdv ? 'Преимущество' : 'Помеха'}: 2d20${modSuffix} [${r1}, ${r2}]`;
+
+      const entry = {
+        id: Date.now().toString() + Math.random().toString(36).slice(2, 5),
+        roller: rollerName,
+        label: isDmRoll ? `[Скрыто] ${baseLabel}` : baseLabel,
+        formula: formulaLabel,
+        rolls: [r1, r2],
+        modifier: modValue,
+        total: grandTotal,
+        isCrit: chosen === 20,
+        isFumble: chosen === 1,
+        spellMeta: null,
+        isSecret: isDmRoll,
+        timestamp: Date.now()
+      };
+
+      setLocalRolls((prev) => [entry, ...prev].slice(0, 25));
+      setRollFeedOpen(true);
+
+      if (user && roomCode && !isDmRoll) {
+        try {
+          const logsCol = collection(db, 'artifacts', appId, 'public', 'data', `vtt_logs_${roomCode}`);
+          await addDoc(logsCol, entry);
+        } catch (err) {
+          console.error('Ошибка отправки броска в комнату:', err);
+        }
+      }
+      return;
+    }
+
+    const isCustomPool = Boolean(options?.countsOverride);
+    const sourceCounts = isCustomPool ? options.countsOverride : quickDiceCounts;
+    const entries = Object.entries(sourceCounts).filter(([, qty]) => qty > 0);
     if (entries.length === 0) return;
 
     const allRolls = [];
-    let grandTotal = 0;
+    let grandTotal = modValue;
     const parts = [];
 
     for (const [sidesStr, qty] of entries) {
@@ -795,19 +842,18 @@ export default function App() {
       }
     }
 
-    const formulaLabel = parts.join(' + ');
+    const baseFormula = parts.join(' + ');
+    const formulaLabel = `${baseFormula}${modSuffix}`;
     const isSingleD20 = entries.length === 1 && Number(entries[0][0]) === 20 && entries[0][1] === 1;
-    const isDmRoll = profile.role === 'dm';
-    const rollerName =
-      isDmRoll ? `${profile.displayName} (Мастер)` : activeChar?.name || profile.displayName;
+    const baseLabel = options?.labelOverride || `Быстрый бросок: ${formulaLabel}`;
 
     const entry = {
       id: Date.now().toString() + Math.random().toString(36).slice(2, 5),
       roller: rollerName,
-      label: isDmRoll ? `[Скрыто] Быстрый бросок: ${formulaLabel}` : `Быстрый бросок: ${formulaLabel}`,
+      label: isDmRoll ? `[Скрыто] ${baseLabel}` : baseLabel,
       formula: formulaLabel,
       rolls: allRolls,
-      modifier: 0,
+      modifier: modValue,
       total: grandTotal,
       isCrit: isSingleD20 && allRolls[0] === 20,
       isFumble: isSingleD20 && allRolls[0] === 1,
@@ -818,7 +864,9 @@ export default function App() {
 
     setLocalRolls((prev) => [entry, ...prev].slice(0, 25));
     setRollFeedOpen(true);
-    setQuickDiceCounts({});
+    if (!isCustomPool) {
+      setQuickDiceCounts({});
+    }
 
     if (user && roomCode && !isDmRoll) {
       try {
@@ -855,8 +903,16 @@ export default function App() {
     );
   }
 
+  const isBattleTableActive = activeTab === 'battle' && Boolean(roomCode && roomData);
+
   return (
-    <div className="min-h-screen font-serif bg-gradient-to-t from-slate-950 to-slate-900 text-slate-100 flex flex-col">
+    <div
+      className={
+        isBattleTableActive
+          ? 'h-dvh font-serif bg-gradient-to-t from-slate-950 to-slate-900 text-slate-100 flex flex-col overflow-y-auto md:overflow-hidden'
+          : 'min-h-screen font-serif bg-gradient-to-t from-slate-950 to-slate-900 text-slate-100 flex flex-col'
+      }
+    >
       <header className="sticky top-0 z-40 bg-slate-950/90 backdrop-blur-md border-b border-amber-500/20 shadow-md shadow-slate-950/50">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-1 flex flex-wrap md:flex-nowrap md:justify-between lg:grid lg:grid-cols-[1fr_auto_1fr] items-center justify-between gap-2 md:gap-3 lg:gap-4">
           <div className="flex items-center gap-2.5 shrink-0 lg:justify-self-start">
@@ -1017,8 +1073,8 @@ export default function App() {
 
       <main
         className={
-          activeTab === 'battle' && roomCode && roomData
-            ? 'flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 pt-0 pb-6'
+          isBattleTableActive
+            ? 'flex-1 w-full flex flex-col min-h-0'
             : 'flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 pt-4 pb-6'
         }
       >
