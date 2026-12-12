@@ -51,6 +51,38 @@ export default function VttBattleTab({
   const [localWeatherEnabled, setLocalWeatherEnabled] = useState(true);
   const [weatherSoundEnabled, setWeatherSoundEnabled] = useState(false);
 
+  const mapsList = Array.isArray(roomData?.maps) ? roomData.maps : [];
+  const playersMapId = roomData?.activeMapId || '';
+  const playersValidMap = playersMapId ? mapsList.find((m) => m.id === playersMapId) || null : null;
+  const dmDesiredMapId = roomData?.dmMapId || playersMapId;
+  const dmValidMap = dmDesiredMapId ? mapsList.find((m) => m.id === dmDesiredMapId) || null : null;
+  const viewedMapObj =
+    isDmModeActive && mapsList.length > 0
+      ? dmValidMap || playersValidMap || null
+      : playersValidMap || null;
+  const viewedMapId = viewedMapObj ? viewedMapObj.id : playersMapId;
+  const displayedMapImage = viewedMapObj ? viewedMapObj.image || '' : roomData?.mapImage || '';
+  const isDmPreviewingMap =
+    isDmModeActive && Boolean(viewedMapId) && viewedMapId !== playersMapId;
+
+  const activeGridEnabled = viewedMapObj?.gridEnabled ?? roomData?.gridEnabled ?? true;
+  const activeGridSize = Number(viewedMapObj?.gridSize ?? roomData?.gridSize) || 50;
+  const activeGridOffsetX = Number(viewedMapObj?.gridOffsetX ?? roomData?.gridOffsetX) || 0;
+  const activeGridOffsetY = Number(viewedMapObj?.gridOffsetY ?? roomData?.gridOffsetY) || 0;
+  const activeGridColor = viewedMapObj?.gridColor || roomData?.gridColor || '#f59e0b';
+  const activeGridOpacity = viewedMapObj?.gridOpacity ?? roomData?.gridOpacity ?? 0.35;
+  const activeWeatherType = viewedMapObj?.weatherType ?? roomData?.weatherType ?? 'none';
+  const activeWeatherIntensity =
+    viewedMapObj?.weatherIntensity ?? roomData?.weatherIntensity ?? 0.65;
+
+  const mapScopedTokens = tokens.filter((t) => {
+    if (t.type === 'player') {
+      return !isDmPreviewingMap;
+    }
+    const tokenMapId = t.mapId || playersMapId || '';
+    return tokenMapId === (viewedMapId || '');
+  });
+
   const weatherAudioRef = useRef({
     ctx: null,
     masterGain: null,
@@ -115,8 +147,8 @@ export default function VttBattleTab({
   };
 
   useEffect(() => {
-    const mode = roomData?.weatherType || 'none';
-    const intensity = Math.max(0.1, Math.min(1, roomData?.weatherIntensity ?? 0.65));
+    const mode = activeWeatherType || 'none';
+    const intensity = Math.max(0.1, Math.min(1, activeWeatherIntensity ?? 0.65));
     const shouldPlay =
       Boolean(roomCode && roomData) &&
       localWeatherEnabled &&
@@ -418,7 +450,7 @@ export default function VttBattleTab({
     try {
       masterGain.gain.setTargetAtTime(0.18 + intensity * 0.55, ctx.currentTime, 0.12);
     } catch {}
-  }, [roomCode, Boolean(roomData), roomData?.weatherType, roomData?.weatherIntensity, localWeatherEnabled, weatherSoundEnabled]);
+  }, [roomCode, Boolean(roomData), activeWeatherType, activeWeatherIntensity, localWeatherEnabled, weatherSoundEnabled]);
 
   useEffect(() => {
     return () => {
@@ -478,7 +510,6 @@ export default function VttBattleTab({
     initiative: 12
   });
 
-  const [mapUrlInput, setMapUrlInput] = useState('');
   const [newMapTitle, setNewMapTitle] = useState('');
   const [selectedBestiaryId, setSelectedBestiaryId] = useState('');
   const [bestiaryDropdownOpen, setBestiaryDropdownOpen] = useState(false);
@@ -493,7 +524,27 @@ export default function VttBattleTab({
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [mapImageBounds, setMapImageBounds] = useState(null);
   const viewportRef = useRef(null);
+  const mapImgRef = useRef(null);
+  const pendingCenterKeyRef = useRef('');
+  const lastMapKeyRef = useRef('');
   const tokenClickCandidateRef = useRef(null);
+
+  const centerMapInViewport = (w, h) => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const targetW = w || 1400;
+    const targetH = h || 1000;
+    const pad = rect.width < 640 ? 24 : 56;
+    const fitZoom = Math.min(1, (rect.width - pad) / targetW, (rect.height - pad) / targetH);
+    const nextZoom = Math.max(0.25, Math.min(1, Number(fitZoom.toFixed(2))));
+    setZoom(nextZoom);
+    setPan({
+      x: Math.round((rect.width - targetW * nextZoom) / 2),
+      y: Math.round((rect.height - targetH * nextZoom) / 2)
+    });
+  };
 
   useEffect(() => {
     if (!selectedMapTokenId && !leftDockPanel && !enemyModalOpen) return;
@@ -508,11 +559,45 @@ export default function VttBattleTab({
     return () => window.removeEventListener('keydown', handleEsc);
   }, [selectedMapTokenId, leftDockPanel, enemyModalOpen]);
 
+  const currentMapKey = roomCode && roomData ? `${viewedMapId}::${displayedMapImage}` : '';
+
   useEffect(() => {
-    if (!roomData?.mapImage) {
+    if (!currentMapKey) {
+      lastMapKeyRef.current = '';
+      pendingCenterKeyRef.current = '';
       setMapImageBounds(null);
+      return;
     }
-  }, [roomData?.mapImage]);
+    if (lastMapKeyRef.current === currentMapKey) return;
+    lastMapKeyRef.current = currentMapKey;
+    setSelectedMapTokenId(null);
+    setSelectedQueueTokenId(null);
+    setSelectedDrawingId(null);
+    setHoveredTokenId(null);
+
+    if (!displayedMapImage) {
+      setMapImageBounds(null);
+      pendingCenterKeyRef.current = '';
+      requestAnimationFrame(() => centerMapInViewport(1400, 1000));
+      return;
+    }
+
+    pendingCenterKeyRef.current = currentMapKey;
+    setMapImageBounds(null);
+
+    const imgEl = mapImgRef.current;
+    if (
+      imgEl &&
+      imgEl.complete &&
+      imgEl.naturalWidth > 0 &&
+      imgEl.getAttribute('src') === displayedMapImage
+    ) {
+      const dims = { width: imgEl.naturalWidth, height: imgEl.naturalHeight };
+      setMapImageBounds(dims);
+      pendingCenterKeyRef.current = '';
+      requestAnimationFrame(() => centerMapInViewport(dims.width, dims.height));
+    }
+  }, [currentMapKey, displayedMapImage]);
 
   useEffect(() => {
     if (!bestiaryDropdownOpen) return;
@@ -621,6 +706,7 @@ export default function VttBattleTab({
       hostName: profile.displayName,
       mapImage: '',
       activeMapId: '',
+      dmMapId: '',
       maps: [],
       gridEnabled: true,
       gridType: 'square',
@@ -777,7 +863,7 @@ export default function VttBattleTab({
   const focusTokenOnMap = (token) => {
     if (!token || !viewportRef.current) return;
     const rect = viewportRef.current.getBoundingClientRect();
-    const gsCur = roomData?.gridSize || 50;
+    const gsCur = activeGridSize;
     const pos = localTokenPos[token.id] || { x: token.x || 100, y: token.y || 100 };
     const half = (gsCur * (token.size || 1)) / 2;
     setPan({
@@ -829,13 +915,17 @@ export default function VttBattleTab({
     await updateDoc(roomRef, patch);
   };
 
-  const applyMapToRoom = async (mapImageUrl, mapId = '', title = '') => {
-    await updateRoomSettings({
-      mapImage: mapImageUrl || '',
-      activeMapId: mapId || ''
-    });
-    if (title) {
-      showToast(`Активирована карта: «${title}»`);
+  const updateActiveMapSettings = async (patch) => {
+    if (!isRoomDM) return;
+    if (viewedMapId && mapsList.length > 0) {
+      const nextMaps = mapsList.map((m) => (m.id === viewedMapId ? { ...m, ...patch } : m));
+      const roomPatch = { maps: nextMaps };
+      if (viewedMapId === playersMapId) {
+        Object.assign(roomPatch, patch);
+      }
+      await updateRoomSettings(roomPatch);
+    } else {
+      await updateRoomSettings(patch);
     }
   };
 
@@ -847,32 +937,81 @@ export default function VttBattleTab({
     const newMapItem = {
       id: 'map_' + Date.now().toString() + Math.random().toString(36).slice(2, 5),
       title: cleanTitle,
-      image: imageUrl.trim()
+      image: imageUrl.trim(),
+      gridEnabled: roomData?.gridEnabled ?? true,
+      gridSize: roomData?.gridSize ?? 50,
+      gridOffsetX: 0,
+      gridOffsetY: 0,
+      gridColor: roomData?.gridColor || '#f59e0b',
+      gridOpacity: roomData?.gridOpacity ?? 0.35,
+      weatherType: 'none',
+      weatherIntensity: 0.65
     };
     const nextMaps = [...existingMaps, newMapItem];
     await updateRoomSettings({
       maps: nextMaps,
-      activeMapId: newMapItem.id,
-      mapImage: newMapItem.image
+      dmMapId: newMapItem.id
     });
     setNewMapTitle('');
-    showToast(`Карта «${cleanTitle}» добавлена в список лобби!`);
+    showToast(
+      `Карта «${cleanTitle}» открыта для подготовки. Нажмите «Показать игрокам», когда всё будет готово.`
+    );
   };
 
-  const handleSelectSavedMap = async (mapItem) => {
+  const handlePreviewSavedMap = async (mapItem) => {
     if (!isRoomDM || !mapItem) return;
-    await applyMapToRoom(mapItem.image, mapItem.id, mapItem.title);
+    if (viewedMapId === mapItem.id) {
+      centerMapInViewport(mapImageBounds?.width || 1400, mapImageBounds?.height || 1000);
+      return;
+    }
+    await updateRoomSettings({ dmMapId: mapItem.id });
+  };
+
+  const handlePublishMapToPlayers = async (mapItem) => {
+    if (!isRoomDM || !mapItem) return;
+    await updateRoomSettings({
+      activeMapId: mapItem.id,
+      mapImage: mapItem.image || '',
+      dmMapId: mapItem.id,
+      gridEnabled: mapItem.gridEnabled ?? roomData?.gridEnabled ?? true,
+      gridSize: mapItem.gridSize ?? roomData?.gridSize ?? 50,
+      gridOffsetX: mapItem.gridOffsetX ?? 0,
+      gridOffsetY: mapItem.gridOffsetY ?? 0,
+      gridColor: mapItem.gridColor || roomData?.gridColor || '#f59e0b',
+      gridOpacity: mapItem.gridOpacity ?? roomData?.gridOpacity ?? 0.35,
+      weatherType: mapItem.weatherType ?? 'none',
+      weatherIntensity: mapItem.weatherIntensity ?? 0.65
+    });
+    showToast(`Карта «${mapItem.title}» теперь видна всем игрокам!`);
+  };
+
+  const handleReturnDmToPlayersMap = async () => {
+    if (!isRoomDM || !playersMapId) return;
+    await updateRoomSettings({ dmMapId: playersMapId });
   };
 
   const handleDeleteSavedMap = async (mapId) => {
     if (!isRoomDM) return;
     const existingMaps = Array.isArray(roomData?.maps) ? roomData.maps : [];
     const nextMaps = existingMaps.filter((m) => m.id !== mapId);
+    const fallback = nextMaps[0] || null;
     const patch = { maps: nextMaps };
     if (roomData?.activeMapId === mapId) {
-      const fallback = nextMaps[0] || null;
       patch.activeMapId = fallback ? fallback.id : '';
       patch.mapImage = fallback ? fallback.image : '';
+      if (fallback) {
+        patch.gridEnabled = fallback.gridEnabled ?? roomData?.gridEnabled ?? true;
+        patch.gridSize = fallback.gridSize ?? roomData?.gridSize ?? 50;
+        patch.gridOffsetX = fallback.gridOffsetX ?? 0;
+        patch.gridOffsetY = fallback.gridOffsetY ?? 0;
+        patch.gridColor = fallback.gridColor || roomData?.gridColor || '#f59e0b';
+        patch.gridOpacity = fallback.gridOpacity ?? roomData?.gridOpacity ?? 0.35;
+        patch.weatherType = fallback.weatherType ?? 'none';
+        patch.weatherIntensity = fallback.weatherIntensity ?? 0.65;
+      }
+    }
+    if (roomData?.dmMapId === mapId) {
+      patch.dmMapId = patch.activeMapId ?? roomData?.activeMapId ?? (fallback ? fallback.id : '');
     }
     await updateRoomSettings(patch);
     showToast('Карта удалена из набора лобби');
@@ -915,10 +1054,39 @@ export default function VttBattleTab({
   const handleAddEnemyToken = async (e) => {
     e.preventDefault();
     if (!user || !roomCode || !isRoomDM || !enemyForm.name.trim()) return;
+    let spawnX = 150;
+    let spawnY = 150;
+    if (viewportRef.current) {
+      const rect = viewportRef.current.getBoundingClientRect();
+      const centerWorldX = (rect.width / 2 - pan.x) / zoom - activeGridSize / 2;
+      const centerWorldY = (rect.height / 2 - pan.y) / zoom - activeGridSize / 2;
+      const snappedSpawn = getSnappedTokenPos(
+        Math.max(0, centerWorldX),
+        Math.max(0, centerWorldY)
+      );
+      spawnX = snappedSpawn.x;
+      spawnY = snappedSpawn.y;
+      const isOccupied = (cx, cy) =>
+        mapScopedTokens.some(
+          (t) =>
+            Math.abs((t.x || 0) - cx) < activeGridSize * 0.4 &&
+            Math.abs((t.y || 0) - cy) < activeGridSize * 0.4
+        );
+      if (isOccupied(spawnX, spawnY)) {
+        for (let step = 1; step <= 6; step++) {
+          const candidateX = spawnX + step * activeGridSize;
+          if (!isOccupied(candidateX, spawnY)) {
+            spawnX = candidateX;
+            break;
+          }
+        }
+      }
+    }
     const tokensCol = collection(db, 'artifacts', appId, 'public', 'data', `vtt_tokens_${roomCode}`);
     await addDoc(tokensCol, {
       ownerId: user.uid,
       type: 'enemy',
+      mapId: viewedMapId || '',
       name: enemyForm.name,
       avatar: enemyForm.avatar || '',
       color: enemyForm.color || '#ef4444',
@@ -935,8 +1103,8 @@ export default function VttBattleTab({
       conditions: [],
       hideStats: true,
       hiddenForPlayers: false,
-      x: 150,
-      y: 150
+      x: spawnX,
+      y: spawnY
     });
     setEnemyForm((prev) => ({ ...prev, avatar: '' }));
     setSelectedBestiaryId('');
@@ -1013,36 +1181,41 @@ export default function VttBattleTab({
 
   const handleClearMyDrawings = async () => {
     const current = roomData?.drawings || [];
-    const filtered = current.filter((d) => d.ownerId !== user?.uid);
+    const targetMap = viewedMapId || '';
+    const filtered = current.filter(
+      (d) => (d.mapId || playersMapId || '') !== targetMap || d.ownerId !== user?.uid
+    );
     await saveDrawingsToRoom(filtered);
-    showToast('Ваши рисунки и шаблоны очищены.');
+    showToast('Ваши рисунки и шаблоны на этой карте очищены.');
   };
 
   const handleClearAllDrawings = async () => {
     if (!isRoomDM) return;
     setSelectedDrawingId(null);
-    await saveDrawingsToRoom([]);
-    showToast('Все рисунки на карте очищены Мастером.');
+    const current = roomData?.drawings || [];
+    const targetMap = viewedMapId || '';
+    const remaining = current.filter((d) => (d.mapId || playersMapId || '') !== targetMap);
+    await saveDrawingsToRoom(remaining);
+    showToast('Все рисунки на текущей карте очищены Мастером.');
   };
 
   const handleUndoLastDrawing = async () => {
     const current = roomData?.drawings || [];
     if (current.length === 0) return;
+    const targetMap = viewedMapId || '';
 
     let idxToRemove = -1;
-    if (isRoomDM) {
-      idxToRemove = current.length - 1;
-    } else {
-      for (let i = current.length - 1; i >= 0; i--) {
-        if (current[i].ownerId === user?.uid) {
-          idxToRemove = i;
-          break;
-        }
+    for (let i = current.length - 1; i >= 0; i--) {
+      const matchesMap = (current[i].mapId || playersMapId || '') === targetMap;
+      if (!matchesMap) continue;
+      if (isRoomDM || current[i].ownerId === user?.uid) {
+        idxToRemove = i;
+        break;
       }
     }
 
     if (idxToRemove === -1) {
-      showToast('У вас нет рисунков для отмены.');
+      showToast('На этой карте нет рисунков для отмены.');
       return;
     }
 
@@ -1110,7 +1283,7 @@ export default function VttBattleTab({
     showToast('Лобби закрыто и удалено для всех участников.');
   };
 
-  const sortedCombatants = [...tokens].sort(
+  const sortedCombatants = [...mapScopedTokens].sort(
     (a, b) =>
       (Number(b.initiative) || 0) - (Number(a.initiative) || 0) ||
       (a.name || '').localeCompare(b.name || '') ||
@@ -1179,6 +1352,7 @@ export default function VttBattleTab({
       syncLiveRuler({
         ownerId: user?.uid || 'anon',
         ownerName: profile.displayName,
+        mapId: viewedMapId || '',
         start: worldPos,
         end: worldPos
       });
@@ -1190,6 +1364,7 @@ export default function VttBattleTab({
         id: 'draw_' + Date.now().toString() + Math.random().toString(36).slice(2, 5),
         ownerId: user?.uid || 'anon',
         ownerName: profile.displayName,
+        mapId: viewedMapId || '',
         type: tool,
         color: drawColor,
         start: worldPos,
@@ -1211,7 +1386,7 @@ export default function VttBattleTab({
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
     const curPos = localTokenPos[token.id] || { x: token.x || 0, y: token.y || 0 };
-    const gsCur = roomData?.gridSize || 50;
+    const gsCur = activeGridSize;
     const tokenPx = gsCur * (token.size || 1);
     const tokenCenter = {
       x: Math.round(curPos.x + tokenPx / 2),
@@ -1225,6 +1400,7 @@ export default function VttBattleTab({
       syncLiveRuler({
         ownerId: user?.uid || 'anon',
         ownerName: profile.displayName,
+        mapId: viewedMapId || '',
         start: tokenCenter,
         end: tokenCenter
       });
@@ -1240,6 +1416,7 @@ export default function VttBattleTab({
         id: 'draw_' + Date.now().toString() + Math.random().toString(36).slice(2, 5),
         ownerId: user?.uid || 'anon',
         ownerName: profile.displayName,
+        mapId: viewedMapId || '',
         type: tool,
         color: drawColor,
         start: worldPos,
@@ -1341,6 +1518,7 @@ export default function VttBattleTab({
         syncLiveRuler({
           ownerId: user?.uid || 'anon',
           ownerName: profile.displayName,
+          mapId: viewedMapId || '',
           start: rulerStart,
           end: worldPos
         });
@@ -1414,10 +1592,10 @@ export default function VttBattleTab({
   };
 
   const getSnappedTokenPos = (x, y) => {
-    if (snapToGrid && roomData?.gridEnabled) {
-      const gsCur = roomData.gridSize || 50;
-      const ox = roomData.gridOffsetX || 0;
-      const oy = roomData.gridOffsetY || 0;
+    if (snapToGrid && activeGridEnabled) {
+      const gsCur = activeGridSize;
+      const ox = activeGridOffsetX;
+      const oy = activeGridOffsetY;
       return {
         x: Math.round((x - ox) / gsCur) * gsCur + ox,
         y: Math.round((y - oy) / gsCur) * gsCur + oy
@@ -1496,7 +1674,7 @@ export default function VttBattleTab({
   const renderDrawingShape = (rawD, isPreview = false) => {
     const d = !isPreview && localDrawingOverride?.id === rawD.id ? localDrawingOverride : rawD;
     if (!d || !d.start) return null;
-    const gs = roomData?.gridSize || 50;
+    const gs = activeGridSize;
     const sx = d.start.x;
     const sy = d.start.y;
     const ex = d.end?.x ?? sx;
@@ -1769,12 +1947,16 @@ export default function VttBattleTab({
     });
   };
 
-  const activeRulerStart = rulerStart || (liveRuler?.ownerId !== user?.uid ? liveRuler?.start : null);
-  const activeRulerEnd = rulerEnd || (liveRuler?.ownerId !== user?.uid ? liveRuler?.end : null);
+  const isRemoteRulerOnThisMap =
+    Boolean(liveRuler) &&
+    liveRuler.ownerId !== user?.uid &&
+    (liveRuler.mapId || playersMapId || '') === (viewedMapId || '');
+  const activeRulerStart = rulerStart || (isRemoteRulerOnThisMap ? liveRuler?.start : null);
+  const activeRulerEnd = rulerEnd || (isRemoteRulerOnThisMap ? liveRuler?.end : null);
 
   const getRulerDistance = () => {
     if (!activeRulerStart || !activeRulerEnd) return null;
-    const gs = roomData?.gridSize || 50;
+    const gs = activeGridSize;
     const dx = activeRulerEnd.x - activeRulerStart.x;
     const dy = activeRulerEnd.y - activeRulerStart.y;
     const px = Math.hypot(dx, dy);
@@ -1912,17 +2094,23 @@ export default function VttBattleTab({
     );
   }
 
-  const gs = roomData.gridSize || 50;
-  const gOffX = roomData.gridOffsetX || 0;
-  const gOffY = roomData.gridOffsetY || 0;
-  const hasMapImage = Boolean(roomData.mapImage);
+  const gs = activeGridSize;
+  const gOffX = activeGridOffsetX;
+  const gOffY = activeGridOffsetY;
+  const hasMapImage = Boolean(displayedMapImage);
   const gridAreaWidth = hasMapImage
     ? mapImageBounds?.width || 1400
     : 1400;
   const gridAreaHeight = hasMapImage
     ? mapImageBounds?.height || 1000
     : 1000;
-  const drawingsList = roomData.drawings || [];
+  const drawingsList = (roomData.drawings || []).filter(
+    (d) => (d.mapId || playersMapId || '') === (viewedMapId || '')
+  );
+  const isRemoteLiveDrawingOnThisMap =
+    Boolean(liveDrawing) &&
+    liveDrawing.ownerId !== user?.uid &&
+    (liveDrawing.mapId || playersMapId || '') === (viewedMapId || '');
   const memberEntries = Object.entries(roomData.members || {});
   const hostMemberEntry =
     memberEntries.find(([uid, m]) => (m?.uid || uid) === roomData.hostId)?.[1] || null;
@@ -1996,18 +2184,25 @@ export default function VttBattleTab({
               }}
               className="relative"
             >
-              {roomData.mapImage ? (
+              {displayedMapImage ? (
                 <img
-                  src={roomData.mapImage}
+                  ref={mapImgRef}
+                  key={displayedMapImage}
+                  src={displayedMapImage}
                   alt="Боевая карта"
                   draggable={false}
                   onLoad={(e) => {
                     const imgEl = e.currentTarget;
                     if (imgEl.naturalWidth && imgEl.naturalHeight) {
-                      setMapImageBounds({
+                      const dims = {
                         width: imgEl.naturalWidth,
                         height: imgEl.naturalHeight
-                      });
+                      };
+                      setMapImageBounds(dims);
+                      if (pendingCenterKeyRef.current === currentMapKey) {
+                        pendingCenterKeyRef.current = '';
+                        centerMapInViewport(dims.width, dims.height);
+                      }
                     }
                   }}
                   className="block max-w-none pointer-events-none"
@@ -2015,17 +2210,17 @@ export default function VttBattleTab({
               ) : (
                 <div className="w-[1400px] h-[1000px] bg-slate-900/60 border border-dashed border-slate-700 flex items-center justify-center text-slate-600 text-sm">
                   {isRoomDM
-                    ? 'Загрузите карту в панели настроек ниже'
+                    ? 'Загрузите карту в панели настроек слева'
                     : 'Ожидание загрузки карты Мастером...'}
                 </div>
               )}
 
-              {roomData.gridEnabled && (
+              {activeGridEnabled && (
                 <svg
                   style={{
                     width: `${gridAreaWidth}px`,
                     height: `${gridAreaHeight}px`,
-                    opacity: roomData.gridOpacity ?? 0.35
+                    opacity: activeGridOpacity
                   }}
                   className="absolute top-0 left-0 pointer-events-none"
                 >
@@ -2041,7 +2236,7 @@ export default function VttBattleTab({
                       <path
                         d={`M ${gs} 0 L 0 0 0 ${gs}`}
                         fill="none"
-                        stroke={roomData.gridColor || '#f59e0b'}
+                        stroke={activeGridColor}
                         strokeWidth="1.5"
                       />
                     </pattern>
@@ -2057,12 +2252,12 @@ export default function VttBattleTab({
               <svg className="absolute inset-0 w-full h-full pointer-events-none z-15">
                 {drawingsList.map((d) => renderDrawingShape(d, false))}
                 {activeDrawing && renderDrawingShape(activeDrawing, true)}
-                {!activeDrawing && liveDrawing && liveDrawing.ownerId !== user?.uid && (
+                {!activeDrawing && isRemoteLiveDrawingOnThisMap && (
                   renderDrawingShape(liveDrawing, true)
                 )}
               </svg>
 
-              {tokens.map((t) => {
+              {mapScopedTokens.map((t) => {
                 const pos = localTokenPos[t.id] || { x: t.x || 100, y: t.y || 100 };
                 const tokenPx = gs * (t.size || 1);
                 const isBeingDragged = draggingTokenId === t.id && Boolean(dragOriginPos);
@@ -2189,8 +2384,8 @@ export default function VttBattleTab({
               })}
 
               {/* Подсветка целевой клетки сетки при перетаскивании токена */}
-              {draggingTokenId && snapToGrid && roomData?.gridEnabled && (() => {
-                const draggedToken = tokens.find((item) => item.id === draggingTokenId);
+              {draggingTokenId && snapToGrid && activeGridEnabled && (() => {
+                const draggedToken = mapScopedTokens.find((item) => item.id === draggingTokenId);
                 if (!draggedToken) return null;
                 const curDragPos = localTokenPos[draggingTokenId];
                 if (!curDragPos) return null;
@@ -2210,7 +2405,7 @@ export default function VttBattleTab({
               })()}
 
               {/* Отдельный верхний слой подписей имён, значков состояний и дистанции всегда поверх всех токенов */}
-              {tokens.map((t) => {
+              {mapScopedTokens.map((t) => {
                 const pos = localTokenPos[t.id] || { x: t.x || 100, y: t.y || 100 };
                 const tokenPx = gs * (t.size || 1);
                 const isBeingDragged = draggingTokenId === t.id && Boolean(dragOriginPos);
@@ -2351,7 +2546,7 @@ export default function VttBattleTab({
 
               {/* Линия пути перетаскиваемого токена от исходной клетки */}
               {draggingTokenId && dragOriginPos && (() => {
-                const draggedToken = tokens.find((item) => item.id === draggingTokenId);
+                const draggedToken = mapScopedTokens.find((item) => item.id === draggingTokenId);
                 if (!draggedToken) return null;
                 const curDragPos = localTokenPos[draggingTokenId] || dragOriginPos;
                 const half = (gs * (draggedToken.size || 1)) / 2;
@@ -2438,8 +2633,8 @@ export default function VttBattleTab({
 
             {localWeatherEnabled && (
               <VttWeatherGpuOverlay
-                mode={roomData.weatherType || 'none'}
-                intensity={roomData.weatherIntensity ?? 0.65}
+                mode={activeWeatherType || 'none'}
+                intensity={activeWeatherIntensity ?? 0.65}
                 pan={pan}
                 zoom={zoom}
               />
@@ -2465,7 +2660,7 @@ export default function VttBattleTab({
 
             {activeRulerStart && activeRulerEnd && (
               <div className="absolute top-3 left-3 bg-slate-900/95 border border-amber-500/50 px-3 py-1.5 rounded-xl text-xs font-mono text-amber-300 shadow-lg pointer-events-none">
-                {liveRuler?.ownerId && liveRuler.ownerId !== user?.uid && (
+                {isRemoteRulerOnThisMap && liveRuler?.ownerId && (
                   <span className="text-amber-200 font-sans font-semibold mr-2">
                     {liveRuler.ownerName || 'Игрок'}:
                   </span>
@@ -2478,8 +2673,9 @@ export default function VttBattleTab({
             <div
               onMouseDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
-              className="absolute top-3 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-24px)] flex flex-wrap items-center justify-center gap-1.5 bg-transparent border-none rounded-2xl shadow-2xl"
+              className="absolute top-3 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-24px)] flex flex-col items-center gap-1.5 pointer-events-none"
             >
+              <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 bg-transparent border-none rounded-2xl shadow-2xl">
               <div className="flex items-center bg-slate-950/90 border border-slate-800 rounded-xl p-1 gap-0.5">
                 {[
                   { id: 'move', label: 'Токены', icon: Move },
@@ -2565,7 +2761,7 @@ export default function VttBattleTab({
                 <Grid className="w-3.5 h-3.5" /> Сетка: {snapToGrid ? 'Вкл' : 'Выкл'}
               </button>
 
-              {(roomData.weatherType && roomData.weatherType !== 'none') && (
+              {(activeWeatherType && activeWeatherType !== 'none') && (
                 <>
                   <button
                     type="button"
@@ -2617,6 +2813,37 @@ export default function VttBattleTab({
                     </span>
                   </button>
                 </>
+              )}
+              </div>
+
+              {isDmPreviewingMap && viewedMapObj && (
+                <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 px-3 py-1.5 rounded-xl bg-purple-950/95 backdrop-blur-md border border-purple-400/50 shadow-2xl text-[11px]">
+                  <span className="w-2 h-2 rounded-full bg-purple-400 animate-pulse shrink-0" />
+                  <span className="text-purple-100 font-semibold">
+                    Подготовка: «{viewedMapObj.title}»
+                    <span className="text-purple-300/80 font-normal ml-1 hidden sm:inline">
+                      ({playersMapId ? 'игроки на другой карте' : 'игроки ещё не видят карту'})
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handlePublishMapToPlayers(viewedMapObj)}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold flex items-center gap-1 shadow transition-colors"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Показать игрокам</span>
+                  </button>
+                  {playersMapId && (
+                    <button
+                      type="button"
+                      onClick={handleReturnDmToPlayersMap}
+                      className="px-2 py-1 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold transition-colors"
+                      title="Вернуться к карте, которую сейчас видят игроки"
+                    >
+                      К игрокам
+                    </button>
+                  )}
+                </div>
               )}
             </div>
 
@@ -2718,61 +2945,44 @@ export default function VttBattleTab({
                               onChange={(e) => setNewMapTitle(e.target.value)}
                               className="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
                             />
-                            <input
-                              type="text"
-                              placeholder="URL изображения карты (https://...)"
-                              value={mapUrlInput}
-                              onChange={(e) => setMapUrlInput(e.target.value)}
-                              className="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
-                            />
-                            <div className="flex items-center gap-2">
-                              <label className="flex-1 px-3 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-amber-300 flex items-center justify-center gap-1.5 cursor-pointer">
-                                <Upload className="w-3.5 h-3.5" /> Файл
-                                <input
-                                  type="file"
-                                  accept="image/*"
-                                  onChange={handleMapFileUpload}
-                                  className="hidden"
-                                />
-                              </label>
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  if (!mapUrlInput.trim()) return;
-                                  await saveMapToLibrary(mapUrlInput, newMapTitle);
-                                  setMapUrlInput('');
-                                }}
-                                className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shrink-0"
-                              >
-                                + Добавить
-                              </button>
-                            </div>
+                            <label className="w-full px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-xs font-bold text-amber-300 flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
+                              <Upload className="w-3.5 h-3.5" /> Файл
+                              <input
+                                type="file"
+                                accept="image/*"
+                                onChange={handleMapFileUpload}
+                                className="hidden"
+                              />
+                            </label>
                           </div>
 
-                          {(roomData.maps || []).length > 0 ? (
+                          {mapsList.length > 0 ? (
                             <div className="space-y-1.5 pt-2 border-t border-slate-800">
                               <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                                Карты лобби ({(roomData.maps || []).length})
+                                Карты лобби ({mapsList.length})
                               </div>
-                              <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
-                                {(roomData.maps || []).map((m, idx) => {
-                                  const isActive =
-                                    roomData.activeMapId
-                                      ? roomData.activeMapId === m.id
-                                      : roomData.mapImage === m.image;
+                              <div className="space-y-1.5 max-h-52 overflow-y-auto pr-0.5">
+                                {mapsList.map((m, idx) => {
+                                  const isDmViewing = viewedMapId === m.id;
+                                  const isLiveForPlayers = playersMapId === m.id;
                                   return (
                                     <div
                                       key={m.id || idx}
-                                      className={`flex items-center justify-between gap-2 rounded-xl border px-2 py-1.5 transition-all ${
-                                        isActive
-                                          ? 'bg-amber-500/20 border-amber-500 text-amber-200'
+                                      className={`flex items-center justify-between gap-1.5 rounded-xl border px-2 py-1.5 transition-all ${
+                                        isDmViewing
+                                          ? isLiveForPlayers
+                                            ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-100'
+                                            : 'bg-purple-500/20 border-purple-400/70 text-purple-100'
+                                          : isLiveForPlayers
+                                          ? 'bg-amber-500/10 border-amber-500/40 text-amber-200'
                                           : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
                                       }`}
                                     >
                                       <button
                                         type="button"
-                                        onClick={() => handleSelectSavedMap(m)}
+                                        onClick={() => handlePreviewSavedMap(m)}
                                         className="flex items-center gap-2 text-left min-w-0 flex-1"
+                                        title="Открыть карту для подготовки (игроки останутся на своей карте)"
                                       >
                                         {m.image ? (
                                           <img
@@ -2787,11 +2997,38 @@ export default function VttBattleTab({
                                         )}
                                         <div className="min-w-0">
                                           <div className="text-xs font-bold truncate">{m.title}</div>
-                                          <div className="text-[10px] opacity-75">
-                                            {isActive ? 'Активна' : 'Выбрать'}
+                                          <div className="text-[10px] opacity-85 truncate">
+                                            {isLiveForPlayers && isDmViewing
+                                              ? 'Видна игрокам • Вы здесь'
+                                              : isLiveForPlayers
+                                              ? 'Сейчас у игроков'
+                                              : isDmViewing
+                                              ? 'Предпросмотр Мастера'
+                                              : 'Скрыта от игроков'}
                                           </div>
                                         </div>
                                       </button>
+                                      {!isLiveForPlayers ? (
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handlePublishMapToPlayers(m);
+                                          }}
+                                          className="px-2 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[10px] flex items-center gap-1 shrink-0 transition-colors"
+                                          title="Переключить всех игроков на эту карту"
+                                        >
+                                          <Eye className="w-3 h-3" />
+                                          <span>Показать</span>
+                                        </button>
+                                      ) : (
+                                        <span
+                                          className="px-1.5 py-0.5 rounded-md bg-emerald-950/90 border border-emerald-500/40 text-[9px] font-bold text-emerald-300 shrink-0"
+                                          title="Эта карта сейчас открыта для игроков"
+                                        >
+                                          У игроков
+                                        </span>
+                                      )}
                                       <button
                                         type="button"
                                         onClick={() => handleDeleteSavedMap(m.id)}
@@ -2807,7 +3044,7 @@ export default function VttBattleTab({
                             </div>
                           ) : (
                             <p className="text-[11px] text-slate-500 pt-1">
-                              Добавьте карту по ссылке или загрузите файл с устройства.
+                              Загрузите файл карты с устройства кнопкой «Файл» выше.
                             </p>
                           )}
                         </>
@@ -2818,14 +3055,14 @@ export default function VttBattleTab({
                           <div className="grid grid-cols-2 gap-1.5">
                             <button
                               type="button"
-                              onClick={() => updateRoomSettings({ gridEnabled: !roomData.gridEnabled })}
+                              onClick={() => updateActiveMapSettings({ gridEnabled: !activeGridEnabled })}
                               className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition-colors ${
-                                roomData.gridEnabled
+                                activeGridEnabled
                                   ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
                                   : 'bg-slate-950 border-slate-800 text-slate-400'
                               }`}
                             >
-                              Сетка: {roomData.gridEnabled ? 'Вкл' : 'Скрыта'}
+                              Сетка: {activeGridEnabled ? 'Вкл' : 'Скрыта'}
                             </button>
                             <button
                               type="button"
@@ -2844,7 +3081,7 @@ export default function VttBattleTab({
                             <div className="flex items-center justify-between text-[11px]">
                               <span className="text-slate-400">Размер клетки</span>
                               <span className="font-mono font-bold text-amber-400">
-                                {Number(roomData.gridSize) || 50} px
+                                {activeGridSize} px
                               </span>
                             </div>
                             <input
@@ -2852,9 +3089,9 @@ export default function VttBattleTab({
                               min={20}
                               max={160}
                               step={1}
-                              value={Number(roomData.gridSize) || 50}
+                              value={activeGridSize}
                               onChange={(e) =>
-                                updateRoomSettings({ gridSize: parseInt(e.target.value, 10) })
+                                updateActiveMapSettings({ gridSize: parseInt(e.target.value, 10) })
                               }
                               className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-500"
                             />
@@ -2866,11 +3103,11 @@ export default function VttBattleTab({
                                 <span className="text-slate-400">Сдвиг X</span>
                                 <button
                                   type="button"
-                                  onClick={() => updateRoomSettings({ gridOffsetX: 0 })}
+                                  onClick={() => updateActiveMapSettings({ gridOffsetX: 0 })}
                                   className="font-mono font-bold text-amber-400 hover:underline"
                                   title="Сбросить на 0"
                                 >
-                                  {Number(roomData.gridOffsetX) || 0}
+                                  {activeGridOffsetX}
                                 </button>
                               </div>
                               <input
@@ -2878,9 +3115,9 @@ export default function VttBattleTab({
                                 min={-150}
                                 max={150}
                                 step={1}
-                                value={Number(roomData.gridOffsetX) || 0}
+                                value={activeGridOffsetX}
                                 onChange={(e) =>
-                                  updateRoomSettings({ gridOffsetX: parseInt(e.target.value, 10) })
+                                  updateActiveMapSettings({ gridOffsetX: parseInt(e.target.value, 10) })
                                 }
                                 className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-500"
                               />
@@ -2891,11 +3128,11 @@ export default function VttBattleTab({
                                 <span className="text-slate-400">Сдвиг Y</span>
                                 <button
                                   type="button"
-                                  onClick={() => updateRoomSettings({ gridOffsetY: 0 })}
+                                  onClick={() => updateActiveMapSettings({ gridOffsetY: 0 })}
                                   className="font-mono font-bold text-amber-400 hover:underline"
                                   title="Сбросить на 0"
                                 >
-                                  {Number(roomData.gridOffsetY) || 0}
+                                  {activeGridOffsetY}
                                 </button>
                               </div>
                               <input
@@ -2903,9 +3140,9 @@ export default function VttBattleTab({
                                 min={-150}
                                 max={150}
                                 step={1}
-                                value={Number(roomData.gridOffsetY) || 0}
+                                value={activeGridOffsetY}
                                 onChange={(e) =>
-                                  updateRoomSettings({ gridOffsetY: parseInt(e.target.value, 10) })
+                                  updateActiveMapSettings({ gridOffsetY: parseInt(e.target.value, 10) })
                                 }
                                 className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-500"
                               />
@@ -2916,7 +3153,7 @@ export default function VttBattleTab({
                             <div className="flex items-center justify-between text-[11px]">
                               <span className="text-slate-400">Цвет и прозрачность</span>
                               <span className="font-mono font-bold text-amber-400">
-                                {Math.round((roomData.gridOpacity ?? 0.35) * 100)}%
+                                {Math.round(activeGridOpacity * 100)}%
                               </span>
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5">
@@ -2929,16 +3166,14 @@ export default function VttBattleTab({
                                 { label: 'Алый', hex: '#ef4444' },
                                 { label: 'Фиолетовый', hex: '#a855f7' }
                               ].map((presetColor) => {
-                                const active =
-                                  (roomData.gridColor || '#f59e0b').toLowerCase() ===
-                                  presetColor.hex;
+                                const active = activeGridColor.toLowerCase() === presetColor.hex;
                                 return (
                                   <button
                                     key={presetColor.hex}
                                     type="button"
                                     title={presetColor.label}
                                     onClick={() =>
-                                      updateRoomSettings({ gridColor: presetColor.hex })
+                                      updateActiveMapSettings({ gridColor: presetColor.hex })
                                     }
                                     style={{ backgroundColor: presetColor.hex }}
                                     className={`w-5 h-5 rounded-full border transition-transform ${
@@ -2956,9 +3191,9 @@ export default function VttBattleTab({
                                 <span>RGB</span>
                                 <input
                                   type="color"
-                                  value={roomData.gridColor || '#f59e0b'}
+                                  value={activeGridColor}
                                   onChange={(e) =>
-                                    updateRoomSettings({ gridColor: e.target.value })
+                                    updateActiveMapSettings({ gridColor: e.target.value })
                                   }
                                   className="w-4 h-4 rounded-full bg-transparent border-0 p-0 cursor-pointer"
                                 />
@@ -2969,9 +3204,9 @@ export default function VttBattleTab({
                               min={5}
                               max={100}
                               step={5}
-                              value={Math.round((roomData.gridOpacity ?? 0.35) * 100)}
+                              value={Math.round(activeGridOpacity * 100)}
                               onChange={(e) =>
-                                updateRoomSettings({
+                                updateActiveMapSettings({
                                   gridOpacity: parseInt(e.target.value, 10) / 100
                                 })
                               }
@@ -2985,12 +3220,12 @@ export default function VttBattleTab({
                         <div className="space-y-3">
                           <div className="flex flex-wrap gap-1.5">
                             {WEATHER_PRESETS.map((preset) => {
-                              const active = (roomData.weatherType || 'none') === preset.id;
+                              const active = (activeWeatherType || 'none') === preset.id;
                               return (
                                 <button
                                   key={preset.id}
                                   type="button"
-                                  onClick={() => updateRoomSettings({ weatherType: preset.id })}
+                                  onClick={() => updateActiveMapSettings({ weatherType: preset.id })}
                                   className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
                                     active
                                       ? 'bg-sky-500 border-sky-400 text-slate-950 font-bold shadow-sm'
@@ -3007,7 +3242,7 @@ export default function VttBattleTab({
                             <div className="flex items-center justify-between text-[11px]">
                               <span className="text-slate-400">Интенсивность эффекта</span>
                               <span className="font-mono font-bold text-sky-400">
-                                {Math.round((roomData.weatherIntensity ?? 0.65) * 100)}%
+                                {Math.round((activeWeatherIntensity ?? 0.65) * 100)}%
                               </span>
                             </div>
                             <input
@@ -3015,9 +3250,9 @@ export default function VttBattleTab({
                               min={10}
                               max={100}
                               step={5}
-                              value={Math.round((roomData.weatherIntensity ?? 0.65) * 100)}
+                              value={Math.round((activeWeatherIntensity ?? 0.65) * 100)}
                               onChange={(e) =>
-                                updateRoomSettings({
+                                updateActiveMapSettings({
                                   weatherIntensity: parseInt(e.target.value, 10) / 100
                                 })
                               }
@@ -3059,12 +3294,14 @@ export default function VttBattleTab({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setZoom(1);
-                  setPan({ x: 40, y: 40 });
-                }}
+                onClick={() =>
+                  centerMapInViewport(
+                    mapImageBounds?.width || 1400,
+                    mapImageBounds?.height || 1000
+                  )
+                }
                 className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white border-l border-slate-800 ml-0.5 pl-2 transition-colors"
-                title="Сбросить масштаб 100%"
+                title="Отцентрировать карту"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
@@ -3684,9 +3921,15 @@ export default function VttBattleTab({
                       >
                         <button
                           type="button"
-                          onClick={() => playerToken && focusTokenOnMap(playerToken)}
-                          disabled={!playerToken}
-                          title={playerToken ? 'Показать токен на карте' : 'Токен ещё не на карте'}
+                          onClick={() => playerToken && !isDmPreviewingMap && focusTokenOnMap(playerToken)}
+                          disabled={!playerToken || isDmPreviewingMap}
+                          title={
+                            isDmPreviewingMap
+                              ? 'Игрок находится на активной карте игроков'
+                              : playerToken
+                              ? 'Показать токен на карте'
+                              : 'Токен ещё не на карте'
+                          }
                           className={`flex items-center gap-2 min-w-0 flex-1 text-left ${
                             playerToken ? 'hover:opacity-90 cursor-pointer' : 'cursor-default'
                           }`}
