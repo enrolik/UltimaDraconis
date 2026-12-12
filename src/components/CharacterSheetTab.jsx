@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import {
-  Moon, User, Users, Shield, BookOpen, Check, Sparkles, Plus, Trash2,
+  BedDouble, User, Users, Shield, BookOpen, Check, Sparkles, Plus, Trash2,
   Upload, Heart, Wand2, Flame, Scroll, Award, Backpack, Eye, Zap, Navigation,
   Settings, X, RotateCcw, Skull
 } from 'lucide-react';
@@ -955,7 +955,7 @@ export default function CharacterSheetTab({
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={() => onUpdateChar({ inspiration: !activeChar.inspiration })}
@@ -965,29 +965,47 @@ export default function CharacterSheetTab({
                 ? 'Вдохновение активно — даёт преимущество на один бросок атаки, спасбросок или проверку характеристики (нажмите, чтобы снять)'
                 : 'Вдохновение — нажмите, чтобы отметить получение'
             }
-            className={`p-1.5 bg-transparent border-0 flex items-center justify-center transition-all hover:scale-110 active:scale-95 ${
+            className={`px-1.5 py-1 bg-transparent border-0 flex items-center gap-1.5 text-xs font-serif font-semibold transition-all hover:scale-105 active:scale-95 ${
               activeChar.inspiration
-                ? 'text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.8)]'
-                : 'text-slate-500 hover:text-amber-300/80'
+                ? 'text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.75)]'
+                : 'text-slate-400 hover:text-amber-300/90'
             }`}
           >
-            <Sparkles className="w-4 h-4" />
+            <Sparkles className="w-4 h-4 shrink-0" />
+            <span>Вдохновение</span>
           </button>
 
           <button
+            type="button"
             onClick={handleShortRest}
-            className="px-3.5 py-2 rounded-xl bg-teal-950/70 hover:bg-teal-900/80 border border-teal-500/40 text-teal-200 text-xs font-serif font-semibold flex items-center gap-1.5 transition-all"
+            className="px-1.5 py-1 bg-transparent border-0 flex items-center gap-1.5 text-xs font-serif font-semibold text-slate-300 hover:text-orange-300 hover:drop-shadow-[0_0_8px_rgba(251,146,60,0.65)] transition-all hover:scale-105 active:scale-95"
             title="Потратить кость хитов (1к + мод. ТЕЛ) и восстановить ресурсы короткого отдыха"
           >
-            <Heart className="w-3.5 h-3.5 text-emerald-400 font-serif" /> Короткий отдых
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="w-4 h-4 shrink-0 text-orange-400"
+              aria-hidden="true"
+            >
+              <path d="M12 3c1.6 2.2 3.2 4 3.2 6.5a3.2 3.2 0 1 1-6.4 0c0-1.4.6-2.8 1.5-4.1.2 1.2.9 1.9 1.7 1.9.7 0 1-.8 0-4.3Z" />
+              <path d="m4.5 20.5 15-4" />
+              <path d="m4.5 16.5 15 4" />
+            </svg>
+            <span>Короткий отдых</span>
           </button>
 
           <button
+            type="button"
             onClick={handleLongRest}
-            className="px-3.5 py-2 rounded-xl bg-indigo-950/70 hover:bg-indigo-900/80 border border-indigo-500/40 text-indigo-200 text-xs font-serif font-semibold flex items-center gap-1.5 transition-all"
+            className="px-1.5 py-1 bg-transparent border-0 flex items-center gap-1.5 text-xs font-serif font-semibold text-slate-300 hover:text-indigo-200 hover:drop-shadow-[0_0_8px_rgba(165,180,252,0.65)] transition-all hover:scale-105 active:scale-95"
             title="Восстановить все хиты, ячейки заклинаний и ресурсы класса"
           >
-            <Moon className="w-3.5 h-3.5 text-amber-300 font-serif" /> Долгий отдых
+            <BedDouble className="w-4 h-4 shrink-0 text-indigo-300" />
+            <span>Долгий отдых</span>
           </button>
         </div>
       </div>

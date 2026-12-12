@@ -485,6 +485,7 @@ export default function VttBattleTab({
   const bestiaryDropdownRef = useRef(null);
   const [selectedQueueTokenId, setSelectedQueueTokenId] = useState(null);
   const [selectedMapTokenId, setSelectedMapTokenId] = useState(null);
+  const [hoveredTokenId, setHoveredTokenId] = useState(null);
   const [leftDockPanel, setLeftDockPanel] = useState(null);
   const [mapSettingsTab, setMapSettingsTab] = useState('maps');
   const [enemyModalOpen, setEnemyModalOpen] = useState(false);
@@ -1400,16 +1401,8 @@ export default function VttBattleTab({
         }
       }
 
-      let nx = rawWorld.x - dragOffset.x;
-      let ny = rawWorld.y - dragOffset.y;
-
-      if (snapToGrid && roomData?.gridEnabled) {
-        const gs = roomData.gridSize || 50;
-        const ox = roomData.gridOffsetX || 0;
-        const oy = roomData.gridOffsetY || 0;
-        nx = Math.round((nx - ox) / gs) * gs + ox;
-        ny = Math.round((ny - oy) / gs) * gs + oy;
-      }
+      const nx = rawWorld.x - dragOffset.x;
+      const ny = rawWorld.y - dragOffset.y;
 
       setLocalTokenPos((prev) => ({ ...prev, [draggingTokenId]: { x: nx, y: ny } }));
       return;
@@ -1418,6 +1411,19 @@ export default function VttBattleTab({
     if (isPanning) {
       setPan({ x: clientX - panStart.x, y: clientY - panStart.y });
     }
+  };
+
+  const getSnappedTokenPos = (x, y) => {
+    if (snapToGrid && roomData?.gridEnabled) {
+      const gsCur = roomData.gridSize || 50;
+      const ox = roomData.gridOffsetX || 0;
+      const oy = roomData.gridOffsetY || 0;
+      return {
+        x: Math.round((x - ox) / gsCur) * gsCur + ox,
+        y: Math.round((y - oy) / gsCur) * gsCur + oy
+      };
+    }
+    return { x: Math.round(x), y: Math.round(y) };
   };
 
   const handlePointerUp = async () => {
@@ -1455,7 +1461,9 @@ export default function VttBattleTab({
           setSelectedMapTokenId(null);
         }
       } else if (finalPos) {
-        await updateToken(id, { x: Math.round(finalPos.x), y: Math.round(finalPos.y) });
+        const snapped = getSnappedTokenPos(finalPos.x, finalPos.y);
+        setLocalTokenPos((prev) => ({ ...prev, [id]: snapped }));
+        await updateToken(id, { x: Math.round(snapped.x), y: Math.round(snapped.y) });
         setLocalTokenPos((prev) => {
           const copy = { ...prev };
           delete copy[id];
@@ -1974,7 +1982,7 @@ export default function VttBattleTab({
             onTouchStart={handlePointerDownCanvas}
             onTouchMove={handlePointerMove}
             onTouchEnd={handlePointerUp}
-            className={`relative w-full h-[80vh] min-h-[600px] max-h-[900px] bg-slate-950 border-y-2 border-slate-800 overflow-hidden select-none overscroll-contain touch-none shadow-inner ${
+            className={`relative w-full h-[80vh] min-h-[600px] max-h-[900px] bg-slate-950 border-b-2 border-slate-800 overflow-hidden select-none overscroll-contain touch-none shadow-inner ${
               tool !== 'move' ? 'cursor-crosshair' : isPanning ? 'cursor-grabbing' : 'cursor-grab'
             }`}
           >
@@ -2057,8 +2065,9 @@ export default function VttBattleTab({
                 const pos = localTokenPos[t.id] || { x: t.x || 100, y: t.y || 100 };
                 const tokenPx = gs * (t.size || 1);
                 const isBeingDragged = draggingTokenId === t.id && Boolean(dragOriginPos);
+                const snapTarget = isBeingDragged ? getSnappedTokenPos(pos.x, pos.y) : pos;
                 const dragDistPx = isBeingDragged
-                  ? Math.hypot(pos.x - dragOriginPos.x, pos.y - dragOriginPos.y)
+                  ? Math.hypot(snapTarget.x - dragOriginPos.x, snapTarget.y - dragOriginPos.y)
                   : 0;
                 const dragFeet = isBeingDragged ? Math.round((dragDistPx / gs) * 5) : 0;
                 const heroSpeed =
@@ -2096,17 +2105,27 @@ export default function VttBattleTab({
                   return null;
                 }
 
+                const isHovered = hoveredTokenId === t.id;
+
                 return (
                   <div
                     key={t.id}
                     onMouseDown={(e) => handlePointerDownToken(e, t)}
                     onTouchStart={(e) => handlePointerDownToken(e, t)}
+                    onMouseEnter={() => setHoveredTokenId(t.id)}
+                    onMouseLeave={() => setHoveredTokenId((prev) => (prev === t.id ? null : prev))}
                     style={{
-                      transform: `translate(${pos.x}px, ${pos.y}px)`,
+                      transform: `translate3d(${pos.x}px, ${pos.y}px, 0) scale(${
+                        isBeingDragged ? 1.06 : 1
+                      })`,
+                      transition: isBeingDragged
+                        ? 'transform 0ms linear'
+                        : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
                       width: `${tokenPx}px`,
-                      height: `${tokenPx}px`
+                      height: `${tokenPx}px`,
+                      zIndex: isBeingDragged ? 28 : isHovered || selectedMapTokenId === t.id ? 22 : 16
                     }}
-                    className={`absolute top-0 left-0 group ${
+                    className={`absolute top-0 left-0 group will-change-transform ${
                       tool === 'ruler'
                         ? 'cursor-crosshair'
                         : canDrag && tool === 'move'
@@ -2164,7 +2183,77 @@ export default function VttBattleTab({
                         <EyeOff className="w-3.5 h-3.5 text-amber-300/90" />
                       </span>
                     )}
+                  </div>
+                );
+              })}
 
+              {/* Подсветка целевой клетки сетки при перетаскивании токена */}
+              {draggingTokenId && snapToGrid && roomData?.gridEnabled && (() => {
+                const draggedToken = tokens.find((item) => item.id === draggingTokenId);
+                if (!draggedToken) return null;
+                const curDragPos = localTokenPos[draggingTokenId];
+                if (!curDragPos) return null;
+                const snapped = getSnappedTokenPos(curDragPos.x, curDragPos.y);
+                const cellPx = gs * (draggedToken.size || 1);
+                return (
+                  <div
+                    style={{
+                      transform: `translate3d(${snapped.x}px, ${snapped.y}px, 0)`,
+                      transition: 'transform 120ms cubic-bezier(0.22, 1, 0.36, 1)',
+                      width: `${cellPx}px`,
+                      height: `${cellPx}px`
+                    }}
+                    className="absolute top-0 left-0 z-15 rounded-xl border-2 border-dashed border-amber-400/75 bg-amber-400/10 pointer-events-none shadow-[0_0_16px_rgba(245,158,11,0.2)]"
+                  />
+                );
+              })()}
+
+              {/* Отдельный верхний слой подписей имён, значков состояний и дистанции всегда поверх всех токенов */}
+              {tokens.map((t) => {
+                const pos = localTokenPos[t.id] || { x: t.x || 100, y: t.y || 100 };
+                const tokenPx = gs * (t.size || 1);
+                const isBeingDragged = draggingTokenId === t.id && Boolean(dragOriginPos);
+                const snapTarget = isBeingDragged ? getSnappedTokenPos(pos.x, pos.y) : pos;
+                const dragDistPx = isBeingDragged
+                  ? Math.hypot(snapTarget.x - dragOriginPos.x, snapTarget.y - dragOriginPos.y)
+                  : 0;
+                const dragFeet = isBeingDragged ? Math.round((dragDistPx / gs) * 5) : 0;
+                const heroSpeed =
+                  t.ownerId === user?.uid && t.type === 'player' && activeChar?.speed
+                    ? Number(activeChar.speed)
+                    : null;
+                const isOverSpeed = heroSpeed !== null && dragFeet > heroSpeed;
+                const isActiveTurn = activeCombatantId === t.id;
+                const isHiddenFromPlayers = t.type === 'enemy' && Boolean(t.hiddenForPlayers);
+                const showTokenName = t.tokenShowName ?? true;
+                const showEyeToggle =
+                  isRoomDM && t.type === 'enemy' && selectedMapTokenId === t.id && !isBeingDragged;
+                const condList = Array.isArray(t.conditions) ? t.conditions : [];
+                const isInvisible = condList.includes('invisible');
+                const isHovered = hoveredTokenId === t.id;
+
+                if (!isRoomDM && t.type === 'enemy' && (isInvisible || isHiddenFromPlayers)) {
+                  return null;
+                }
+
+                if (isViewerBlinded && t.ownerId !== user?.uid) {
+                  return null;
+                }
+
+                return (
+                  <div
+                    key={`${t.id}-overlay`}
+                    style={{
+                      transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`,
+                      transition: isBeingDragged
+                        ? 'transform 0ms linear'
+                        : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+                      width: `${tokenPx}px`,
+                      height: `${tokenPx}px`,
+                      zIndex: isHovered || isBeingDragged || showEyeToggle ? 45 : 35
+                    }}
+                    className="absolute top-0 left-0 pointer-events-none will-change-transform"
+                  >
                     {/* Плавающий глазик без фона над токеном врага при клике Мастера */}
                     {showEyeToggle && (
                       <button
@@ -2186,9 +2275,9 @@ export default function VttBattleTab({
                             ? 'Показать токен игрокам'
                             : 'Скрыть токен от игроков'
                         }
-                        className={`absolute ${
+                        className={`pointer-events-auto absolute ${
                           showTokenName ? '-top-9' : '-top-7'
-                        } left-1/2 -translate-x-1/2 z-30 p-0.5 bg-transparent border-0 transition-transform hover:scale-125 active:scale-95 focus:outline-none`}
+                        } left-1/2 -translate-x-1/2 p-0.5 bg-transparent border-0 transition-transform hover:scale-125 active:scale-95 focus:outline-none`}
                         style={{
                           filter:
                             'drop-shadow(0 2px 4px rgba(2, 6, 23, 0.98)) drop-shadow(0 0 6px rgba(2, 6, 23, 0.92))'
@@ -2202,14 +2291,18 @@ export default function VttBattleTab({
                       </button>
                     )}
 
-                    {/* Компактная подпись имени над токеном без громоздкой рамки */}
+                    {/* Компактная подпись имени над токеном поверх всех соседних токенов */}
                     {showTokenName && (
                       <div
-                        className={`absolute -top-4 left-1/2 -translate-x-1/2 max-w-[calc(100%+14px)] truncate whitespace-nowrap text-[10px] leading-tight font-semibold pointer-events-none transition-all duration-150 z-20 ${
-                          isActiveTurn
-                            ? 'text-amber-200 opacity-100'
-                            : 'text-slate-100/80 opacity-80'
-                        } group-hover:opacity-100 group-hover:max-w-[180px] group-hover:bg-slate-950/85 group-hover:px-1.5 group-hover:py-0.5 group-hover:rounded group-hover:-top-5 group-hover:z-30`}
+                        className={`absolute left-1/2 -translate-x-1/2 truncate whitespace-nowrap text-[10px] leading-tight font-semibold pointer-events-none transition-all duration-150 ${
+                          isHovered
+                            ? '-top-5 max-w-[200px] bg-slate-950/90 border border-slate-700/80 px-1.5 py-0.5 rounded shadow-lg text-white opacity-100'
+                            : `-top-4 max-w-[calc(100%+14px)] ${
+                                isActiveTurn
+                                  ? 'text-amber-200 opacity-100'
+                                  : 'text-slate-100/85 opacity-85'
+                              }`
+                        }`}
                         style={{
                           textShadow: '0 1px 3px rgba(2, 6, 23, 0.98), 0 0 6px rgba(2, 6, 23, 0.9)'
                         }}
@@ -2220,7 +2313,7 @@ export default function VttBattleTab({
 
                     {/* Компактные значки активных эффектов прямо под токеном */}
                     {condList.length > 0 && !isBeingDragged && (
-                      <div className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 flex items-center gap-0.5 pointer-events-none z-10">
+                      <div className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 flex items-center gap-0.5 pointer-events-none">
                         {condList.map((cid) => {
                           const meta = TOKEN_CONDITIONS.find((item) => item.id === cid);
                           if (!meta) return null;
@@ -2239,7 +2332,7 @@ export default function VttBattleTab({
                     {/* Пройденная дистанция при перетаскивании токена */}
                     {isBeingDragged && (
                       <div
-                        className={`absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap px-2 py-0.5 rounded-lg border font-mono text-[11px] font-extrabold pointer-events-none shadow-lg z-30 ${
+                        className={`absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap px-2 py-0.5 rounded-lg border font-mono text-[11px] font-extrabold pointer-events-none shadow-lg ${
                           isOverSpeed
                             ? 'bg-rose-950/95 border-rose-500 text-rose-200'
                             : 'bg-slate-950/95 border-sky-400 text-sky-200'
@@ -2265,9 +2358,10 @@ export default function VttBattleTab({
                 const sy = dragOriginPos.y + half;
                 const ex = curDragPos.x + half;
                 const ey = curDragPos.y + half;
-                const distPx = Math.hypot(ex - sx, ey - sy);
-                if (distPx < 2) return null;
-                const feet = Math.round((distPx / gs) * 5);
+                const snapped = getSnappedTokenPos(curDragPos.x, curDragPos.y);
+                const snapDistPx = Math.hypot(snapped.x - dragOriginPos.x, snapped.y - dragOriginPos.y);
+                if (Math.hypot(ex - sx, ey - sy) < 2) return null;
+                const feet = Math.round((snapDistPx / gs) * 5);
                 const heroSpeed =
                   draggedToken.ownerId === user?.uid &&
                   draggedToken.type === 'player' &&

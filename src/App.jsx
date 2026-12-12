@@ -1015,7 +1015,13 @@ export default function App() {
         </div>
       </header>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 pt-4 pb-6">
+      <main
+        className={
+          activeTab === 'battle' && roomCode && roomData
+            ? 'flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 pt-0 pb-6'
+            : 'flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 pt-4 pb-6'
+        }
+      >
         <Suspense fallback={<TabFallback />}>
           {activeTab === 'character' && (
             <CharacterSheetTab
