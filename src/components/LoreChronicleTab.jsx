@@ -6,7 +6,7 @@ import {
 import {
   Image as ImageIcon, X, Shield, BookOpen, Edit3, Plus, Trash2,
   Upload, Scroll, Users, Compass, Search, Copy, EyeOff,
-  Link2, LayoutGrid, Network, Sparkles, ArrowRight, Maximize2
+  Link2, LayoutGrid, Network, Sparkles, ArrowRight, Maximize2, MapPin
 } from 'lucide-react';
 import { db, appId } from '../firebase.js';
 import { ABILITIES, ATLAS_NODE_SHAPES } from '../constants/dnd.js';
@@ -14,6 +14,7 @@ import {
   compressImageFile, getModifier, formatMod, getProficiencyBonus, generateCode, getNowTimestamp
 } from '../utils/dndHelpers.js';
 import LoreAtlasCanvas, { AtlasShapePreviewIcon } from './LoreAtlasCanvas.jsx';
+import LoreWorldMap from './LoreWorldMap.jsx';
 import DiceFormulaText from './DiceFormulaText.jsx';
 import { RichCharacterReadOnlyView } from './RichCharacterTextBlock.jsx';
 
@@ -41,7 +42,7 @@ export default function LoreChronicleTab({
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [viewMode, setViewMode] = useState('list');
+  const [viewMode, setViewMode] = useState('map');
   const [selectedEntryId, setSelectedEntryId] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState(null);
@@ -313,6 +314,16 @@ export default function LoreChronicleTab({
     if (patch.image !== undefined) updates.atlasBgImage = patch.image;
     if (patch.size !== undefined) updates.atlasBgSize = patch.size;
     if (patch.blur !== undefined) updates.atlasBgBlur = patch.blur;
+    if (Object.keys(updates).length === 0) return;
+    await updateDoc(worldRef, updates);
+  };
+
+  const handleUpdateWorldMap = async (patch) => {
+    if (!user || !activeWorld) return;
+    const worldRef = doc(db, 'artifacts', appId, 'public', 'data', 'lore_worlds', activeWorld.id);
+    const updates = {};
+    if (patch.worldMapImage !== undefined) updates.worldMapImage = patch.worldMapImage;
+    if (patch.worldMapPins !== undefined) updates.worldMapPins = patch.worldMapPins;
     if (Object.keys(updates).length === 0) return;
     await updateDoc(worldRef, updates);
   };
@@ -685,6 +696,7 @@ export default function LoreChronicleTab({
   const isEntryAuthor = (entry) =>
     Boolean(entry?.authorId && (entry.authorId === actorUid || entry.authorId === user?.uid));
   const canEditAtlas = isDM || loreEntries.some((item) => isEntryAuthor(item));
+  const canEditWorldMap = isDM || activeWorld.hostId === actorUid || canEditAtlas;
 
   const fullscreenInspectorNode =
     isAtlasFullscreenActive && selectedEntry && fullscreenInspectorOpen ? (
@@ -949,6 +961,22 @@ export default function LoreChronicleTab({
                   type="button"
                   onClick={() => {
                     setAtlasFullscreen?.(false);
+                    setTileDetailOpen(false);
+                    setViewMode('map');
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+                    viewMode === 'map'
+                      ? 'bg-amber-500 text-slate-950 shadow-sm'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <MapPin className="w-3.5 h-3.5" />
+                  <span>Карта</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAtlasFullscreen?.(false);
                     setViewMode('list');
                   }}
                   className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
@@ -992,7 +1020,25 @@ export default function LoreChronicleTab({
         </div>
       </div>
 
-      {filteredEntries.length === 0 ? (
+      {viewMode === 'map' ? (
+        <LoreWorldMap
+          key={activeWorld.id}
+          worldMapImage={activeWorld.worldMapImage || ''}
+          worldMapPins={activeWorld.worldMapPins || []}
+          loreEntries={loreEntries}
+          canEdit={canEditWorldMap}
+          isDM={isDM}
+          actorUid={actorUid}
+          onUpdateWorldMap={handleUpdateWorldMap}
+          onOpenEntryInTiles={(entryId) => {
+            handleJumpToEntry(entryId);
+            setAtlasFullscreen?.(false);
+            setViewMode('list');
+            setTileDetailOpen(true);
+          }}
+          showToast={showToast}
+        />
+      ) : filteredEntries.length === 0 ? (
         <div className="bg-slate-900/50 border border-dashed border-slate-800 rounded-2xl p-12 text-center space-y-2">
           <Scroll className="w-10 h-10 text-slate-600 mx-auto" />
           <p className="text-sm font-semibold text-slate-400">В летописи пока нет подходящих записей</p>

@@ -4,15 +4,41 @@ import { RICH_TEXT_COLORS } from '../constants/dnd.js';
 import DiceFormulaText from './DiceFormulaText.jsx';
 
 const SAFE_COLOR_RE = /^(#[0-9a-fA-F]{3,8}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\))$/;
+const RICH_TAG_RE = /<\/?(?:div|p|br|b|strong|i|em|u|ul|ol|li|span|font)\b[^>]*>/i;
 
 function normalizeHtml(raw) {
   if (!raw) return '';
-  if (/<[a-z][\s\S]*>/i.test(raw)) return raw;
-  return raw
+  const str = String(raw);
+  if (RICH_TAG_RE.test(str)) return str;
+  return str
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/\n/g, '<br>');
+}
+
+function sanitizeCommittedHtml(rawHtml) {
+  const str = String(rawHtml ?? '');
+  const stripped = str
+    .replace(/<br\s*\/?>/gi, '')
+    .replace(/<\/?(?:div|p|span|b|strong|i|em|u|font|ul|ol|li)[^>]*>/gi, '')
+    .replace(/&nbsp;/gi, ' ')
+    .trim();
+  if (!stripped) return '';
+  return str;
+}
+
+function placeCaretAtEnd(el) {
+  if (!el || typeof window === 'undefined' || typeof document === 'undefined') return;
+  try {
+    const sel = window.getSelection();
+    if (!sel) return;
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    range.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  } catch {}
 }
 
 function renderDomNode(node, keyPrefix, onRoll, rollLabel) {
@@ -83,18 +109,25 @@ function renderDomNode(node, keyPrefix, onRoll, rollLabel) {
 
 export function RichCharacterReadOnlyView({ html, placeholder, onRoll, rollLabel }) {
   const normalized = normalizeHtml(html);
-  const plainText = normalized.replace(/<[^>]*>/g, '').trim();
-  if (!plainText) {
+
+  if (!normalized) {
     return placeholder ? <span className="text-slate-500">{placeholder}</span> : null;
   }
 
   if (typeof window === 'undefined' || typeof DOMParser === 'undefined') {
-    return <DiceFormulaText text={plainText} onRoll={onRoll} rollLabel={rollLabel} />;
+    const fallbackText = normalized.replace(/<[^>]*>/g, '').trim();
+    if (!fallbackText) {
+      return placeholder ? <span className="text-slate-500">{placeholder}</span> : null;
+    }
+    return <DiceFormulaText text={fallbackText} onRoll={onRoll} rollLabel={rollLabel} />;
   }
 
   const doc = new DOMParser().parseFromString(`<div>${normalized}</div>`, 'text/html');
   const root = doc.body.firstChild;
-  if (!root) return null;
+  const visibleText = (root?.textContent || '').replace(/\u00a0/g, ' ').trim();
+  if (!root || !visibleText) {
+    return placeholder ? <span className="text-slate-500">{placeholder}</span> : null;
+  }
 
   return Array.from(root.childNodes).map((child, idx) =>
     renderDomNode(child, `n_${idx}`, onRoll, rollLabel)
@@ -113,32 +146,103 @@ export default function RichCharacterTextBlock({
   const editorRef = useRef(null);
   const formatTimerRef = useRef(null);
   const blurTimerRef = useRef(null);
+  const saveTimerRef = useRef(null);
+
+  const onChangeRef = useRef(onChange);
+  const draftHtmlRef = useRef(normalizeHtml(value));
+  const dirtyRef = useRef(false);
+  const isComposingRef = useRef(false);
+  const mountedEditorRef = useRef(false);
+
   const [toolbarPos, setToolbarPos] = useState(null);
   const interactiveReadMode = typeof onRoll === 'function';
   const [isEditing, setIsEditing] = useState(!interactiveReadMode);
 
   useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
+
+  const commitDraftNow = (rawHtmlOverride = null) => {
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const rawHtml =
+      typeof rawHtmlOverride === 'string'
+        ? rawHtmlOverride
+        : editorRef.current
+        ? editorRef.current.innerHTML
+        : draftHtmlRef.current;
+    const cleanHtml = sanitizeCommittedHtml(rawHtml);
+    draftHtmlRef.current = cleanHtml;
+    dirtyRef.current = false;
+    onChangeRef.current?.(cleanHtml);
+  };
+
+  const scheduleDraftCommit = (nextHtml) => {
+    draftHtmlRef.current = nextHtml;
+    dirtyRef.current = true;
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => {
+      saveTimerRef.current = null;
+      if (!dirtyRef.current || isComposingRef.current) return;
+      const cleanHtml = sanitizeCommittedHtml(draftHtmlRef.current);
+      draftHtmlRef.current = cleanHtml;
+      dirtyRef.current = false;
+      onChangeRef.current?.(cleanHtml);
+    }, 240);
+  };
+
+  useEffect(() => {
     return () => {
       if (formatTimerRef.current) clearTimeout(formatTimerRef.current);
       if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      if (dirtyRef.current) {
+        const cleanHtml = sanitizeCommittedHtml(draftHtmlRef.current);
+        dirtyRef.current = false;
+        onChangeRef.current?.(cleanHtml);
+      }
     };
   }, []);
 
   useEffect(() => {
-    if (!isEditing) return;
+    if (!isEditing) {
+      mountedEditorRef.current = false;
+      if (!dirtyRef.current) {
+        draftHtmlRef.current = normalizeHtml(value);
+      }
+      return;
+    }
+
     const el = editorRef.current;
     if (!el) return;
-    const desired = normalizeHtml(value);
-    if (el.innerHTML !== desired && document.activeElement !== el) {
-      el.innerHTML = desired;
-    }
-  }, [value, isEditing]);
 
-  useEffect(() => {
-    if (interactiveReadMode && isEditing) {
-      editorRef.current?.focus();
+    const justEnteredEdit = !mountedEditorRef.current;
+    mountedEditorRef.current = true;
+
+    if (justEnteredEdit) {
+      const initialHtml = dirtyRef.current ? draftHtmlRef.current : normalizeHtml(value);
+      if (el.innerHTML !== initialHtml) {
+        el.innerHTML = initialHtml;
+      }
+      if (interactiveReadMode) {
+        el.focus();
+        placeCaretAtEnd(el);
+      }
+      return;
     }
-  }, [isEditing, interactiveReadMode]);
+
+    if (dirtyRef.current || isComposingRef.current || document.activeElement === el) {
+      return;
+    }
+
+    const desired = normalizeHtml(value);
+    if (el.innerHTML !== desired) {
+      el.innerHTML = desired;
+      draftHtmlRef.current = desired;
+    }
+  }, [value, isEditing, interactiveReadMode]);
 
   const updateToolbarFromSelection = () => {
     const el = editorRef.current;
@@ -168,17 +272,29 @@ export default function RichCharacterTextBlock({
   const applyFormat = (cmd, arg = null) => {
     const el = editorRef.current;
     if (!el) return;
+    if (blurTimerRef.current) {
+      clearTimeout(blurTimerRef.current);
+      blurTimerRef.current = null;
+    }
     el.focus();
     try {
       document.execCommand('styleWithCSS', false, true);
     } catch {}
     document.execCommand(cmd, false, arg);
-    onChange(el.innerHTML);
+    commitDraftNow(el.innerHTML);
     if (formatTimerRef.current) clearTimeout(formatTimerRef.current);
     formatTimerRef.current = setTimeout(() => {
       formatTimerRef.current = null;
       updateToolbarFromSelection();
     }, 0);
+  };
+
+  const handleEnterEdit = () => {
+    if (blurTimerRef.current) {
+      clearTimeout(blurTimerRef.current);
+      blurTimerRef.current = null;
+    }
+    setIsEditing(true);
   };
 
   return (
@@ -225,11 +341,14 @@ export default function RichCharacterTextBlock({
         <div
           role="textbox"
           tabIndex={0}
-          onClick={() => setIsEditing(true)}
+          onClick={(e) => {
+            if (e.target instanceof Element && e.target.closest('button')) return;
+            handleEnterEdit();
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
-              setIsEditing(true);
+              handleEnterEdit();
             }
           }}
           style={{ minHeight: `${minHeight}px` }}
@@ -252,10 +371,34 @@ export default function RichCharacterTextBlock({
           contentEditable
           suppressContentEditableWarning
           data-placeholder={placeholder}
-          onInput={(e) => onChange(e.currentTarget.innerHTML)}
+          onFocus={() => {
+            if (blurTimerRef.current) {
+              clearTimeout(blurTimerRef.current);
+              blurTimerRef.current = null;
+            }
+          }}
+          onCompositionStart={() => {
+            isComposingRef.current = true;
+          }}
+          onCompositionEnd={(e) => {
+            isComposingRef.current = false;
+            scheduleDraftCommit(e.currentTarget.innerHTML);
+          }}
+          onInput={(e) => {
+            const html = e.currentTarget.innerHTML;
+            draftHtmlRef.current = html;
+            dirtyRef.current = true;
+            if (!isComposingRef.current) {
+              scheduleDraftCommit(html);
+            }
+          }}
           onMouseUp={updateToolbarFromSelection}
           onKeyUp={updateToolbarFromSelection}
-          onBlur={() => {
+          onBlur={(e) => {
+            isComposingRef.current = false;
+            if (dirtyRef.current || saveTimerRef.current) {
+              commitDraftNow(e.currentTarget.innerHTML);
+            }
             if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
             blurTimerRef.current = setTimeout(() => {
               blurTimerRef.current = null;

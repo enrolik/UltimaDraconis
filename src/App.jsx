@@ -105,6 +105,17 @@ export default function App() {
   const [characters, setCharacters] = useState([]);
   const [saveStatus, setSaveStatus] = useState('saved');
 
+  const charactersRef = useRef([]);
+  const pendingCharPatchesRef = useRef(new Map());
+  const inFlightCharPatchesRef = useRef(new Map());
+  const charWriteTimersRef = useRef(new Map());
+  const charWriteChainRef = useRef(new Map());
+  const creatingDefaultCharForUidRef = useRef('');
+
+  useEffect(() => {
+    charactersRef.current = characters;
+  }, [characters]);
+
   const [campaignCode, setCampaignCode] = useState('DEFAULT');
   const [worldsList, setWorldsList] = useState([]);
   const [activeWorldId, setActiveWorldId] = useState('');
@@ -156,6 +167,11 @@ export default function App() {
     if (characters.length === 0) return null;
     return characters.find((c) => c.id === profile.activeCharId) || characters[0];
   }, [characters, profile.activeCharId]);
+
+  const activeCharRef = useRef(activeChar);
+  useEffect(() => {
+    activeCharRef.current = activeChar;
+  }, [activeChar]);
 
   // 1. Инициализация Firebase Auth и проверка сохранённой сессии входа
   useEffect(() => {
@@ -422,6 +438,7 @@ export default function App() {
   };
 
   const handleSignOutAccount = async () => {
+    await flushAllCharacterWrites();
     try {
       window.localStorage?.removeItem(`arcane_auth_gate_${appId}`);
       if (effectiveUid) {
@@ -437,6 +454,7 @@ export default function App() {
     setCharacters([]);
     setIsEditingProfile(false);
     autoReconnectedRef.current = false;
+    creatingDefaultCharForUidRef.current = '';
     try {
       await signOut(auth);
     } catch {}
@@ -498,10 +516,28 @@ export default function App() {
       async (snap) => {
         const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         if (list.length === 0) {
-          const newDoc = doc(charsCol);
-          await setDoc(newDoc, { ...DEFAULT_CHARACTER, createdAt: Date.now() });
+          if (creatingDefaultCharForUidRef.current === effectiveUid) return;
+          creatingDefaultCharForUidRef.current = effectiveUid;
+          try {
+            const newDoc = doc(charsCol);
+            await setDoc(newDoc, { ...DEFAULT_CHARACTER, createdAt: Date.now() });
+          } catch (createErr) {
+            creatingDefaultCharForUidRef.current = '';
+            console.error('Ошибка создания персонажа по умолчанию:', createErr);
+          }
         } else {
-          setCharacters(list);
+          creatingDefaultCharForUidRef.current = effectiveUid;
+          const mergedList = list.map((serverChar) => {
+            const inFlight = inFlightCharPatchesRef.current.get(serverChar.id);
+            const pending = pendingCharPatchesRef.current.get(serverChar.id);
+            if (!inFlight && !pending) return serverChar;
+            return {
+              ...serverChar,
+              ...(inFlight || {}),
+              ...(pending || {})
+            };
+          });
+          setCharacters(mergedList);
         }
       },
       (err) => console.error('Ошибка чтения персонажей:', err)
@@ -671,43 +707,168 @@ export default function App() {
     profile.displayName
   ]);
 
-  const handleUpdateCharacter = async (patch) => {
-    if (!user || !effectiveUid || !activeChar) return;
-    setSaveStatus('saving');
-    const updated = { ...activeChar, ...patch };
-    setCharacters((prev) => prev.map((c) => (c.id === activeChar.id ? updated : c)));
-    try {
-      const charRef = doc(db, 'artifacts', appId, 'users', effectiveUid, 'characters', activeChar.id);
-      await setDoc(charRef, patch, { merge: true });
+  const TOKEN_SYNC_FIELDS = useMemo(
+    () =>
+      new Set([
+        'name',
+        'hpCurrent',
+        'hpMax',
+        'ac',
+        'avatar',
+        'tokenColor',
+        'tokenFrame',
+        'tokenFrameScale',
+        'tokenCustomFrame',
+        'tokenImageScale',
+        'tokenImageX',
+        'tokenImageY',
+        'tokenShowName',
+        'tokenShowHp'
+      ]),
+    []
+  );
 
-      if (roomCode && roomHostId !== effectiveUid) {
-        const myTokenId = `player_${effectiveUid}_${activeChar.id}`;
-        const tokenRef = doc(db, 'artifacts', appId, 'public', 'data', `vtt_tokens_${roomCode}`, myTokenId);
-        const tokenSnap = await getDoc(tokenRef);
-        if (tokenSnap.exists()) {
-          await updateDoc(tokenRef, {
-            name: updated.name,
-            hpCurrent: updated.hpCurrent,
-            hpMax: updated.hpMax,
-            ac: updated.ac,
-            avatar: updated.avatar || '',
-            color: updated.tokenColor || '#38bdf8',
-            tokenFrame: updated.tokenFrame || 'default',
-            tokenFrameScale: updated.tokenFrameScale ?? 1,
-            tokenCustomFrame: updated.tokenCustomFrame || '',
-            tokenImageScale: updated.tokenImageScale ?? 1,
-            tokenImageX: updated.tokenImageX ?? 0,
-            tokenImageY: updated.tokenImageY ?? 0,
-            tokenShowName: updated.tokenShowName ?? true,
-            tokenShowHp: updated.tokenShowHp ?? true
-          });
-        }
+  const flushCharacterWrites = useCallback(
+    async (targetCharId) => {
+      if (!user || !effectiveUid || !targetCharId) return;
+      const existingTimer = charWriteTimersRef.current.get(targetCharId);
+      if (existingTimer) {
+        clearTimeout(existingTimer);
+        charWriteTimersRef.current.delete(targetCharId);
       }
-      setSaveStatus('saved');
-    } catch (err) {
-      console.error('Ошибка сохранения персонажа:', err);
-      setSaveStatus('error');
-    }
+
+      const pendingPatch = pendingCharPatchesRef.current.get(targetCharId);
+      if (!pendingPatch || Object.keys(pendingPatch).length === 0) return;
+
+      pendingCharPatchesRef.current.delete(targetCharId);
+      const prevInFlight = inFlightCharPatchesRef.current.get(targetCharId) || {};
+      inFlightCharPatchesRef.current.set(targetCharId, { ...prevInFlight, ...pendingPatch });
+
+      const prevChain = charWriteChainRef.current.get(targetCharId) || Promise.resolve();
+      const nextChain = prevChain
+        .catch(() => {})
+        .then(async () => {
+          try {
+            const charRef = doc(db, 'artifacts', appId, 'users', effectiveUid, 'characters', targetCharId);
+            await setDoc(charRef, pendingPatch, { merge: true });
+
+            const needsTokenSync = Object.keys(pendingPatch).some((k) => TOKEN_SYNC_FIELDS.has(k));
+            if (needsTokenSync && roomCode && roomHostId !== effectiveUid) {
+              const latestChar =
+                charactersRef.current.find((c) => c.id === targetCharId) || activeCharRef.current;
+              if (latestChar) {
+                const myTokenId = `player_${effectiveUid}_${targetCharId}`;
+                const tokenRef = doc(
+                  db,
+                  'artifacts',
+                  appId,
+                  'public',
+                  'data',
+                  `vtt_tokens_${roomCode}`,
+                  myTokenId
+                );
+                const tokenSnap = await getDoc(tokenRef);
+                if (tokenSnap.exists()) {
+                  await updateDoc(tokenRef, {
+                    name: latestChar.name,
+                    hpCurrent: latestChar.hpCurrent,
+                    hpMax: latestChar.hpMax,
+                    ac: latestChar.ac,
+                    avatar: latestChar.avatar || '',
+                    color: latestChar.tokenColor || '#38bdf8',
+                    tokenFrame: latestChar.tokenFrame || 'default',
+                    tokenFrameScale: latestChar.tokenFrameScale ?? 1,
+                    tokenCustomFrame: latestChar.tokenCustomFrame || '',
+                    tokenImageScale: latestChar.tokenImageScale ?? 1,
+                    tokenImageX: latestChar.tokenImageX ?? 0,
+                    tokenImageY: latestChar.tokenImageY ?? 0,
+                    tokenShowName: latestChar.tokenShowName ?? true,
+                    tokenShowHp: latestChar.tokenShowHp ?? true
+                  });
+                }
+              }
+            }
+
+            const curInFlight = inFlightCharPatchesRef.current.get(targetCharId);
+            if (curInFlight) {
+              const remainingInFlight = { ...curInFlight };
+              Object.keys(pendingPatch).forEach((k) => {
+                if (remainingInFlight[k] === pendingPatch[k]) {
+                  delete remainingInFlight[k];
+                }
+              });
+              if (Object.keys(remainingInFlight).length > 0) {
+                inFlightCharPatchesRef.current.set(targetCharId, remainingInFlight);
+              } else {
+                inFlightCharPatchesRef.current.delete(targetCharId);
+              }
+            }
+
+            const stillPending = pendingCharPatchesRef.current.has(targetCharId);
+            const stillInFlight = inFlightCharPatchesRef.current.has(targetCharId);
+            if (!stillPending && !stillInFlight) {
+              setSaveStatus('saved');
+            }
+          } catch (err) {
+            console.error('Ошибка сохранения персонажа:', err);
+            inFlightCharPatchesRef.current.delete(targetCharId);
+            setSaveStatus('error');
+          }
+        });
+
+      charWriteChainRef.current.set(targetCharId, nextChain);
+      await nextChain;
+    },
+    [user, effectiveUid, roomCode, roomHostId, TOKEN_SYNC_FIELDS]
+  );
+
+  const flushAllCharacterWrites = useCallback(async () => {
+    const ids = new Set([
+      ...pendingCharPatchesRef.current.keys(),
+      ...charWriteTimersRef.current.keys()
+    ]);
+    if (ids.size === 0) return;
+    await Promise.all(Array.from(ids).map((id) => flushCharacterWrites(id)));
+  }, [flushCharacterWrites]);
+
+  useEffect(() => {
+    const handleVisibilitySave = () => {
+      if (document.hidden) {
+        flushAllCharacterWrites();
+      }
+    };
+    const handleBeforeUnloadSave = () => {
+      flushAllCharacterWrites();
+    };
+    document.addEventListener('visibilitychange', handleVisibilitySave);
+    window.addEventListener('beforeunload', handleBeforeUnloadSave);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilitySave);
+      window.removeEventListener('beforeunload', handleBeforeUnloadSave);
+    };
+  }, [flushAllCharacterWrites]);
+
+  const handleUpdateCharacter = (patch) => {
+    const targetChar = activeCharRef.current;
+    if (!user || !effectiveUid || !targetChar || !patch || typeof patch !== 'object') return;
+    const targetCharId = targetChar.id;
+
+    setSaveStatus('saving');
+    setCharacters((prev) =>
+      prev.map((c) => (c.id === targetCharId ? { ...c, ...patch } : c))
+    );
+
+    const prevPending = pendingCharPatchesRef.current.get(targetCharId) || {};
+    pendingCharPatchesRef.current.set(targetCharId, { ...prevPending, ...patch });
+
+    const existingTimer = charWriteTimersRef.current.get(targetCharId);
+    if (existingTimer) clearTimeout(existingTimer);
+
+    const timer = setTimeout(() => {
+      charWriteTimersRef.current.delete(targetCharId);
+      flushCharacterWrites(targetCharId);
+    }, 180);
+    charWriteTimersRef.current.set(targetCharId, timer);
   };
 
   const handleCreateCharacter = async () => {
@@ -716,6 +877,7 @@ export default function App() {
       showToast('Достигнут лимит: максимум 10 персонажей.');
       return;
     }
+    await flushAllCharacterWrites();
     const charsCol = collection(db, 'artifacts', appId, 'users', effectiveUid, 'characters');
     const newDoc = doc(charsCol);
     await setDoc(newDoc, {
@@ -734,6 +896,7 @@ export default function App() {
       return false;
     }
     try {
+      await flushAllCharacterWrites();
       const charsCol = collection(db, 'artifacts', appId, 'users', effectiveUid, 'characters');
       const newDoc = doc(charsCol);
       await setDoc(newDoc, {
@@ -753,6 +916,13 @@ export default function App() {
 
   const handleDeleteCharacter = async (charId) => {
     if (!user || !effectiveUid || characters.length <= 1) return;
+    const pendingTimer = charWriteTimersRef.current.get(charId);
+    if (pendingTimer) {
+      clearTimeout(pendingTimer);
+      charWriteTimersRef.current.delete(charId);
+    }
+    pendingCharPatchesRef.current.delete(charId);
+    inFlightCharPatchesRef.current.delete(charId);
     await deleteDoc(doc(db, 'artifacts', appId, 'users', effectiveUid, 'characters', charId));
     const remaining = characters.filter((c) => c.id !== charId);
     if (remaining[0]) {
@@ -834,7 +1004,7 @@ export default function App() {
       const baseLabel = `${isAdv ? 'Преимущество' : 'Помеха'}: 2d20${modSuffix} [${r1}, ${r2}]`;
 
       const entry = {
-        id: Date.now().toString() + Math.random().toString(36).slice(2, 5),
+        id: createUniqueId('roll'),
         roller: rollerName,
         label: isDmRoll ? `[Скрыто] ${baseLabel}` : baseLabel,
         formula: formulaLabel,
@@ -887,7 +1057,7 @@ export default function App() {
     const baseLabel = options?.labelOverride || `Быстрый бросок: ${formulaLabel}`;
 
     const entry = {
-      id: Date.now().toString() + Math.random().toString(36).slice(2, 5),
+      id: createUniqueId('roll'),
       roller: rollerName,
       label: isDmRoll ? `[Скрыто] ${baseLabel}` : baseLabel,
       formula: formulaLabel,
@@ -1128,7 +1298,10 @@ export default function App() {
                   characters={characters}
                   activeChar={activeChar}
                   saveStatus={saveStatus}
-                  onSelectChar={(id) => updateProfile({ activeCharId: id })}
+                  onSelectChar={async (id) => {
+                    await flushAllCharacterWrites();
+                    await updateProfile({ activeCharId: id });
+                  }}
                   onCreateChar={handleCreateCharacter}
                   onImportChar={handleImportCharacter}
                   onDeleteChar={handleDeleteCharacter}

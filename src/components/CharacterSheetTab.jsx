@@ -4194,6 +4194,7 @@ export default function CharacterSheetTab({
                   </div>
                 </div>
                 <RichCharacterTextBlock
+                  key={`${activeChar.id}_equipment`}
                   value={activeChar.equipment || ''}
                   onChange={(val) => onUpdateChar({ equipment: val })}
                   placeholder="Перечислите доспехи, оружие, зелья, магические предметы и походное снаряжение..."
@@ -4208,6 +4209,7 @@ export default function CharacterSheetTab({
                   <Sparkles className="w-4 h-4" /> Способности и Умения
                 </h4>
                 <RichCharacterTextBlock
+                  key={`${activeChar.id}_features`}
                   value={activeChar.features || ''}
                   onChange={(val) => onUpdateChar({ features: val })}
                   placeholder="Опишите расовые особенности, классовые способности и умения архетипа..."
@@ -4222,6 +4224,7 @@ export default function CharacterSheetTab({
                   <Award className="w-4 h-4" /> Черты
                 </h4>
                 <RichCharacterTextBlock
+                  key={`${activeChar.id}_feats`}
                   value={activeChar.feats || ''}
                   onChange={(val) => onUpdateChar({ feats: val })}
                   placeholder="Перечислите выбранные черты персонажа (Мастер больших двуручных, Бдительный, Боевой заклинатель...)"
