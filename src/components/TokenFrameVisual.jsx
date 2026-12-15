@@ -393,6 +393,9 @@ export default function TokenFrameVisual({
   imageScale = 1,
   imageX = 0,
   imageY = 0,
+  imageFit = 'cover',
+  disableImageTransition = false,
+  allowBorderOnNone = false,
   isActiveTurn = false,
   isBlinded = false,
   isInvisible = false,
@@ -411,7 +414,10 @@ export default function TokenFrameVisual({
     effectiveFrame !== 'none' &&
     (effectiveFrame !== 'custom' || Boolean(customFrameUrl));
   const showSolidBorder =
-    !hasOrnateFrame && effectiveFrame !== 'none' && color !== 'transparent' && color !== 'none';
+    !hasOrnateFrame &&
+    (effectiveFrame !== 'none' || allowBorderOnNone) &&
+    color !== 'transparent' &&
+    color !== 'none';
   const resolvedBorderColor = showSolidBorder ? color || '#38bdf8' : 'transparent';
   const clampedHpPct = Math.max(0, Math.min(100, Number(hpPct) || 0));
   const hpArcColor =
@@ -444,7 +450,11 @@ export default function TokenFrameVisual({
                 Number(imageScale) || 1
               })`
             }}
-            className={`w-full h-full object-cover pointer-events-none select-none transition-transform duration-150 ${
+            className={`w-full h-full ${
+              imageFit === 'contain' ? 'object-contain' : 'object-cover'
+            } pointer-events-none select-none ${
+              disableImageTransition ? '' : 'transition-transform duration-150'
+            } ${
               isBlinded ? 'grayscale brightness-75' : ''
             }`}
           />

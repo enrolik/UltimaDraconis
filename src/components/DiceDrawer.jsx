@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronsDown, ChevronsUp, Minus, Plus, RotateCcw, X } from 'lucide-react';
+import { ChevronsDown, ChevronsUp, Minus, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { formatMod } from '../utils/dndHelpers.js';
 
 function DieVectorIcon({ sides = 20, className = 'w-5 h-5' }) {
@@ -154,6 +154,7 @@ export default function DiceDrawer({
   localRolls,
   rollFeedOpen,
   setRollFeedOpen,
+  onClearRolls,
   diceDrawerOpen,
   setDiceDrawerOpen,
   quickDiceCounts,
@@ -189,47 +190,155 @@ export default function DiceDrawer({
   return (
     <div className="fixed bottom-4 right-4 z-40 flex flex-col items-end gap-2">
       {rollFeedOpen && localRolls.length > 0 && (
-        <div className="w-[316px] sm:w-[344px] max-h-64 overflow-y-auto bg-slate-950/92 backdrop-blur-xl border border-slate-700/80 rounded-2xl p-3.5 shadow-[0_20px_50px_rgba(0,0,0,0.75)] space-y-2">
-          <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
-            <span className="text-[11px] font-serif font-bold uppercase tracking-wider text-amber-400">
-              Журнал бросков
-            </span>
-            <button
-              type="button"
-              onClick={() => setRollFeedOpen(false)}
-              className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/70 transition-colors"
-              title="Скрыть журнал"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+        <div className="w-[332px] sm:w-[368px] max-h-80 flex flex-col bg-slate-950/88 backdrop-blur-2xl border border-amber-400/30 rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,0.85),0_0_30px_rgba(245,158,11,0.08)] overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-amber-500/10 via-slate-900/60 to-transparent border-b border-amber-200/15 shrink-0">
+            <div className="flex items-center gap-2">
+              <DieVectorIcon
+                sides={20}
+                className="w-4 h-4 text-amber-400 drop-shadow-[0_0_6px_rgba(251,191,36,0.45)] shrink-0"
+              />
+              <span className="text-[11px] font-serif font-bold uppercase tracking-wider text-amber-300">
+                Журнал бросков
+              </span>
+            </div>
+            <div className="flex items-center gap-1">
+              {onClearRolls && (
+                <button
+                  type="button"
+                  onClick={onClearRolls}
+                  className="px-2 py-1 rounded-lg text-[10px] font-serif font-semibold text-slate-400 hover:text-rose-300 hover:bg-rose-950/50 transition-colors flex items-center gap-1"
+                  title="Очистить журнал бросков"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  <span>Очистить</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setRollFeedOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-amber-200 hover:bg-slate-800/70 transition-colors"
+                title="Скрыть журнал"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
-          {localRolls.map((r) => (
-            <div
-              key={r.id}
-              className={`p-2.5 rounded-xl border text-xs transition-colors ${
-                r.isCrit
-                  ? 'bg-emerald-950/55 border-emerald-500/50'
-                  : r.isFumble
-                  ? 'bg-rose-950/55 border-rose-500/50'
-                  : 'bg-slate-900/80 border-slate-800/90'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-slate-200 truncate">{r.label}</span>
-                <span
-                  className={`font-mono tabular-nums font-extrabold text-sm shrink-0 ${
-                    r.isCrit ? 'text-emerald-400' : r.isFumble ? 'text-rose-400' : 'text-amber-400'
+
+          <div className="overflow-y-auto p-3 space-y-2">
+            {localRolls.map((r, idx) => {
+              const isLatest = idx === 0;
+              const hasRolls = Array.isArray(r.rolls) && r.rolls.length > 0;
+              const timeStr = r.timestamp
+                ? new Date(r.timestamp).toLocaleTimeString('ru-RU', {
+                    hour: '2-digit',
+                    minute: '2-digit'
+                  })
+                : '';
+
+              return (
+                <div
+                  key={r.id}
+                  className={`relative p-2.5 rounded-xl border transition-all overflow-hidden ${
+                    r.isCrit
+                      ? 'bg-gradient-to-r from-emerald-950/65 via-slate-900/75 to-slate-950/80 border-emerald-400/45 shadow-[0_0_16px_rgba(16,185,129,0.12)]'
+                      : r.isFumble
+                      ? 'bg-gradient-to-r from-rose-950/65 via-slate-900/75 to-slate-950/80 border-rose-400/45 shadow-[0_0_16px_rgba(244,63,94,0.12)]'
+                      : isLatest
+                      ? 'bg-gradient-to-r from-amber-500/12 via-slate-900/75 to-slate-950/80 border-amber-300/35 shadow-[0_0_16px_rgba(245,158,11,0.08)]'
+                      : 'bg-slate-900/55 border-slate-800/85 hover:border-amber-200/25'
                   }`}
                 >
-                  {r.total}
-                  {r.isCrit ? ' · Крит' : r.isFumble ? ' · Провал' : ''}
-                </span>
-              </div>
-              <div className="text-[11px] text-slate-400 font-mono tabular-nums mt-0.5 truncate">
-                {r.formula}: [{r.rolls.join(', ')}] {r.modifier !== 0 ? formatMod(r.modifier) : ''}
-              </div>
-            </div>
-          ))}
+                  <div
+                    aria-hidden="true"
+                    className={`absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full ${
+                      r.isCrit
+                        ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]'
+                        : r.isFumble
+                        ? 'bg-rose-400 shadow-[0_0_8px_rgba(251,113,133,0.7)]'
+                        : isLatest
+                        ? 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.6)]'
+                        : 'bg-slate-700'
+                    }`}
+                  />
+
+                  <div className="flex items-center justify-between gap-3 pl-2">
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="font-serif font-bold text-xs text-slate-100 truncate">
+                          {r.label}
+                        </span>
+                        {timeStr && (
+                          <span className="text-[10px] font-mono tabular-nums text-slate-500 shrink-0">
+                            {timeStr}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1">
+                        {r.formula && (
+                          <span className="text-[10px] font-mono text-slate-400 mr-0.5">
+                            {r.formula}
+                          </span>
+                        )}
+                        {hasRolls &&
+                          r.rolls.slice(0, 8).map((val, rollIdx) => (
+                            <span
+                              key={`${r.id}_${rollIdx}`}
+                              className={`px-1.5 py-0.5 rounded-md border font-mono tabular-nums text-[10px] font-bold leading-none ${
+                                r.isCrit && val === 20
+                                  ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
+                                  : r.isFumble && val === 1
+                                  ? 'bg-rose-500/20 border-rose-400/50 text-rose-200'
+                                  : 'bg-slate-950/85 border-slate-700/80 text-slate-200'
+                              }`}
+                            >
+                              {val}
+                            </span>
+                          ))}
+                        {hasRolls && r.rolls.length > 8 && (
+                          <span className="text-[10px] font-mono text-slate-400">
+                            +{r.rolls.length - 8}
+                          </span>
+                        )}
+                        {r.modifier !== 0 && (
+                          <span
+                            className={`text-[10px] font-mono tabular-nums font-bold px-1 ${
+                              r.modifier > 0
+                                ? 'text-emerald-300/90'
+                                : 'text-rose-300/90'
+                            }`}
+                          >
+                            {formatMod(r.modifier)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div
+                      className={`min-w-[46px] px-2.5 py-1.5 rounded-xl border flex flex-col items-center justify-center shrink-0 ${
+                        r.isCrit
+                          ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300 shadow-[0_0_12px_rgba(52,211,153,0.2)]'
+                          : r.isFumble
+                          ? 'bg-rose-500/15 border-rose-400/50 text-rose-300 shadow-[0_0_12px_rgba(244,63,94,0.2)]'
+                          : isLatest
+                          ? 'bg-amber-500/15 border-amber-400/45 text-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.15)]'
+                          : 'bg-slate-950/80 border-slate-700/80 text-amber-300/90'
+                      }`}
+                    >
+                      <span className="font-mono tabular-nums font-extrabold text-base leading-none">
+                        {r.total}
+                      </span>
+                      {(r.isCrit || r.isFumble) && (
+                        <span className="text-[9px] font-serif font-bold uppercase tracking-wider mt-0.5 leading-none">
+                          {r.isCrit ? 'Крит' : 'Провал'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -300,7 +409,9 @@ export default function DiceDrawer({
                       <DieVectorIcon
                         sides={sides}
                         className={`w-5 h-5 transition-transform ${
-                          isSelected ? 'text-amber-300 scale-105' : 'text-amber-400/80'
+                          isSelected
+                            ? 'text-amber-300 scale-105'
+                            : 'text-amber-400/80'
                         }`}
                       />
                       <span className="font-mono tabular-nums text-[11px] font-bold leading-none">
@@ -361,7 +472,9 @@ export default function DiceDrawer({
                       <DieVectorIcon
                         sides={sides}
                         className={`w-5 h-5 transition-transform ${
-                          isSelected ? 'text-amber-300 scale-105' : 'text-amber-400/80'
+                          isSelected
+                            ? 'text-amber-300 scale-105'
+                            : 'text-amber-400/80'
                         }`}
                       />
                       <span className="font-mono tabular-nums text-[11px] font-bold leading-none">
@@ -480,22 +593,26 @@ export default function DiceDrawer({
           <button
             type="button"
             onClick={() => setRollFeedOpen(!rollFeedOpen)}
-            className="px-3.5 py-2.5 rounded-2xl bg-slate-950/90 backdrop-blur-xl border border-amber-500/30 hover:border-amber-400 text-xs font-bold text-amber-300 tabular-nums shadow-2xl transition-colors"
+            className="px-3.5 py-2 rounded-2xl bg-slate-950/85 backdrop-blur-xl border border-amber-400/35 hover:border-amber-300/70 text-xs font-serif font-bold text-amber-200 shadow-2xl transition-colors flex items-center gap-2"
           >
-            Последний: {localRolls[0].total}
+            <span className="text-slate-400 font-normal">Бросок:</span>
+            <span className="font-mono tabular-nums font-extrabold text-amber-300">
+              {localRolls[0].total}
+            </span>
           </button>
         )}
         <button
           type="button"
           onClick={() => setDiceDrawerOpen(!diceDrawerOpen)}
-          className={`w-12 h-12 rounded-2xl backdrop-blur-xl border flex items-center justify-center shadow-2xl transition-all hover:scale-105 active:scale-95 ${
+          className={`p-1 bg-transparent border-0 flex items-center justify-center transition-all hover:scale-105 active:scale-95 focus:outline-none ${
             diceDrawerOpen
-              ? 'bg-amber-500/15 border-amber-400 text-amber-300 shadow-amber-500/20'
-              : 'bg-slate-950/90 border-amber-500/40 hover:border-amber-400 text-amber-400 hover:text-amber-300 shadow-black/70'
+              ? 'text-amber-200 drop-shadow-[0_0_10px_rgba(253,224,71,0.9)] drop-shadow-[0_0_22px_rgba(245,158,11,0.75)]'
+              : 'text-amber-300 hover:text-amber-200 drop-shadow-[0_0_8px_rgba(251,191,36,0.75)] drop-shadow-[0_0_18px_rgba(245,158,11,0.55)] hover:drop-shadow-[0_0_12px_rgba(253,224,71,0.95)]'
           }`}
           title="Быстрые кубы"
+          aria-label="Быстрые кубы"
         >
-          <DieVectorIcon sides={20} className="w-6 h-6" />
+          <DieVectorIcon sides={20} className="w-11 h-11" />
         </button>
       </div>
     </div>

@@ -1,1 +1,146 @@
 @import "tailwindcss";
+
+@keyframes vttGridFadeIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes vttPrevMapFadeOut {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes vttGridTileReveal {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.76);
+  }
+}
+
+@keyframes vttTokenReveal {
+  0% {
+    opacity: 0;
+    transform: scale(0.84);
+    filter: blur(5px) brightness(0.75);
+  }
+  65% {
+    opacity: 0.92;
+    filter: blur(1px) brightness(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px) brightness(1);
+  }
+}
+
+.vtt-grid-fade-in {
+  animation: vttGridFadeIn 260ms ease-out forwards;
+}
+
+.vtt-prev-map-fade {
+  animation: vttPrevMapFadeOut 460ms ease-out forwards;
+}
+
+.vtt-grid-tile-reveal {
+  will-change: transform, opacity;
+  animation: vttGridTileReveal 540ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vtt-token-reveal {
+  animation: vttTokenReveal 1050ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes levelUpArrowRise {
+  0% {
+    bottom: -24px;
+    opacity: 0;
+    transform: translateX(-50%) scale(0.75);
+  }
+  18% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.08);
+  }
+  75% {
+    opacity: 0.95;
+  }
+  100% {
+    bottom: 112%;
+    opacity: 0;
+    transform: translateX(-50%) scale(0.92);
+  }
+}
+
+@keyframes levelUpGlowPulse {
+  0% {
+    opacity: 0;
+  }
+  22% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.level-up-arrow {
+  animation-name: levelUpArrowRise;
+  animation-timing-function: cubic-bezier(0.18, 0.88, 0.32, 1);
+  animation-fill-mode: both;
+}
+
+.level-up-glow {
+  animation: levelUpGlowPulse 950ms ease-out forwards;
+}
+
+@keyframes vttRoundBanner {
+  0% {
+    opacity: 0;
+    transform: scale(0.86) translateY(8px);
+    filter: blur(6px);
+  }
+  16% {
+    opacity: 1;
+    transform: scale(1.02) translateY(0);
+    filter: blur(0px);
+  }
+  78% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    filter: blur(0px);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.06) translateY(-8px);
+    filter: blur(4px);
+  }
+}
+
+.vtt-round-banner {
+  animation: vttRoundBanner 2300ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vtt-grid-fade-in,
+  .vtt-prev-map-fade,
+  .vtt-grid-tile-reveal,
+  .vtt-token-reveal,
+  .level-up-arrow,
+  .level-up-glow,
+  .vtt-round-banner {
+    animation-duration: 120ms;
+  }
+}

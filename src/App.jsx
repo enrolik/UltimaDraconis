@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
@@ -33,7 +33,7 @@ import {
 } from 'lucide-react';
 import { appId, auth, db } from './firebase.js';
 import { DEFAULT_CHARACTER } from './constants/dnd.js';
-import { rollDiceFormula } from './utils/dndHelpers.js';
+import { createUniqueId, getNowTimestamp, rollDiceFormula } from './utils/dndHelpers.js';
 import AuthGate, { AuthLoadingScreen } from './components/AuthGate.jsx';
 import DiceDrawer from './components/DiceDrawer.jsx';
 
@@ -103,14 +103,13 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState('character');
   const [characters, setCharacters] = useState([]);
-  const [activeChar, setActiveChar] = useState(null);
   const [saveStatus, setSaveStatus] = useState('saved');
 
   const [campaignCode, setCampaignCode] = useState('DEFAULT');
-  const [campaignInput, setCampaignInput] = useState('DEFAULT');
   const [worldsList, setWorldsList] = useState([]);
   const [activeWorldId, setActiveWorldId] = useState('');
   const [loreEntries, setLoreEntries] = useState([]);
+  const [atlasFullscreen, setAtlasFullscreen] = useState(false);
   const [bestiaryEntries, setBestiaryEntries] = useState([]);
 
   const [roomCode, setRoomCode] = useState('');
@@ -126,11 +125,37 @@ export default function App() {
   const [rollFeedOpen, setRollFeedOpen] = useState(false);
   const [quickDiceCounts, setQuickDiceCounts] = useState({});
   const [toast, setToast] = useState(null);
+  const toastTimerRef = useRef(null);
 
-  const showToast = (msg) => {
+  const showToast = useCallback((msg) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast(msg);
-    setTimeout(() => setToast(null), 3500);
-  };
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 3500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const updateProfile = useCallback(
+    async (patch) => {
+      if (!user || !effectiveUid) return;
+      setProfile((prev) => ({ ...prev, ...patch }));
+      const profileRef = doc(db, 'artifacts', appId, 'users', effectiveUid, 'settings', 'profile');
+      await setDoc(profileRef, patch, { merge: true });
+    },
+    [user, effectiveUid]
+  );
+
+  const activeChar = useMemo(() => {
+    if (characters.length === 0) return null;
+    return characters.find((c) => c.id === profile.activeCharId) || characters[0];
+  }, [characters, profile.activeCharId]);
 
   // 1. Инициализация Firebase Auth и проверка сохранённой сессии входа
   useEffect(() => {
@@ -407,8 +432,9 @@ export default function App() {
     setVirtualAccountId('');
     setRoomCode('');
     setRoomData(null);
+    setTokens([]);
+    setRoomLogs([]);
     setCharacters([]);
-    setActiveChar(null);
     setIsEditingProfile(false);
     autoReconnectedRef.current = false;
     try {
@@ -430,7 +456,6 @@ export default function App() {
           setProfile((prev) => ({ ...prev, ...data }));
           if (data.lastCampaignCode) {
             setCampaignCode(data.lastCampaignCode);
-            setCampaignInput(data.lastCampaignCode);
           }
           if (data.activeWorldId) {
             setActiveWorldId(data.activeWorldId);
@@ -489,17 +514,6 @@ export default function App() {
     };
   }, [user, gateAuthenticated, effectiveUid]);
 
-  // Синхронизация активного персонажа по activeCharId из профиля
-  useEffect(() => {
-    if (characters.length === 0) {
-      setActiveChar(null);
-      return;
-    }
-    const found =
-      characters.find((c) => c.id === profile.activeCharId) || characters[0];
-    setActiveChar(found);
-  }, [characters, profile.activeCharId]);
-
   // Подписка на список миров Хроники
   useEffect(() => {
     if (!user || !gateAuthenticated) return;
@@ -550,12 +564,7 @@ export default function App() {
 
   // 4. Подписка на комнату VTT
   useEffect(() => {
-    if (!user || !gateAuthenticated || !roomCode) {
-      setRoomData(null);
-      setTokens([]);
-      setRoomLogs([]);
-      return;
-    }
+    if (!user || !gateAuthenticated || !roomCode) return;
 
     const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'vtt_rooms', roomCode);
     const unsubRoom = onSnapshot(
@@ -600,23 +609,29 @@ export default function App() {
       unsubTokens();
       unsubLogs();
     };
-  }, [user, gateAuthenticated, effectiveUid, roomCode]);
+  }, [user, gateAuthenticated, effectiveUid, roomCode, showToast, updateProfile]);
+
+  const effectiveRoomData = roomCode ? roomData : null;
+  const effectiveTokens = roomCode ? tokens : [];
+  const effectiveRoomLogs = roomCode ? roomLogs : [];
+  const hasRoomData = Boolean(effectiveRoomData);
+  const roomHostId = effectiveRoomData?.hostId || '';
 
   // Heartbeat присутствия в постоянном лобби
   useEffect(() => {
-    if (!user || !gateAuthenticated || !effectiveUid || !roomCode || !roomData) return;
+    if (!user || !gateAuthenticated || !effectiveUid || !roomCode || !hasRoomData) return;
 
     const pingPresence = async (isOnline) => {
       try {
         const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'vtt_rooms', roomCode);
-        const isHostMember = roomData.hostId === effectiveUid;
+        const isHostMember = roomHostId === effectiveUid;
         const playerName = profile.displayName || 'Игрок';
         const charName = activeChar?.name || '';
         const patch = {
           [`members.${effectiveUid}.uid`]: effectiveUid,
           [`members.${effectiveUid}.role`]: isHostMember ? 'dm' : 'player',
           [`members.${effectiveUid}.online`]: isOnline,
-          [`members.${effectiveUid}.lastSeen`]: Date.now(),
+          [`members.${effectiveUid}.lastSeen`]: getNowTimestamp(),
           [`members.${effectiveUid}.playerName`]: playerName
         };
         if (isHostMember) {
@@ -649,30 +664,23 @@ export default function App() {
     gateAuthenticated,
     effectiveUid,
     roomCode,
-    Boolean(roomData),
-    roomData?.hostId,
+    hasRoomData,
+    roomHostId,
     activeChar?.id,
     activeChar?.name,
     profile.displayName
   ]);
 
-  const updateProfile = async (patch) => {
-    if (!user || !effectiveUid) return;
-    setProfile((prev) => ({ ...prev, ...patch }));
-    const profileRef = doc(db, 'artifacts', appId, 'users', effectiveUid, 'settings', 'profile');
-    await setDoc(profileRef, patch, { merge: true });
-  };
-
   const handleUpdateCharacter = async (patch) => {
     if (!user || !effectiveUid || !activeChar) return;
     setSaveStatus('saving');
     const updated = { ...activeChar, ...patch };
-    setActiveChar(updated);
+    setCharacters((prev) => prev.map((c) => (c.id === activeChar.id ? updated : c)));
     try {
       const charRef = doc(db, 'artifacts', appId, 'users', effectiveUid, 'characters', activeChar.id);
       await setDoc(charRef, patch, { merge: true });
 
-      if (roomCode && roomData?.hostId !== effectiveUid) {
+      if (roomCode && roomHostId !== effectiveUid) {
         const myTokenId = `player_${effectiveUid}_${activeChar.id}`;
         const tokenRef = doc(db, 'artifacts', appId, 'public', 'data', `vtt_tokens_${roomCode}`, myTokenId);
         const tokenSnap = await getDoc(tokenRef);
@@ -730,14 +738,14 @@ export default function App() {
   };
 
   // Единый обработчик бросков кубиков и заклинаний
-  const triggerRoll = async (label, formulaStr, spellMeta = null) => {
-    const parsed = formulaStr ? rollDiceFormula(formulaStr) : null;
+  const triggerRoll = async (label, formulaStr, spellMeta = null, customParsed = null) => {
+    const parsed = customParsed || (formulaStr ? rollDiceFormula(formulaStr) : null);
     const isDmRoll = profile.role === 'dm';
     const rollerName =
       isDmRoll ? `${profile.displayName} (Мастер)` : activeChar?.name || profile.displayName;
 
     const entry = {
-      id: Date.now().toString() + Math.random().toString(36).slice(2, 5),
+      id: createUniqueId(),
       roller: rollerName,
       label: isDmRoll ? `[Скрыто] ${label}` : label,
       formula: parsed ? parsed.formula : spellMeta ? `${spellMeta.level} кр.` : '',
@@ -903,12 +911,14 @@ export default function App() {
     );
   }
 
-  const isBattleTableActive = activeTab === 'battle' && Boolean(roomCode && roomData);
+  const isBattleTableActive = activeTab === 'battle' && Boolean(roomCode && effectiveRoomData);
+  const isFullHeightWorkspace =
+    isBattleTableActive || (activeTab === 'lore' && atlasFullscreen);
 
   return (
     <div
       className={
-        isBattleTableActive
+        isFullHeightWorkspace
           ? 'h-dvh font-serif bg-gradient-to-t from-slate-950 to-slate-900 text-slate-100 flex flex-col overflow-y-auto md:overflow-hidden'
           : 'min-h-screen font-serif bg-gradient-to-t from-slate-950 to-slate-900 text-slate-100 flex flex-col'
       }
@@ -936,7 +946,10 @@ export default function App() {
               return (
                 <button
                   key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => {
+                    if (tab.id !== 'lore') setAtlasFullscreen(false);
+                    setActiveTab(tab.id);
+                  }}
                   className={`min-w-0 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-1 sm:px-2.5 py-1.5 sm:py-1 rounded-lg text-[10px] sm:text-xs font-semibold transition-all whitespace-nowrap ${
                     active
                       ? 'bg-amber-500 text-slate-950 shadow-sm shadow-amber-500/30'
@@ -985,28 +998,28 @@ export default function App() {
                   <span className="text-[10px] font-serif font-bold uppercase tracking-wider text-slate-400 block">
                     Роль за столом
                   </span>
-                  <div className="grid grid-cols-2 bg-slate-950 border border-slate-800 rounded-xl p-1 gap-1">
+                  <div className="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
                     <button
                       type="button"
                       onClick={() => updateProfile({ role: 'player' })}
-                      className={`py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
                         profile.role !== 'dm'
                           ? 'bg-sky-500 text-slate-950 shadow-sm'
-                          : 'text-slate-400 hover:text-slate-200'
+                          : 'text-slate-400 hover:text-white'
                       }`}
                     >
-                      <User className="w-3.5 h-3.5 font-serif" /> Игрок
+                      <User className="w-3.5 h-3.5" /> Игрок
                     </button>
                     <button
                       type="button"
                       onClick={() => updateProfile({ role: 'dm' })}
-                      className={`py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
                         profile.role === 'dm'
-                          ? 'bg-purple-500 text-black shadow-sm'
-                          : 'text-slate-400 hover:text-slate-200'
+                          ? 'bg-purple-500 text-white shadow-sm'
+                          : 'text-slate-400 hover:text-white'
                       }`}
                     >
-                      <Crown className="w-3.5 h-3.5 font-serif" /> Мастер
+                      <Crown className="w-3.5 h-3.5" /> Мастер
                     </button>
                   </div>
                 </div>
@@ -1073,77 +1086,84 @@ export default function App() {
 
       <main
         className={
-          isBattleTableActive
+          isFullHeightWorkspace
             ? 'flex-1 w-full flex flex-col min-h-0'
-            : 'flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 pt-4 pb-6'
+            : 'flex-1 max-w-7xl w-full mx-auto px-2 sm:px-6 pt-3 sm:pt-4 pb-6'
         }
       >
         <Suspense fallback={<TabFallback />}>
-          {activeTab === 'character' && (
-            <CharacterSheetTab
-              characters={characters}
-              activeChar={activeChar}
-              saveStatus={saveStatus}
-              onSelectChar={(id) => updateProfile({ activeCharId: id })}
-              onCreateChar={handleCreateCharacter}
-              onDeleteChar={handleDeleteCharacter}
-              onUpdateChar={handleUpdateCharacter}
-              onRoll={triggerRoll}
-              showToast={showToast}
-            />
-          )}
+              {activeTab === 'character' && (
+                <CharacterSheetTab
+                  characters={characters}
+                  activeChar={activeChar}
+                  saveStatus={saveStatus}
+                  onSelectChar={(id) => updateProfile({ activeCharId: id })}
+                  onCreateChar={handleCreateCharacter}
+                  onDeleteChar={handleDeleteCharacter}
+                  onUpdateChar={handleUpdateCharacter}
+                  onRoll={triggerRoll}
+                  showToast={showToast}
+                />
+              )}
 
-          {activeTab === 'lore' && (
-            <LoreChronicleTab
-              user={user}
-              effectiveUid={effectiveUid}
-              profile={profile}
-              updateProfile={updateProfile}
-              worldsList={worldsList}
-              activeWorldId={activeWorldId}
-              setActiveWorldId={setActiveWorldId}
-              loreEntries={loreEntries}
-              showToast={showToast}
-            />
-          )}
+              {activeTab === 'lore' && (
+                <LoreChronicleTab
+                  user={user}
+                  effectiveUid={effectiveUid}
+                  profile={profile}
+                  updateProfile={updateProfile}
+                  worldsList={worldsList}
+                  activeWorldId={activeWorldId}
+                  setActiveWorldId={setActiveWorldId}
+                  loreEntries={loreEntries}
+                  atlasFullscreen={atlasFullscreen}
+                  setAtlasFullscreen={setAtlasFullscreen}
+                  onRoll={triggerRoll}
+                  showToast={showToast}
+                />
+              )}
 
-          {activeTab === 'bestiary' && (
-            <BestiaryTab
-              user={user}
-              profile={profile}
-              campaignCode={campaignCode}
-              bestiaryEntries={bestiaryEntries}
-              onRoll={triggerRoll}
-              showToast={showToast}
-            />
-          )}
+              {activeTab === 'bestiary' && (
+                <BestiaryTab
+                  user={user}
+                  campaignCode={campaignCode}
+                  bestiaryEntries={bestiaryEntries}
+                  onRoll={triggerRoll}
+                  showToast={showToast}
+                />
+              )}
 
-          {activeTab === 'battle' && (
-            <VttBattleTab
-              user={user}
-              profile={profile}
-              updateProfile={updateProfile}
-              activeChar={activeChar}
-              bestiaryEntries={bestiaryEntries}
-              roomCode={roomCode}
-              setRoomCode={setRoomCode}
-              roomInput={roomInput}
-              setRoomInput={setRoomInput}
-              roomData={roomData}
-              allRoomsList={allRoomsList}
-              tokens={tokens}
-              roomLogs={roomLogs}
-              onRoll={triggerRoll}
-              showToast={showToast}
-            />
-          )}
-        </Suspense>
+              {activeTab === 'battle' && (
+                <VttBattleTab
+                  user={user}
+                  effectiveUid={effectiveUid}
+                  profile={profile}
+                  updateProfile={updateProfile}
+                  activeChar={activeChar}
+                  bestiaryEntries={bestiaryEntries}
+                  roomCode={roomCode}
+                  setRoomCode={setRoomCode}
+                  roomInput={roomInput}
+                  setRoomInput={setRoomInput}
+                  roomData={effectiveRoomData}
+                  allRoomsList={allRoomsList}
+                  tokens={effectiveTokens}
+                  roomLogs={effectiveRoomLogs}
+                  onRoll={triggerRoll}
+                  showToast={showToast}
+                />
+              )}
+            </Suspense>
       </main>
 
       <DiceDrawer
         localRolls={localRolls}
         rollFeedOpen={rollFeedOpen}
         setRollFeedOpen={setRollFeedOpen}
+        onClearRolls={() => {
+          setLocalRolls([]);
+          setRollFeedOpen(false);
+        }}
         diceDrawerOpen={diceDrawerOpen}
         setDiceDrawerOpen={setDiceDrawerOpen}
         quickDiceCounts={quickDiceCounts}

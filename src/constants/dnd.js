@@ -171,6 +171,7 @@ export const DEFAULT_CHARACTER = {
   race: 'Человек',
   className: 'Воин',
   level: 1,
+  xp: 0,
   background: 'Солдат',
   alignment: 'Законно-добрый',
   avatar: '',
@@ -192,6 +193,7 @@ export const DEFAULT_CHARACTER = {
   hpCurrent: 12,
   hpTemp: 0,
   hitDice: '1к10',
+  hitDiceCurrent: 1,
   deathSaves: { successes: 0, failures: 0 },
   stats: { str: 16, dex: 14, con: 14, int: 10, wis: 12, cha: 8 },
   saveProfs: { str: true, dex: false, con: true, int: false, wis: false, cha: false },
@@ -331,5 +333,35 @@ export const TOKEN_FRAMES = [
   { id: 'golden_crown', label: 'Золотой венец', description: 'Королевское золото' },
   { id: 'arcane_rune', label: 'Тайные руны', description: 'Магический круг' },
   { id: 'custom', label: 'Своя PNG', description: 'Загрузить файл' }
+];
+
+export const ATLAS_NODE_SHAPES = [
+  { id: 'circle', label: 'Круг', clipPath: null, borderRadius: '9999px' },
+  { id: 'rounded', label: 'Скруглённый', clipPath: null, borderRadius: '16px' },
+  { id: 'square', label: 'Квадрат', clipPath: null, borderRadius: '6px' },
+  {
+    id: 'diamond',
+    label: 'Ромб',
+    clipPath: 'polygon(50% 3%, 97% 50%, 50% 97%, 3% 50%)',
+    svgPoints: '50,3 97,50 50,97 3,50'
+  },
+  {
+    id: 'hexagon',
+    label: 'Гексагон',
+    clipPath: 'polygon(50% 3%, 93% 26%, 93% 74%, 50% 97%, 7% 74%, 7% 26%)',
+    svgPoints: '50,3 93,26 93,74 50,97 7,74 7,26'
+  },
+  {
+    id: 'octagon',
+    label: 'Восьмиуг.',
+    clipPath: 'polygon(30% 3%, 70% 3%, 97% 30%, 97% 70%, 70% 97%, 30% 97%, 3% 70%, 3% 30%)',
+    svgPoints: '30,3 70,3 97,30 97,70 70,97 30,97 3,70 3,30'
+  },
+  {
+    id: 'shield',
+    label: 'Щит',
+    clipPath: 'polygon(50% 3%, 92% 16%, 89% 54%, 76% 79%, 50% 97%, 24% 79%, 11% 54%, 8% 16%)',
+    svgPoints: '50,3 92,16 89,54 76,79 50,97 24,79 11,54 8,16'
+  }
 ];
 

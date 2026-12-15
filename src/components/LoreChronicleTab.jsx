@@ -1,18 +1,21 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   collection, doc, setDoc, getDoc, updateDoc, deleteDoc, addDoc, onSnapshot
 } from 'firebase/firestore';
 import {
   Image as ImageIcon, X, Shield, BookOpen, Edit3, Plus, Trash2,
   Upload, Scroll, Users, Compass, Search, Copy, EyeOff,
-  Link2, List, Network, Sparkles, ArrowRight
+  Link2, LayoutGrid, Network, Sparkles, ArrowRight, Maximize2
 } from 'lucide-react';
 import { db, appId } from '../firebase.js';
-import { ABILITIES } from '../constants/dnd.js';
+import { ABILITIES, ATLAS_NODE_SHAPES } from '../constants/dnd.js';
 import {
-  compressImageFile, getModifier, formatMod, getProficiencyBonus, generateCode
+  compressImageFile, getModifier, formatMod, getProficiencyBonus, generateCode, getNowTimestamp
 } from '../utils/dndHelpers.js';
-import LoreAtlasCanvas from './LoreAtlasCanvas.jsx';
+import LoreAtlasCanvas, { AtlasShapePreviewIcon } from './LoreAtlasCanvas.jsx';
+import DiceFormulaText from './DiceFormulaText.jsx';
+import { RichCharacterReadOnlyView } from './RichCharacterTextBlock.jsx';
 
 export default function LoreChronicleTab({
   user,
@@ -23,8 +26,12 @@ export default function LoreChronicleTab({
   activeWorldId,
   setActiveWorldId,
   loreEntries,
+  atlasFullscreen = false,
+  setAtlasFullscreen,
+  onRoll,
   showToast
 }) {
+  const actorUid = effectiveUid || user?.uid || '';
   const isDM = profile.role === 'dm';
   const [newWorldName, setNewWorldName] = useState('');
   const [newWorldDesc, setNewWorldDesc] = useState('');
@@ -47,6 +54,9 @@ export default function LoreChronicleTab({
   const [partyCharactersList, setPartyCharactersList] = useState([]);
   const [inspectedCharId, setInspectedCharId] = useState('');
   const [inspectedSubTab, setInspectedSubTab] = useState('main');
+  const [fullscreenInspectorOpen, setFullscreenInspectorOpen] = useState(false);
+  const [tileDetailOpen, setTileDetailOpen] = useState(false);
+  const [lightboxImage, setLightboxImage] = useState(null);
 
   const [formState, setFormState] = useState({
     category: 'npc',
@@ -59,6 +69,7 @@ export default function LoreChronicleTab({
     description: '',
     dmSecret: '',
     isMain: false,
+    atlasShape: 'circle',
     links: []
   });
 
@@ -68,7 +79,7 @@ export default function LoreChronicleTab({
     : worldsList.filter(
         (w) =>
           joinedCodes.includes(w.code) ||
-          (Array.isArray(w.memberIds) && w.memberIds.includes(effectiveUid))
+          (Array.isArray(w.memberIds) && Boolean(actorUid) && w.memberIds.includes(actorUid))
       );
 
   const activeWorld =
@@ -90,10 +101,10 @@ export default function LoreChronicleTab({
       code,
       name: newWorldName.trim(),
       description: newWorldDesc.trim(),
-      hostId: effectiveUid || user.uid,
+      hostId: actorUid,
       hostName: profile.displayName,
-      memberIds: [effectiveUid || user.uid],
-      createdAt: Date.now()
+      memberIds: [actorUid],
+      createdAt: getNowTimestamp()
     });
     setNewWorldName('');
     setNewWorldDesc('');
@@ -114,7 +125,7 @@ export default function LoreChronicleTab({
     }
     const worldCodeKey = found.code || found.id;
     const nextJoined = Array.from(new Set([...joinedCodes, worldCodeKey]));
-    const nextMembers = Array.from(new Set([...(found.memberIds || []), effectiveUid]));
+    const nextMembers = Array.from(new Set([...(found.memberIds || []), actorUid].filter(Boolean)));
     await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'lore_worlds', found.id), {
       memberIds: nextMembers
     });
@@ -144,33 +155,25 @@ export default function LoreChronicleTab({
     }
   };
 
-  const filteredEntries = loreEntries.filter((item) => {
-    if (categoryFilter !== 'all' && item.category !== categoryFilter) return false;
-    if (statusFilter !== 'all' && item.category === 'npc' && item.status !== statusFilter) return false;
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      const matchName = item.name?.toLowerCase().includes(q);
-      const matchOrigin = item.origin?.toLowerCase().includes(q);
-      const matchDesc = item.description?.toLowerCase().includes(q);
-      const matchFaction = item.faction?.toLowerCase().includes(q);
-      if (!matchName && !matchOrigin && !matchDesc && !matchFaction) return false;
-    }
-    return true;
-  });
-
-  useEffect(() => {
-    if (filteredEntries.length === 0) {
-      setSelectedEntryId('');
-      return;
-    }
-    if (!selectedEntryId || !filteredEntries.some((item) => item.id === selectedEntryId)) {
-      setSelectedEntryId(filteredEntries[0].id);
-    }
-  }, [filteredEntries, selectedEntryId]);
+  const filteredEntries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return loreEntries.filter((item) => {
+      if (categoryFilter !== 'all' && item.category !== categoryFilter) return false;
+      if (statusFilter !== 'all' && item.category === 'npc' && item.status !== statusFilter) return false;
+      if (q) {
+        const matchName = item.name?.toLowerCase().includes(q);
+        const matchOrigin = item.origin?.toLowerCase().includes(q);
+        const matchDesc = item.description?.toLowerCase().includes(q);
+        const matchFaction = item.faction?.toLowerCase().includes(q);
+        if (!matchName && !matchOrigin && !matchDesc && !matchFaction) return false;
+      }
+      return true;
+    });
+  }, [loreEntries, categoryFilter, statusFilter, searchQuery]);
 
   const selectedEntry =
     filteredEntries.find((item) => item.id === selectedEntryId) ||
-    loreEntries.find((item) => item.id === selectedEntryId) ||
+    filteredEntries[0] ||
     null;
 
   // Двунаправленные связи для выбранной записи (исходящие + входящие из других записей)
@@ -179,13 +182,13 @@ export default function LoreChronicleTab({
     [loreEntries]
   );
 
-  const getConnectedItems = (entry) => {
-    if (!entry) return [];
+  const selectedConnections = useMemo(() => {
+    if (!selectedEntry) return [];
     const byTarget = new Map();
 
     // Исходящие связи из самой записи
-    (Array.isArray(entry.links) ? entry.links : []).forEach((lnk) => {
-      if (!lnk?.targetId || lnk.targetId === entry.id) return;
+    (Array.isArray(selectedEntry.links) ? selectedEntry.links : []).forEach((lnk) => {
+      if (!lnk?.targetId || lnk.targetId === selectedEntry.id) return;
       const target = entryMap.get(lnk.targetId);
       if (!target) return;
       byTarget.set(target.id, {
@@ -196,9 +199,9 @@ export default function LoreChronicleTab({
 
     // Входящие связи из других записей (чтобы от таверны можно было сразу перейти к NPC/квесту и обратно)
     loreEntries.forEach((other) => {
-      if (other.id === entry.id) return;
+      if (other.id === selectedEntry.id) return;
       const match = (Array.isArray(other.links) ? other.links : []).find(
-        (lnk) => lnk?.targetId === entry.id
+        (lnk) => lnk?.targetId === selectedEntry.id
       );
       if (match && !byTarget.has(other.id)) {
         byTarget.set(other.id, {
@@ -209,10 +212,12 @@ export default function LoreChronicleTab({
     });
 
     return Array.from(byTarget.values());
-  };
+  }, [selectedEntry, entryMap, loreEntries]);
 
-  const selectedConnections = getConnectedItems(selectedEntry);
-  const connectedIdsSet = new Set(selectedConnections.map((c) => c.target.id));
+  const connectedIdsSet = useMemo(
+    () => new Set(selectedConnections.map((c) => c.target.id)),
+    [selectedConnections]
+  );
 
   const handleJumpToEntry = (targetId) => {
     const target = entryMap.get(targetId);
@@ -253,7 +258,7 @@ export default function LoreChronicleTab({
 
     await updateDoc(doc(loreCol, sourceId), {
       links: nextLinks,
-      updatedAt: Date.now()
+      updatedAt: getNowTimestamp()
     });
     showToast(`Связано: «${sourceEntry.name}» ↔ «${targetEntry.name}»`);
   };
@@ -268,13 +273,13 @@ export default function LoreChronicleTab({
     if (entryA && Array.isArray(entryA.links) && entryA.links.some((l) => l.targetId === entryBId)) {
       await updateDoc(doc(loreCol, entryAId), {
         links: entryA.links.filter((l) => l.targetId !== entryBId),
-        updatedAt: Date.now()
+        updatedAt: getNowTimestamp()
       });
     }
     if (entryB && Array.isArray(entryB.links) && entryB.links.some((l) => l.targetId === entryAId)) {
       await updateDoc(doc(loreCol, entryBId), {
         links: entryB.links.filter((l) => l.targetId !== entryAId),
-        updatedAt: Date.now()
+        updatedAt: getNowTimestamp()
       });
     }
     showToast('Связь удалена');
@@ -286,9 +291,30 @@ export default function LoreChronicleTab({
     const loreCol = collection(db, 'artifacts', appId, 'public', 'data', `lore_${worldKey}`);
     await updateDoc(doc(loreCol, entry.id), {
       isMain: !entry.isMain,
-      updatedAt: Date.now()
+      updatedAt: getNowTimestamp()
     });
     showToast(!entry.isMain ? 'Отмечено как главная запись' : 'Снята отметка главной записи');
+  };
+
+  const handleUpdateEntryShape = async (entryId, shapeId) => {
+    if (!user || !activeWorld || !entryId) return;
+    const worldKey = activeWorld.code || activeWorld.id;
+    const loreCol = collection(db, 'artifacts', appId, 'public', 'data', `lore_${worldKey}`);
+    await updateDoc(doc(loreCol, entryId), {
+      atlasShape: shapeId,
+      updatedAt: getNowTimestamp()
+    });
+  };
+
+  const handleUpdateAtlasBg = async (patch) => {
+    if (!user || !activeWorld) return;
+    const worldRef = doc(db, 'artifacts', appId, 'public', 'data', 'lore_worlds', activeWorld.id);
+    const updates = {};
+    if (patch.image !== undefined) updates.atlasBgImage = patch.image;
+    if (patch.size !== undefined) updates.atlasBgSize = patch.size;
+    if (patch.blur !== undefined) updates.atlasBgBlur = patch.blur;
+    if (Object.keys(updates).length === 0) return;
+    await updateDoc(worldRef, updates);
   };
 
   const openCreateModal = () => {
@@ -306,6 +332,7 @@ export default function LoreChronicleTab({
       description: '',
       dmSecret: '',
       isMain: false,
+      atlasShape: 'circle',
       links: []
     });
     setIsModalOpen(true);
@@ -326,6 +353,7 @@ export default function LoreChronicleTab({
       description: entry.description || '',
       dmSecret: entry.dmSecret || '',
       isMain: Boolean(entry.isMain),
+      atlasShape: entry.atlasShape || 'circle',
       links: Array.isArray(entry.links) ? entry.links : []
     });
     setIsModalOpen(true);
@@ -352,16 +380,16 @@ export default function LoreChronicleTab({
     if (editingEntry) {
       await updateDoc(doc(loreCol, editingEntry.id), {
         ...formState,
-        updatedAt: Date.now()
+        updatedAt: getNowTimestamp()
       });
       setSelectedEntryId(editingEntry.id);
       showToast('Запись хроники обновлена');
     } else {
       const created = await addDoc(loreCol, {
         ...formState,
-        authorId: user.uid,
+        authorId: actorUid,
         authorName: profile.displayName,
-        createdAt: Date.now()
+        createdAt: getNowTimestamp()
       });
       setSelectedEntryId(created.id);
       showToast('Новая запись добавлена в хронику!');
@@ -373,21 +401,30 @@ export default function LoreChronicleTab({
     if (!user || !activeWorld) return;
     const worldKey = activeWorld.code || activeWorld.id;
     await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', `lore_${worldKey}`, id));
-    if (selectedEntryId === id) setSelectedEntryId('');
+    if (selectedEntryId === id) {
+      setSelectedEntryId('');
+      setTileDetailOpen(false);
+    }
+    if (loreEntries.length <= 1) setAtlasFullscreen?.(false);
     showToast('Запись удалена из хроники');
   };
 
-  const loadPartyPlayerSheets = async () => {
-    if (!user || !isDM || !activeWorld) return;
+  const activeWorldIdValue = activeWorld?.id || '';
+  const activeWorldHostId = activeWorld?.hostId || '';
+  const activeWorldMembers = activeWorld?.memberIds;
+  const activeWorldMemberCount = Array.isArray(activeWorldMembers) ? activeWorldMembers.length : 0;
+
+  const loadPartyPlayerSheets = useCallback(async () => {
+    if (!user || !isDM || !activeWorldIdValue) return;
     setPartyRosterLoading(true);
     try {
       const candidateMemberIds = new Set();
-      (activeWorld.memberIds || []).forEach((memberUid) => {
+      (activeWorldMembers || []).forEach((memberUid) => {
         if (
           memberUid &&
           memberUid !== effectiveUid &&
           memberUid !== user.uid &&
-          memberUid !== activeWorld.hostId
+          memberUid !== activeWorldHostId
         ) {
           candidateMemberIds.add(memberUid);
         }
@@ -431,19 +468,47 @@ export default function LoreChronicleTab({
       }
 
       setPartyCharactersList(foundChars);
-      if (foundChars.length > 0 && !foundChars.some((c) => c.id === inspectedCharId)) {
-        setInspectedCharId(foundChars[0].id);
-      }
+      setInspectedCharId((prev) =>
+        foundChars.length > 0 && !foundChars.some((c) => c.id === prev) ? foundChars[0].id : prev
+      );
     } finally {
       setPartyRosterLoading(false);
     }
-  };
+  }, [user, isDM, activeWorldIdValue, activeWorldHostId, activeWorldMembers, effectiveUid]);
 
   useEffect(() => {
-    if (partyRosterOpen && isDM && activeWorld) {
-      loadPartyPlayerSheets();
-    }
-  }, [partyRosterOpen, isDM, activeWorld?.id, (activeWorld?.memberIds || []).length]);
+    if (!partyRosterOpen || !isDM || !activeWorldIdValue) return;
+    let cancelled = false;
+    const rafId = requestAnimationFrame(() => {
+      if (!cancelled) {
+        loadPartyPlayerSheets();
+      }
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+    };
+  }, [partyRosterOpen, isDM, activeWorldIdValue, activeWorldMemberCount, loadPartyPlayerSheets]);
+
+  useEffect(() => {
+    if (!atlasFullscreen && !lightboxImage && !tileDetailOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key !== 'Escape') return;
+      if (lightboxImage) {
+        setLightboxImage(null);
+        return;
+      }
+      if (tileDetailOpen && !isModalOpen) {
+        setTileDetailOpen(false);
+        return;
+      }
+      if (atlasFullscreen && !isModalOpen && !partyRosterOpen) {
+        setAtlasFullscreen?.(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [atlasFullscreen, lightboxImage, tileDetailOpen, isModalOpen, partyRosterOpen, setAtlasFullscreen]);
 
   const inspectedChar =
     partyCharactersList.find((c) => c.id === inspectedCharId) || partyCharactersList[0] || null;
@@ -482,9 +547,9 @@ export default function LoreChronicleTab({
               />
               <button
                 type="submit"
-                className="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs"
+                className="px-3.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs"
               >
-                Присоединиться
+                Войти по коду
               </button>
             </form>
           )}
@@ -540,7 +605,7 @@ export default function LoreChronicleTab({
             <p className="text-xs text-slate-500">
               {isDM
                 ? 'Нажмите «Создать мир», чтобы начать вести хронику кампании.'
-                : 'Введите код мира, полученный от вашего Мастера.'}
+                : 'Попросите 6-значный код мира у Мастера или переключите роль в шапке.'}
             </p>
           </div>
         ) : (
@@ -616,8 +681,166 @@ export default function LoreChronicleTab({
     );
   }
 
+  const isAtlasFullscreenActive = viewMode === 'atlas' && atlasFullscreen && filteredEntries.length > 0;
+  const isEntryAuthor = (entry) =>
+    Boolean(entry?.authorId && (entry.authorId === actorUid || entry.authorId === user?.uid));
+  const canEditAtlas = isDM || loreEntries.some((item) => isEntryAuthor(item));
+
+  const fullscreenInspectorNode =
+    isAtlasFullscreenActive && selectedEntry && fullscreenInspectorOpen ? (
+      <div
+        onPointerDown={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+        onWheel={(e) => e.stopPropagation()}
+        className="absolute top-3 right-3 bottom-12 w-80 sm:w-96 max-w-[calc(100%-1.5rem)] z-20 bg-slate-950/35 backdrop-blur-md border border-amber-500/35 rounded-2xl shadow-2xl flex flex-col overflow-hidden pointer-events-auto"
+      >
+        <div className="px-4 py-3 border-b border-slate-700/40 flex items-center justify-between gap-2 bg-slate-950/35">
+          <div className="min-w-0">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+              {selectedEntry.category === 'npc'
+                ? 'Персонаж (NPC)'
+                : selectedEntry.category === 'event'
+                ? 'Событие'
+                : 'Локация'}
+            </div>
+            <h4 className="text-sm font-extrabold text-slate-100 truncate">{selectedEntry.name}</h4>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            {(isDM || isEntryAuthor(selectedEntry)) && (
+              <button
+                type="button"
+                onClick={() => openEditModal(selectedEntry)}
+                className="p-1.5 rounded-lg bg-slate-900/60 hover:bg-slate-800/80 border border-slate-700/50 text-amber-300"
+                title="Редактировать запись"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setFullscreenInspectorOpen(false)}
+              className="p-1.5 rounded-lg bg-slate-900/60 hover:bg-slate-800/80 border border-slate-700/50 text-slate-300 hover:text-white"
+              title="Скрыть карточку"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
+          {selectedEntry.image && (
+            <button
+              type="button"
+              onClick={() =>
+                setLightboxImage({
+                  src: selectedEntry.image,
+                  title: selectedEntry.name
+                })
+              }
+              className="relative group w-full max-h-44 rounded-xl overflow-hidden border border-slate-700/60 bg-slate-950/50 block cursor-zoom-in"
+              title="Открыть картинку на весь экран"
+            >
+              <img
+                src={selectedEntry.image}
+                alt={selectedEntry.name}
+                className="w-full h-full max-h-44 object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+              />
+              <span className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-slate-950/75 border border-amber-500/40 text-amber-300 opacity-0 group-hover:opacity-100 transition-opacity">
+                <Maximize2 className="w-3.5 h-3.5" />
+              </span>
+            </button>
+          )}
+
+          {(selectedEntry.origin || selectedEntry.faction) && (
+            <div className="flex flex-wrap gap-2 text-[11px] text-amber-300/90">
+              {selectedEntry.origin && <span>Откуда: {selectedEntry.origin}</span>}
+              {selectedEntry.faction && <span>• Фракция: {selectedEntry.faction}</span>}
+            </div>
+          )}
+
+          <p className="text-slate-100 leading-relaxed whitespace-pre-line drop-shadow-sm">
+            {selectedEntry.description ? (
+              <DiceFormulaText
+                text={selectedEntry.description}
+                onRoll={onRoll}
+                rollLabel={selectedEntry.name}
+              />
+            ) : (
+              'Подробное описание пока не добавлено.'
+            )}
+          </p>
+
+          {selectedConnections.length > 0 && (
+            <div className="pt-2 border-t border-slate-700/50 space-y-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 block">
+                Связи ({selectedConnections.length})
+              </span>
+              <div className="space-y-1">
+                {selectedConnections.map(({ target, label }) => (
+                  <button
+                    key={target.id}
+                    type="button"
+                    onClick={() => {
+                      handleJumpToEntry(target.id);
+                      setFullscreenInspectorOpen(true);
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950/45 hover:bg-slate-900/65 border border-slate-700/50 hover:border-amber-500/40 text-left flex items-center justify-between gap-2 transition-colors"
+                  >
+                    <span className="font-semibold text-slate-100 truncate">{target.name}</span>
+                    {label && <span className="text-[10px] text-amber-300 shrink-0">{label}</span>}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {selectedEntry.dmSecret && (isDM || isEntryAuthor(selectedEntry)) && (
+            <div className="p-2.5 rounded-xl bg-purple-950/40 border border-purple-500/35 space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-purple-300 flex items-center gap-1">
+                <EyeOff className="w-3 h-3" /> Тайна Мастера
+              </span>
+              <p className="text-[11px] text-purple-100/90 whitespace-pre-line">
+                {selectedEntry.dmSecret}
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    ) : null;
+
   return (
-    <div className="space-y-6">
+    <div className={isAtlasFullscreenActive ? 'flex-1 flex flex-col min-h-0 w-full' : 'space-y-6'}>
+      {isAtlasFullscreenActive ? (
+        <div className="flex-1 flex flex-col min-h-0 w-full">
+          <LoreAtlasCanvas
+            entries={filteredEntries}
+            allEntries={loreEntries}
+            selectedEntryId={selectedEntry?.id || ''}
+            selectedEntry={selectedEntry}
+            onSelectEntry={(id) => {
+              setSelectedEntryId(id);
+              setQuickLinkTargetId('');
+              setQuickLinkLabel('');
+              setFullscreenInspectorOpen(true);
+            }}
+            canEdit={canEditAtlas}
+            onCreateQuickLink={(srcId, tgtId) => handleCreateQuickLink(srcId, tgtId)}
+            onUpdateEntryShape={handleUpdateEntryShape}
+            atlasBgImage={activeWorld.atlasBgImage || ''}
+            atlasBgSize={activeWorld.atlasBgSize ?? 100}
+            atlasBgBlur={activeWorld.atlasBgBlur ?? 0}
+            onUpdateAtlasBg={handleUpdateAtlasBg}
+            isFullscreen={true}
+            onToggleFullscreen={() => {
+              setFullscreenInspectorOpen(false);
+              setAtlasFullscreen?.(false);
+            }}
+            showToast={showToast}
+            fullscreenInspector={fullscreenInspectorNode}
+          />
+        </div>
+      ) : (
+        <>
       <div className="relative overflow-hidden bg-slate-900 border border-amber-500/30 rounded-2xl p-4 sm:p-5 shadow-xl">
         {/* Основной фон панели и плавное размытие левой стороны */}
         <img
@@ -686,7 +909,10 @@ export default function LoreChronicleTab({
               </span>
               <button
                 type="button"
-                onClick={() => setActiveWorldId('')}
+                onClick={() => {
+                  setAtlasFullscreen?.(false);
+                  setActiveWorldId('');
+                }}
                 className="px-3 py-1 rounded-xl bg-slate-950/80 hover:bg-slate-800/90 backdrop-blur-sm border border-slate-700/80 text-xs text-slate-200"
               >
                 Сменить мир
@@ -721,19 +947,25 @@ export default function LoreChronicleTab({
               <div className="inline-flex items-center bg-slate-950/80 backdrop-blur-sm p-0.5 rounded-xl border border-slate-700/80">
                 <button
                   type="button"
-                  onClick={() => setViewMode('list')}
+                  onClick={() => {
+                    setAtlasFullscreen?.(false);
+                    setViewMode('list');
+                  }}
                   className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
                     viewMode === 'list'
                       ? 'bg-amber-500 text-slate-950 shadow-sm'
                       : 'text-slate-300 hover:text-white'
                   }`}
                 >
-                  <List className="w-3.5 h-3.5" />
-                  <span>Список</span>
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  <span>Плитка</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setViewMode('atlas')}
+                  onClick={() => {
+                    setTileDetailOpen(false);
+                    setViewMode('atlas');
+                  }}
                   className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
                     viewMode === 'atlas'
                       ? 'bg-amber-500 text-slate-950 shadow-sm'
@@ -768,129 +1000,508 @@ export default function LoreChronicleTab({
             Нажмите «Добавить запись», чтобы сохранить первого NPC, город или важное событие кампании.
           </p>
         </div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {viewMode === 'atlas' ? (
-            <div className="lg:col-span-7">
-              <LoreAtlasCanvas
-                entries={filteredEntries}
-                allEntries={loreEntries}
-                selectedEntryId={selectedEntry?.id || ''}
-                onSelectEntry={(id) => {
-                  setSelectedEntryId(id);
-                  setQuickLinkTargetId('');
-                  setQuickLinkLabel('');
-                }}
-                canEdit={isDM || loreEntries.some((item) => item.authorId === user?.uid)}
-                onCreateQuickLink={(srcId, tgtId) => handleCreateQuickLink(srcId, tgtId)}
-              />
-            </div>
-          ) : (
-            <div className="lg:col-span-4 bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-3.5 space-y-2 max-h-[680px] overflow-y-auto shadow-xl">
-              <div className="flex items-center justify-between px-1 pb-1 border-b border-slate-800/80">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Записи ({filteredEntries.length})
-                </span>
-                <span className="text-[10px] text-slate-500">Выберите для просмотра</span>
-              </div>
+      ) : viewMode === 'list' ? (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+            {filteredEntries.map((item) => {
+              const isNpc = item.category === 'npc';
+              const isEvent = item.category === 'event';
+              const isSelected = selectedEntry?.id === item.id && tileDetailOpen;
+              const typeLabel = isNpc ? 'Персонаж' : isEvent ? 'Событие' : 'Локация';
 
-              <div className="space-y-1.5">
-                {filteredEntries.map((item) => {
-                  const isSelected = selectedEntry?.id === item.id;
-                  const isNpc = item.category === 'npc';
-                  const isEvent = item.category === 'event';
-                  const linksCount = getConnectedItems(item).length;
-
-                  return (
-                    <button
-                      key={item.id}
-                      onClick={() => setSelectedEntryId(item.id)}
-                      className={`w-full text-left p-2.5 rounded-xl border flex items-center gap-3 transition-all ${
-                        isSelected
-                          ? 'bg-amber-500/15 border-amber-500 text-amber-100 shadow-sm'
-                          : 'bg-slate-950/90 border-slate-800 hover:border-slate-700 text-slate-300'
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedEntryId(item.id);
+                    setQuickLinkTargetId('');
+                    setQuickLinkLabel('');
+                    setTileDetailOpen(true);
+                  }}
+                  className={`group relative aspect-square w-full rounded-2xl overflow-hidden border text-left transition-all shadow-lg flex flex-col justify-end ${
+                    isSelected
+                      ? 'border-amber-400 ring-2 ring-amber-400/40'
+                      : 'border-amber-200/30 hover:border-amber-400/75 bg-slate-900'
+                  }`}
+                >
+                  {item.image ? (
+                    <img
+                      src={item.image}
+                      alt={item.name}
+                      className="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    />
+                  ) : (
+                    <div
+                      className={`absolute inset-0 flex items-center justify-center ${
+                        isNpc
+                          ? 'bg-gradient-to-br from-slate-900 via-sky-950/60 to-slate-950'
+                          : isEvent
+                          ? 'bg-gradient-to-br from-slate-900 via-amber-950/50 to-slate-950'
+                          : 'bg-gradient-to-br from-slate-900 via-emerald-950/55 to-slate-950'
                       }`}
                     >
-                      <div className="w-11 h-11 rounded-xl bg-slate-900 border border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
-                        {item.image ? (
-                          <img src={item.image} alt={item.name} className="w-full h-full object-cover" />
-                        ) : isNpc ? (
-                          <Users className="w-5 h-5 text-sky-400/70" />
-                        ) : isEvent ? (
-                          <Scroll className="w-5 h-5 text-amber-400/70" />
-                        ) : (
-                          <Compass className="w-5 h-5 text-emerald-400/70" />
-                        )}
-                      </div>
+                      {isNpc ? (
+                        <Users className="w-14 h-14 text-sky-400/30 transition-transform duration-300 group-hover:scale-110" />
+                      ) : isEvent ? (
+                        <Scroll className="w-14 h-14 text-amber-400/30 transition-transform duration-300 group-hover:scale-110" />
+                      ) : (
+                        <Compass className="w-14 h-14 text-emerald-400/30 transition-transform duration-300 group-hover:scale-110" />
+                      )}
+                    </div>
+                  )}
 
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-sm truncate">{item.name}</span>
-                          {item.isMain && (
-                            <Sparkles className="w-3 h-3 text-amber-400 shrink-0" title="Главная запись" />
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1.5 text-[11px] text-slate-400 truncate mt-0.5">
-                          <span
-                            className={
-                              isNpc
-                                ? 'text-sky-400'
-                                : isEvent
-                                ? 'text-amber-400'
-                                : 'text-emerald-400'
-                            }
-                          >
-                            {isNpc ? 'NPC' : isEvent ? 'Событие' : 'Локация'}
-                          </span>
-                          {(item.origin || item.eraDate) && (
-                            <span className="truncate">• {item.origin || item.eraDate}</span>
-                          )}
-                          {linksCount > 0 && (
-                            <span className="text-amber-400/80 shrink-0 flex items-center gap-0.5">
-                              • <Link2 className="w-2.5 h-2.5" /> {linksCount}
-                            </span>
-                          )}
-                        </div>
-                      </div>
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/45 to-slate-950/10"
+                  />
 
+                  <div className="relative z-10 w-full p-3 space-y-0.5">
+                    <div className="flex items-start justify-between gap-1.5">
+                      <h3 className="font-bold text-sm sm:text-base text-slate-100 group-hover:text-amber-300 leading-snug line-clamp-2 drop-shadow">
+                        {item.name}
+                      </h3>
+                      {item.isMain && (
+                        <Sparkles
+                          className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5 drop-shadow"
+                          title="Главная запись"
+                        />
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium drop-shadow">
+                      <span
+                        className={
+                          isNpc
+                            ? 'text-sky-300'
+                            : isEvent
+                            ? 'text-amber-300'
+                            : 'text-emerald-300'
+                        }
+                      >
+                        {typeLabel}
+                      </span>
                       {isNpc && (
                         <span
-                          className={`w-2 h-2 rounded-full shrink-0 ${
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                             item.status === 'alive'
                               ? 'bg-emerald-400'
                               : item.status === 'dead'
                               ? 'bg-rose-500'
-                              : 'bg-slate-500'
+                              : 'bg-slate-400'
                           }`}
+                          title={
+                            item.status === 'alive'
+                              ? 'Жив'
+                              : item.status === 'dead'
+                              ? 'Мёртв'
+                              : 'Неизвестно'
+                          }
                         />
                       )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
 
-          <div className={viewMode === 'atlas' ? 'lg:col-span-5' : 'lg:col-span-8'}>
-            {selectedEntry ? (
+          {tileDetailOpen &&
+            selectedEntry &&
+            typeof document !== 'undefined' &&
+            createPortal(
               (() => {
                 const isNpc = selectedEntry.category === 'npc';
                 const isEvent = selectedEntry.category === 'event';
-                const canModifyEntry = isDM || selectedEntry.authorId === user?.uid;
+                const canModifyEntry = isDM || isEntryAuthor(selectedEntry);
                 const availableLinkTargets = loreEntries.filter(
                   (item) => item.id !== selectedEntry.id && !connectedIdsSet.has(item.id)
                 );
 
                 return (
-                  <div className="bg-slate-900 border border-amber-500/30 rounded-2xl overflow-hidden shadow-2xl">
+                  <div
+                    onClick={() => setTileDetailOpen(false)}
+                    className="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+                  >
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="relative bg-slate-900/95 backdrop-blur-xl border border-amber-500/35 rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-2xl my-auto"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setTileDetailOpen(false)}
+                        className="absolute top-3 right-3 z-20 p-2 rounded-xl bg-slate-950/80 hover:bg-slate-800 border border-slate-700/80 text-slate-300 hover:text-white transition-colors"
+                        title="Закрыть запись"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+
+                      {selectedEntry.image && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLightboxImage({
+                              src: selectedEntry.image,
+                              title: selectedEntry.name
+                            })
+                          }
+                          className="relative group w-full max-h-80 bg-slate-950/60 border-b border-slate-800/70 overflow-hidden flex items-center justify-center cursor-zoom-in"
+                          title="Открыть картинку на весь экран"
+                        >
+                          <img
+                            src={selectedEntry.image}
+                            alt={selectedEntry.name}
+                            className="w-full max-h-80 object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                          />
+                          <span className="absolute bottom-3 right-3 px-2 py-1 rounded-lg bg-slate-950/75 border border-amber-500/40 text-amber-300 text-[11px] font-semibold flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <Maximize2 className="w-3.5 h-3.5" /> Открыть
+                          </span>
+                        </button>
+                      )}
+
+                      <div className="p-5 sm:p-6 space-y-5">
+                        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4 pr-8">
+                          <div className="space-y-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`px-2.5 py-0.5 rounded-md text-xs font-bold uppercase tracking-wider ${
+                                  isNpc
+                                    ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
+                                    : isEvent
+                                    ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                                    : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                                }`}
+                              >
+                                {isNpc ? 'Персонаж (NPC)' : isEvent ? 'Событие хронологии' : 'Локация / Город'}
+                              </span>
+
+                              {selectedEntry.isMain && (
+                                <span className="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-semibold flex items-center gap-1">
+                                  <Sparkles className="w-3 h-3" /> Главная
+                                </span>
+                              )}
+
+                              {isNpc && (
+                                <span
+                                  className={`px-2.5 py-0.5 rounded-md text-xs font-semibold ${
+                                    selectedEntry.status === 'alive'
+                                      ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/30'
+                                      : selectedEntry.status === 'dead'
+                                      ? 'bg-rose-950 text-rose-400 border border-rose-500/30'
+                                      : 'bg-slate-800 text-slate-400'
+                                  }`}
+                                >
+                                  {selectedEntry.status === 'alive'
+                                    ? '● Жив'
+                                    : selectedEntry.status === 'dead'
+                                    ? '✝ Мертв'
+                                    : '? Неизвестно'}
+                                </span>
+                              )}
+
+                              {selectedEntry.eraDate && (
+                                <span className="px-2.5 py-0.5 rounded-md bg-slate-950 border border-slate-800 text-xs font-mono text-amber-300">
+                                  {selectedEntry.eraDate}
+                                </span>
+                              )}
+                            </div>
+
+                            <h3 className="text-xl sm:text-2xl font-extrabold text-slate-100">
+                              {selectedEntry.name}
+                            </h3>
+
+                            {(selectedEntry.origin || selectedEntry.faction) && (
+                              <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm text-amber-400/90">
+                                {selectedEntry.origin && (
+                                  <span className="flex items-center gap-1">
+                                    <Compass className="w-3.5 h-3.5" /> Откуда: {selectedEntry.origin}
+                                  </span>
+                                )}
+                                {selectedEntry.faction && (
+                                  <span className="flex items-center gap-1">
+                                    <Shield className="w-3.5 h-3.5" /> Фракция: {selectedEntry.faction}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          {canModifyEntry && (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleMainEntry(selectedEntry)}
+                                className={`p-2 rounded-xl border text-xs transition-colors ${
+                                  selectedEntry.isMain
+                                    ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                                    : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-400 hover:text-amber-300'
+                                }`}
+                                title={
+                                  selectedEntry.isMain
+                                    ? 'Убрать из главных записей'
+                                    : 'Отметить как главную запись (крупнее на атласе)'
+                                }
+                              >
+                                <Sparkles className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(selectedEntry)}
+                                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold flex items-center gap-1.5"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" /> Изменить
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteEntry(selectedEntry.id)}
+                                className="p-2 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 text-rose-300 border border-rose-500/30"
+                                title="Удалить запись"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="space-y-2">
+                          <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                            История, характер и хроника
+                          </h4>
+                          <p className="text-sm text-slate-200 leading-relaxed whitespace-pre-line">
+                            {selectedEntry.description ? (
+                              <DiceFormulaText
+                                text={selectedEntry.description}
+                                onRoll={onRoll}
+                                rollLabel={selectedEntry.name}
+                              />
+                            ) : (
+                              'Подробное описание пока не добавлено.'
+                            )}
+                          </p>
+                        </div>
+
+                        <div className="p-4 rounded-2xl bg-slate-950/55 border border-slate-800/70 space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                              <Link2 className="w-3.5 h-3.5" /> Связи в хронике ({selectedConnections.length})
+                            </h4>
+                            {loreEntries.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setTileDetailOpen(false);
+                                  setViewMode('atlas');
+                                }}
+                                className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 flex items-center gap-1"
+                              >
+                                <Network className="w-3 h-3" /> Открыть на атласе
+                              </button>
+                            )}
+                          </div>
+
+                          {selectedConnections.length > 0 ? (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              {selectedConnections.map(({ target, label }) => {
+                                const tNpc = target.category === 'npc';
+                                const tEvent = target.category === 'event';
+                                return (
+                                  <div
+                                    key={target.id}
+                                    className="flex items-center gap-2 p-2 rounded-xl bg-slate-900/65 border border-slate-800/70 hover:border-amber-500/50 transition-all group"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => handleJumpToEntry(target.id)}
+                                      className="flex-1 min-w-0 flex items-center gap-2.5 text-left"
+                                    >
+                                      <div className="w-9 h-9 rounded-full bg-slate-950 border border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
+                                        {target.image ? (
+                                          <img
+                                            src={target.image}
+                                            alt={target.name}
+                                            className="w-full h-full object-cover"
+                                          />
+                                        ) : tNpc ? (
+                                          <Users className="w-4 h-4 text-sky-400" />
+                                        ) : tEvent ? (
+                                          <Scroll className="w-4 h-4 text-amber-400" />
+                                        ) : (
+                                          <Compass className="w-4 h-4 text-emerald-400" />
+                                        )}
+                                      </div>
+                                      <div className="flex-1 min-w-0">
+                                        <div className="text-xs font-bold text-slate-100 group-hover:text-amber-300 truncate flex items-center gap-1">
+                                          <span className="truncate">{target.name}</span>
+                                          <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                                        </div>
+                                        <div className="text-[10px] text-slate-400 truncate">
+                                          <span
+                                            className={
+                                              tNpc
+                                                ? 'text-sky-400'
+                                                : tEvent
+                                                ? 'text-amber-400'
+                                                : 'text-emerald-400'
+                                            }
+                                          >
+                                            {tNpc ? 'NPC' : tEvent ? 'Событие' : 'Локация'}
+                                          </span>
+                                          {label && <span className="text-amber-300/90"> · {label}</span>}
+                                        </div>
+                                      </div>
+                                    </button>
+
+                                    {canModifyEntry && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRemoveLinkBetween(selectedEntry.id, target.id)}
+                                        className="p-1 text-slate-500 hover:text-rose-400 shrink-0"
+                                        title="Убрать связь"
+                                      >
+                                        <X className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <p className="text-xs text-slate-500">
+                              Пока нет привязанных NPC, локаций или событий.
+                            </p>
+                          )}
+
+                          {canModifyEntry && availableLinkTargets.length > 0 && (
+                            <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center gap-2">
+                              <select
+                                value={quickLinkTargetId}
+                                onChange={(e) => setQuickLinkTargetId(e.target.value)}
+                                className="flex-1 min-w-[150px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                              >
+                                <option value="">Привязать запись...</option>
+                                {availableLinkTargets.map((cand) => (
+                                  <option key={cand.id} value={cand.id}>
+                                    {cand.name} (
+                                    {cand.category === 'npc'
+                                      ? 'NPC'
+                                      : cand.category === 'event'
+                                      ? 'Событие'
+                                      : 'Локация'}
+                                    )
+                                  </option>
+                                ))}
+                              </select>
+                              <input
+                                type="text"
+                                maxLength={28}
+                                placeholder="Роль (напр. Хозяин, Квест)"
+                                value={quickLinkLabel}
+                                onChange={(e) => setQuickLinkLabel(e.target.value)}
+                                className="w-40 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                              />
+                              <button
+                                type="button"
+                                disabled={!quickLinkTargetId}
+                                onClick={async () => {
+                                  await handleCreateQuickLink(
+                                    selectedEntry.id,
+                                    quickLinkTargetId,
+                                    quickLinkLabel
+                                  );
+                                  setQuickLinkTargetId('');
+                                  setQuickLinkLabel('');
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-xs flex items-center gap-1"
+                              >
+                                <Plus className="w-3.5 h-3.5" /> Связать
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        {selectedEntry.dmSecret && canModifyEntry && (
+                          <div className="p-4 rounded-2xl bg-purple-950/40 border border-purple-500/35 space-y-1.5">
+                            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-purple-300">
+                              <EyeOff className="w-4 h-4" /> Тайна Мастера (скрыто от игроков)
+                            </div>
+                            <p className="text-xs sm:text-sm text-purple-100/90 leading-relaxed whitespace-pre-line">
+                              {selectedEntry.dmSecret}
+                            </p>
+                          </div>
+                        )}
+
+                        <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-500">
+                          <span>Летописец: {selectedEntry.authorName || 'Мастер'}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })(),
+              document.body
+            )}
+        </>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-7">
+            <LoreAtlasCanvas
+              entries={filteredEntries}
+              allEntries={loreEntries}
+              selectedEntryId={selectedEntry?.id || ''}
+              selectedEntry={selectedEntry}
+              onSelectEntry={(id) => {
+                setSelectedEntryId(id);
+                setQuickLinkTargetId('');
+                setQuickLinkLabel('');
+              }}
+              canEdit={canEditAtlas}
+              onCreateQuickLink={(srcId, tgtId) => handleCreateQuickLink(srcId, tgtId)}
+              onUpdateEntryShape={handleUpdateEntryShape}
+              atlasBgImage={activeWorld.atlasBgImage || ''}
+              atlasBgSize={activeWorld.atlasBgSize ?? 100}
+              atlasBgBlur={activeWorld.atlasBgBlur ?? 0}
+              onUpdateAtlasBg={handleUpdateAtlasBg}
+              isFullscreen={false}
+              onToggleFullscreen={() => {
+                setFullscreenInspectorOpen(false);
+                setAtlasFullscreen?.(true);
+              }}
+              showToast={showToast}
+            />
+          </div>
+
+          <div className="lg:col-span-5">
+            {selectedEntry ? (
+              (() => {
+                const isNpc = selectedEntry.category === 'npc';
+                const isEvent = selectedEntry.category === 'event';
+                const canModifyEntry = isDM || isEntryAuthor(selectedEntry);
+                const availableLinkTargets = loreEntries.filter(
+                  (item) => item.id !== selectedEntry.id && !connectedIdsSet.has(item.id)
+                );
+
+                return (
+                  <div className="bg-slate-900/25 backdrop-blur-xl border border-amber-500/30 rounded-2xl overflow-hidden shadow-2xl">
                     {selectedEntry.image && (
-                      <div className="w-full max-h-72 bg-slate-950 border-b border-slate-800 overflow-hidden flex items-center justify-center">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLightboxImage({
+                            src: selectedEntry.image,
+                            title: selectedEntry.name
+                          })
+                        }
+                        className="relative group w-full max-h-72 bg-slate-950/50 border-b border-slate-800/70 overflow-hidden flex items-center justify-center cursor-zoom-in"
+                        title="Открыть картинку на весь экран"
+                      >
                         <img
                           src={selectedEntry.image}
                           alt={selectedEntry.name}
-                          className="w-full max-h-72 object-cover"
+                          className="w-full max-h-72 object-cover transition-transform duration-200 group-hover:scale-[1.02]"
                         />
-                      </div>
+                        <span className="absolute bottom-3 right-3 px-2 py-1 rounded-lg bg-slate-950/75 border border-amber-500/40 text-amber-300 text-[11px] font-semibold flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <Maximize2 className="w-3.5 h-3.5" /> Открыть
+                        </span>
+                      </button>
                     )}
 
                     <div className="p-5 sm:p-6 space-y-5">
@@ -996,25 +1607,24 @@ export default function LoreChronicleTab({
                           История, характер и хроника
                         </h4>
                         <p className="text-sm text-slate-200 leading-relaxed whitespace-pre-line">
-                          {selectedEntry.description || 'Подробное описание пока не добавлено.'}
+                          {selectedEntry.description ? (
+                            <DiceFormulaText
+                              text={selectedEntry.description}
+                              onRoll={onRoll}
+                              rollLabel={selectedEntry.name}
+                            />
+                          ) : (
+                            'Подробное описание пока не добавлено.'
+                          )}
                         </p>
                       </div>
 
                       {/* Связи между записями: переходы к локациям, NPC и квестам */}
-                      <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
+                      <div className="p-4 rounded-2xl bg-slate-950/40 border border-slate-800/60 space-y-3">
                         <div className="flex items-center justify-between gap-2">
                           <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
                             <Link2 className="w-3.5 h-3.5" /> Связи в хронике ({selectedConnections.length})
                           </h4>
-                          {viewMode !== 'atlas' && loreEntries.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => setViewMode('atlas')}
-                              className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 flex items-center gap-1"
-                            >
-                              <Network className="w-3 h-3" /> Открыть на атласе
-                            </button>
-                          )}
                         </div>
 
                         {selectedConnections.length > 0 ? (
@@ -1025,7 +1635,7 @@ export default function LoreChronicleTab({
                               return (
                                 <div
                                   key={target.id}
-                                  className="flex items-center gap-2 p-2 rounded-xl bg-slate-900 border border-slate-800 hover:border-amber-500/50 transition-all group"
+                                  className="flex items-center gap-2 p-2 rounded-xl bg-slate-900/45 border border-slate-800/70 hover:border-amber-500/50 transition-all group"
                                 >
                                   <button
                                     type="button"
@@ -1153,14 +1763,14 @@ export default function LoreChronicleTab({
               <div className="bg-slate-900/50 border border-dashed border-slate-800 rounded-2xl p-16 text-center space-y-2">
                 <BookOpen className="w-12 h-12 text-slate-700 mx-auto" />
                 <p className="text-sm font-semibold text-slate-400">
-                  {viewMode === 'atlas'
-                    ? 'Нажмите на любой кружок на атласе'
-                    : 'Выберите запись из списка слева'}
+                  Нажмите на любую запись на атласе
                 </p>
               </div>
             )}
           </div>
         </div>
+      )}
+        </>
       )}
 
       {isModalOpen && (
@@ -1318,6 +1928,37 @@ export default function LoreChronicleTab({
                 Главная запись (отображается крупнее на атласе связей)
               </span>
             </label>
+
+            <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
+              <span className="text-xs font-semibold text-amber-300 block">
+                Форма записи на атласе связей
+              </span>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                {ATLAS_NODE_SHAPES.map((shape) => {
+                  const active = (formState.atlasShape || 'circle') === shape.id;
+                  return (
+                    <button
+                      key={shape.id}
+                      type="button"
+                      onClick={() => setFormState({ ...formState, atlasShape: shape.id })}
+                      className={`px-2 py-1.5 rounded-lg border text-[11px] font-semibold flex items-center gap-1.5 transition-all ${
+                        active
+                          ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                          : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <AtlasShapePreviewIcon
+                        shapeId={shape.id}
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          active ? 'text-amber-300' : 'text-slate-400'
+                        }`}
+                      />
+                      <span className="truncate">{shape.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
             {loreEntries.length > 0 && (
               <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2.5">
@@ -1583,38 +2224,38 @@ export default function LoreChronicleTab({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                      <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-center">
-                        <span className="text-[10px] uppercase text-slate-400 block">КД</span>
-                        <span className="text-lg font-extrabold font-mono text-sky-300">
-                          {inspectedChar.ac ?? 10}
-                        </span>
-                      </div>
-                      <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-center">
-                        <span className="text-[10px] uppercase text-slate-400 block">Хиты</span>
-                        <span className="text-lg font-extrabold font-mono text-rose-300">
-                          {inspectedChar.hpCurrent ?? 0}/{inspectedChar.hpMax ?? 0}
-                          {(inspectedChar.hpTemp || 0) > 0 && (
-                            <span className="text-xs text-sky-400 ml-1">+{inspectedChar.hpTemp}</span>
-                          )}
-                        </span>
-                      </div>
-                      <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-center">
-                        <span className="text-[10px] uppercase text-slate-400 block">Скорость</span>
-                        <span className="text-lg font-extrabold font-mono text-emerald-300">
-                          {inspectedChar.speed ?? 30} фт.
-                        </span>
-                      </div>
-                      <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-center">
-                        <span className="text-[10px] uppercase text-slate-400 block">Мастерство</span>
-                        <span className="text-lg font-extrabold font-mono text-amber-400">
-                          {formatMod(getProficiencyBonus(inspectedChar.level))}
-                        </span>
-                      </div>
-                    </div>
-
                     {inspectedSubTab === 'main' && (
                       <div className="space-y-4">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                          <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-center">
+                            <span className="text-[10px] uppercase text-slate-400 block">КД</span>
+                            <span className="text-lg font-extrabold font-mono text-sky-300">
+                              {inspectedChar.ac ?? 10}
+                            </span>
+                          </div>
+                          <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-center">
+                            <span className="text-[10px] uppercase text-slate-400 block">Хиты</span>
+                            <span className="text-lg font-extrabold font-mono text-rose-300">
+                              {inspectedChar.hpCurrent ?? 0}/{inspectedChar.hpMax ?? 0}
+                              {(inspectedChar.hpTemp || 0) > 0 && (
+                                <span className="text-xs text-sky-400 ml-1">+{inspectedChar.hpTemp}</span>
+                              )}
+                            </span>
+                          </div>
+                          <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-center">
+                            <span className="text-[10px] uppercase text-slate-400 block">Скорость</span>
+                            <span className="text-lg font-extrabold font-mono text-emerald-300">
+                              {inspectedChar.speed ?? 30} фт.
+                            </span>
+                          </div>
+                          <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-center">
+                            <span className="text-[10px] uppercase text-slate-400 block">Мастерство</span>
+                            <span className="text-lg font-extrabold font-mono text-amber-400">
+                              {formatMod(getProficiencyBonus(inspectedChar.level))}
+                            </span>
+                          </div>
+                        </div>
+
                         <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
                           {ABILITIES.map((ab) => {
                             const score = inspectedChar.stats?.[ab.key] ?? 10;
@@ -1693,29 +2334,36 @@ export default function LoreChronicleTab({
                               ПМ: {inspectedChar.currency?.pp || 0} • ЗМ: {inspectedChar.currency?.gp || 0} •
                               СМ: {inspectedChar.currency?.sp || 0} • ММ: {inspectedChar.currency?.cp || 0}
                             </div>
-                            <div
-                              className="text-xs text-slate-300 leading-relaxed"
-                              dangerouslySetInnerHTML={{
-                                __html: inspectedChar.equipment || '<span class="text-slate-500">Пусто</span>'
-                              }}
-                            />
+                            <div className="text-xs text-slate-300 leading-relaxed whitespace-pre-wrap break-words">
+                              <RichCharacterReadOnlyView
+                                html={inspectedChar.equipment}
+                                placeholder="Пусто"
+                                onRoll={onRoll}
+                                rollLabel={`${inspectedChar.name}: Снаряжение`}
+                              />
+                            </div>
                           </div>
 
                           <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 space-y-1.5">
                             <span className="text-xs font-bold uppercase tracking-wider text-amber-400 block">
                               Способности и Черты
                             </span>
-                            <div
-                              className="text-xs text-slate-300 leading-relaxed"
-                              dangerouslySetInnerHTML={{
-                                __html: inspectedChar.features || '<span class="text-slate-500">Не указаны</span>'
-                              }}
-                            />
-                            {inspectedChar.feats && (
-                              <div
-                                className="text-xs text-purple-200/90 leading-relaxed pt-2 border-t border-slate-800"
-                                dangerouslySetInnerHTML={{ __html: inspectedChar.feats }}
+                            <div className="text-xs text-slate-300 leading-relaxed whitespace-pre-wrap break-words">
+                              <RichCharacterReadOnlyView
+                                html={inspectedChar.features}
+                                placeholder="Не указаны"
+                                onRoll={onRoll}
+                                rollLabel={`${inspectedChar.name}: Умения`}
                               />
+                            </div>
+                            {inspectedChar.feats && (
+                              <div className="text-xs text-purple-200/90 leading-relaxed pt-2 border-t border-slate-800 whitespace-pre-wrap break-words">
+                                <RichCharacterReadOnlyView
+                                  html={inspectedChar.feats}
+                                  onRoll={onRoll}
+                                  rollLabel={`${inspectedChar.name}: Черты`}
+                                />
+                              </div>
                             )}
                           </div>
                         </div>
@@ -1741,7 +2389,11 @@ export default function LoreChronicleTab({
                                 </span>
                               </div>
                               <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-line">
-                                {sp.description}
+                                <DiceFormulaText
+                                  text={sp.description}
+                                  onRoll={onRoll}
+                                  rollLabel={`${inspectedChar.name}: ${sp.name}`}
+                                />
                               </p>
                             </div>
                           ))
@@ -1770,6 +2422,40 @@ export default function LoreChronicleTab({
           </div>
         </div>
       )}
+
+      {lightboxImage &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            onClick={() => setLightboxImage(null)}
+            className="fixed inset-0 z-[9999] bg-slate-950/75 backdrop-blur-xl flex items-center justify-center p-4 sm:p-8"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative max-w-[94vw] max-h-[92vh] flex flex-col items-center justify-center gap-3"
+            >
+              <button
+                type="button"
+                onClick={() => setLightboxImage(null)}
+                className="absolute -top-3 -right-3 z-10 w-9 h-9 rounded-full bg-slate-900/95 hover:bg-slate-800 border border-amber-500/45 text-slate-200 hover:text-white flex items-center justify-center shadow-xl"
+                title="Закрыть просмотр"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              <img
+                src={lightboxImage.src}
+                alt={lightboxImage.title || 'Изображение записи'}
+                className="max-w-[92vw] max-h-[84vh] w-auto h-auto object-contain rounded-2xl border border-amber-500/40 shadow-2xl bg-slate-950/60"
+              />
+              {lightboxImage.title && (
+                <div className="px-4 py-1.5 rounded-xl bg-slate-900/85 backdrop-blur-md border border-slate-700/80 text-xs sm:text-sm font-bold text-amber-300 shadow-lg">
+                  {lightboxImage.title}
+                </div>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

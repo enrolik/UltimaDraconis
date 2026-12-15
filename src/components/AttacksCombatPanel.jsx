@@ -8,7 +8,8 @@ import {
   ELEMENTAL_DAMAGE_TYPES,
   PHYSICAL_DAMAGE_TYPES
 } from '../constants/dnd.js';
-import { formatMod, getModifier } from '../utils/dndHelpers.js';
+import { createUniqueId, formatMod, getModifier } from '../utils/dndHelpers.js';
+import DiceFormulaText from './DiceFormulaText.jsx';
 
 const INITIAL_WEAPON_FORM = {
   id: null,
@@ -196,7 +197,7 @@ export default function AttacksCombatPanel({
       : '';
 
     const payload = {
-      id: weaponForm.id || 'atk_' + Date.now().toString(),
+      id: weaponForm.id || createUniqueId('atk'),
       name: trimmedName,
       ability: weaponForm.ability,
       proficient: Boolean(weaponForm.proficient),
@@ -288,7 +289,7 @@ export default function AttacksCombatPanel({
                       <button
                         type="button"
                         onClick={() => onRoll(`Атака: ${atk.name}`, `1d20${resolved.hitBonus}`)}
-                        className="px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 font-mono text-xs font-bold hover:bg-amber-500 hover:text-slate-950 transition-colors"
+                        className="px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500 hover:text-slate-950 font-mono text-xs font-bold transition-colors"
                       >
                         Попадание {resolved.hitBonus}
                       </button>
@@ -296,7 +297,7 @@ export default function AttacksCombatPanel({
                       <button
                         type="button"
                         onClick={() => onRoll(`Урон: ${atk.name}`, resolved.fullRollDamage)}
-                        className="px-3 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 font-mono text-xs font-bold hover:bg-rose-500 hover:text-white transition-colors"
+                        className="px-3 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 hover:bg-rose-500 hover:text-white font-mono text-xs font-bold transition-colors"
                       >
                         Урон {resolved.fullDisplayDamage}
                       </button>
@@ -342,7 +343,7 @@ export default function AttacksCombatPanel({
 
                   {notesVisible && (
                     <div className="mt-2 pt-2 border-t border-slate-800/80 text-[11px] text-slate-400 leading-relaxed whitespace-pre-wrap">
-                      {atk.notes}
+                      <DiceFormulaText text={atk.notes} onRoll={onRoll} rollLabel={atk.name} />
                     </div>
                   )}
                 </div>
@@ -514,7 +515,9 @@ export default function AttacksCombatPanel({
                         })
                       }
                       className={`text-[11px] flex items-center gap-1.5 transition-colors ${
-                        weaponForm.addAbilityToDamage ? 'text-amber-300' : 'text-slate-500'
+                        weaponForm.addAbilityToDamage
+                          ? 'text-amber-300'
+                          : 'text-slate-500'
                       }`}
                     >
                       <span

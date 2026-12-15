@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   BedDouble, User, Users, Shield, BookOpen, Check, Sparkles, Plus, Trash2,
   Upload, Heart, Wand2, Flame, Scroll, Award, Backpack, Eye, Zap, Navigation,
-  Settings, X, RotateCcw, Skull
+  Settings, X, RotateCcw, Skull, ArrowLeftRight, Edit3, Brain, Search
 } from 'lucide-react';
 import {
   ABILITIES, SKILLS, SPELL_SCHOOLS,
@@ -10,12 +11,152 @@ import {
   EXHAUSTION_LEVELS, TOKEN_BORDER_COLORS, TOKEN_FRAMES
 } from '../constants/dnd.js';
 import {
-  compressImageFile, getModifier, formatMod, getProficiencyBonus
+  compressImageFile, getModifier, formatMod, getProficiencyBonus,
+  DND_XP_THRESHOLDS, getLevelFromXp, getXpProgressInfo,
+  createUniqueId, rollSingleDie
 } from '../utils/dndHelpers.js';
 import RichCharacterTextBlock from './RichCharacterTextBlock.jsx';
 import TokenFrameVisual from './TokenFrameVisual.jsx';
 import AttacksCombatPanel from './AttacksCombatPanel.jsx';
 import HeroSelectorModal from './HeroSelectorModal.jsx';
+import DiceFormulaText from './DiceFormulaText.jsx';
+
+const COIN_TYPES = [
+  {
+    key: 'cp',
+    label: 'ММ',
+    full: 'Медные',
+    cpValue: 1,
+    textClass: 'text-orange-400',
+    activeClass: 'bg-orange-500/20 border-orange-400 text-orange-200'
+  },
+  {
+    key: 'sp',
+    label: 'СМ',
+    full: 'Серебряные',
+    cpValue: 10,
+    textClass: 'text-slate-300',
+    activeClass: 'bg-slate-400/20 border-slate-300 text-white'
+  },
+  {
+    key: 'gp',
+    label: 'ЗМ',
+    full: 'Золотые',
+    cpValue: 100,
+    textClass: 'text-amber-400',
+    activeClass: 'bg-amber-500/20 border-amber-400 text-amber-200'
+  },
+  {
+    key: 'pp',
+    label: 'ПМ',
+    full: 'Платиновые',
+    cpValue: 1000,
+    textClass: 'text-slate-100',
+    activeClass: 'bg-sky-400/20 border-sky-300 text-sky-100'
+  }
+];
+
+const LEVEL_UP_ARROWS = [
+  { left: '8%', delay: 0, duration: 640, size: 16 },
+  { left: '18%', delay: 90, duration: 720, size: 20 },
+  { left: '28%', delay: 40, duration: 600, size: 15 },
+  { left: '39%', delay: 140, duration: 760, size: 22 },
+  { left: '50%', delay: 20, duration: 650, size: 18 },
+  { left: '61%', delay: 170, duration: 700, size: 20 },
+  { left: '72%', delay: 60, duration: 620, size: 16 },
+  { left: '82%', delay: 120, duration: 740, size: 21 },
+  { left: '91%', delay: 210, duration: 680, size: 15 }
+];
+
+function LevelUpArrowsOverlay({ animKey }) {
+  if (!animKey) return null;
+  return (
+    <div key={animKey} aria-hidden="true" className="absolute inset-0 pointer-events-none z-30 overflow-hidden">
+      <div className="level-up-glow absolute inset-0 bg-gradient-to-t from-amber-400/20 via-yellow-300/10 to-transparent" />
+      {LEVEL_UP_ARROWS.map((item, idx) => (
+        <svg
+          key={idx}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          style={{
+            left: item.left,
+            width: `${item.size}px`,
+            height: `${item.size}px`,
+            animationDelay: `${item.delay}ms`,
+            animationDuration: `${item.duration}ms`
+          }}
+          className="level-up-arrow absolute text-yellow-300 drop-shadow-[0_0_8px_rgba(250,204,21,0.95)]"
+        >
+          <path d="M12 19V5" />
+          <path d="m5 12 7-7 7 7" />
+        </svg>
+      ))}
+    </div>
+  );
+}
+
+function ProficiencyDiamondIcon({ level = 0 }) {
+  if (level === 2) {
+    return (
+      <svg
+        viewBox="0 0 18 18"
+        className="w-4 h-4 shrink-0 drop-shadow-[0_0_6px_rgba(217,70,239,0.55)]"
+        aria-hidden="true"
+      >
+        <path
+          d="M9 1.3 16.7 9 9 16.7 1.3 9Z"
+          fill="rgba(168,85,247,0.22)"
+          stroke="#e879f9"
+          strokeWidth="1.45"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M9 4.7 13.3 9 9 13.3 4.7 9Z"
+          fill="#facc15"
+          stroke="#fef08a"
+          strokeWidth="0.9"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  if (level === 1) {
+    return (
+      <svg
+        viewBox="0 0 18 18"
+        className="w-4 h-4 shrink-0 drop-shadow-[0_0_5px_rgba(251,191,36,0.5)]"
+        aria-hidden="true"
+      >
+        <path
+          d="M9 3 15 9 9 15 3 9Z"
+          fill="#f59e0b"
+          stroke="#fde68a"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      viewBox="0 0 18 18"
+      className="w-4 h-4 shrink-0 text-slate-500 group-hover/prof:text-amber-300 transition-colors"
+      aria-hidden="true"
+    >
+      <path
+        d="M9 3.2 14.8 9 9 14.8 3.2 9Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 export default function CharacterSheetTab({
   characters,
@@ -32,8 +173,23 @@ export default function CharacterSheetTab({
   const [heroSelectorOpen, setHeroSelectorOpen] = useState(false);
   const [charToDelete, setCharToDelete] = useState(null);
   const [tokenSettingsOpen, setTokenSettingsOpen] = useState(false);
+  const [isDraggingHeroImage, setIsDraggingHeroImage] = useState(false);
+  const [heroImageDraft, setHeroImageDraft] = useState(null);
+  const heroPreviewRef = useRef(null);
+  const heroImageDragRef = useRef(null);
+  const heroImageDraftRef = useRef(null);
+  const heroWheelCommitRef = useRef(null);
+  const activeCharRef = useRef(activeChar);
+  const onUpdateCharRef = useRef(onUpdateChar);
+
+  useEffect(() => {
+    activeCharRef.current = activeChar;
+    onUpdateCharRef.current = onUpdateChar;
+  }, [activeChar, onUpdateChar]);
+
   const [showAddResource, setShowAddResource] = useState(false);
   const [newResource, setNewResource] = useState({
+    id: null,
     name: '',
     max: 2,
     resetOn: 'short'
@@ -42,6 +198,44 @@ export default function CharacterSheetTab({
   const [showAddSpell, setShowAddSpell] = useState(false);
   const [spellAbilityOpen, setSpellAbilityOpen] = useState(false);
   const spellAbilityRef = useRef(null);
+  const [shortRestModalOpen, setShortRestModalOpen] = useState(false);
+  const [shortRestDiceCount, setShortRestDiceCount] = useState(1);
+  const [coinConverterOpen, setCoinConverterOpen] = useState(false);
+  const [coinFrom, setCoinFrom] = useState('cp');
+  const [coinTo, setCoinTo] = useState('sp');
+  const [coinAmountInput, setCoinAmountInput] = useState('10');
+  const [xpModalOpen, setXpModalOpen] = useState(false);
+  const [xpAddInput, setXpAddInput] = useState('100');
+  const [levelUpAnimKey, setLevelUpAnimKey] = useState(0);
+  const levelUpTimerRef = useRef(null);
+
+  const triggerLevelUpAnimation = () => {
+    if (levelUpTimerRef.current) clearTimeout(levelUpTimerRef.current);
+    setLevelUpAnimKey((prev) => prev + 1);
+    levelUpTimerRef.current = setTimeout(() => {
+      setLevelUpAnimKey(0);
+      levelUpTimerRef.current = null;
+    }, 1050);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (levelUpTimerRef.current) clearTimeout(levelUpTimerRef.current);
+      if (heroWheelCommitRef.current) clearTimeout(heroWheelCommitRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!showAddResource && !xpModalOpen) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        setShowAddResource(false);
+        setXpModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showAddResource, xpModalOpen]);
 
   useEffect(() => {
     const handleOutsideDropdowns = (e) => {
@@ -56,6 +250,86 @@ export default function CharacterSheetTab({
       document.removeEventListener('touchstart', handleOutsideDropdowns);
     };
   }, []);
+
+  useEffect(() => {
+    if (!isDraggingHeroImage) return;
+    const handleMove = (e) => {
+      const dragInfo = heroImageDragRef.current;
+      if (!dragInfo) return;
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      const basePx = dragInfo.sizePx || 112;
+      const dxPct = Math.round(((clientX - dragInfo.startX) / basePx) * 100);
+      const dyPct = Math.round(((clientY - dragInfo.startY) / basePx) * 100);
+      const nextX = Math.max(-60, Math.min(60, dragInfo.origX + dxPct));
+      const nextY = Math.max(-60, Math.min(60, dragInfo.origY + dyPct));
+      const nextDraft = { ...(heroImageDraftRef.current || {}), x: nextX, y: nextY };
+      heroImageDraftRef.current = nextDraft;
+      setHeroImageDraft(nextDraft);
+    };
+    const handleUp = () => {
+      const committed = heroImageDraftRef.current;
+      heroImageDragRef.current = null;
+      setIsDraggingHeroImage(false);
+      if (committed && (typeof committed.x === 'number' || typeof committed.y === 'number')) {
+        const patch = {};
+        if (typeof committed.x === 'number') patch.tokenImageX = committed.x;
+        if (typeof committed.y === 'number') patch.tokenImageY = committed.y;
+        const remaining =
+          typeof committed.scale === 'number' ? { scale: committed.scale } : null;
+        heroImageDraftRef.current = remaining;
+        setHeroImageDraft(remaining);
+        onUpdateCharRef.current?.(patch);
+      }
+    };
+    window.addEventListener('mousemove', handleMove);
+    window.addEventListener('mouseup', handleUp);
+    window.addEventListener('touchmove', handleMove, { passive: true });
+    window.addEventListener('touchend', handleUp);
+    return () => {
+      window.removeEventListener('mousemove', handleMove);
+      window.removeEventListener('mouseup', handleUp);
+      window.removeEventListener('touchmove', handleMove);
+      window.removeEventListener('touchend', handleUp);
+    };
+  }, [isDraggingHeroImage]);
+
+  const hasHeroAvatar = Boolean(activeChar?.avatar);
+  useEffect(() => {
+    const el = heroPreviewRef.current;
+    if (!el || !tokenSettingsOpen || !hasHeroAvatar) return;
+    const handleNativeWheel = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const step = e.deltaY < 0 ? 0.08 : -0.08;
+      const baseScale =
+        heroImageDraftRef.current?.scale ?? activeCharRef.current?.tokenImageScale ?? 1;
+      const nextScale = Math.max(0.55, Math.min(2.6, Number((baseScale + step).toFixed(2))));
+      const nextDraft = { ...(heroImageDraftRef.current || {}), scale: nextScale };
+      heroImageDraftRef.current = nextDraft;
+      setHeroImageDraft(nextDraft);
+
+      if (heroWheelCommitRef.current) clearTimeout(heroWheelCommitRef.current);
+      heroWheelCommitRef.current = setTimeout(() => {
+        const latestScale = heroImageDraftRef.current?.scale;
+        if (typeof latestScale === 'number') {
+          const remaining = heroImageDraftRef.current
+            ? { ...heroImageDraftRef.current }
+            : null;
+          if (remaining) delete remaining.scale;
+          const clean =
+            remaining && Object.keys(remaining).length > 0 ? remaining : null;
+          heroImageDraftRef.current = clean;
+          setHeroImageDraft(clean);
+          onUpdateCharRef.current?.({ tokenImageScale: latestScale });
+        }
+      }, 180);
+    };
+    el.addEventListener('wheel', handleNativeWheel, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', handleNativeWheel);
+    };
+  }, [tokenSettingsOpen, hasHeroAvatar]);
 
   const [newSpell, setNewSpell] = useState({
     name: '',
@@ -118,6 +392,62 @@ export default function CharacterSheetTab({
   const exhaustionLevel = Math.max(0, Math.min(6, Number(activeChar.exhaustion) || 0));
   const baseMaxHp = Math.max(1, Number(activeChar.hpMax) || 1);
   const effectiveMaxHp = exhaustionLevel >= 4 ? Math.max(1, Math.floor(baseMaxHp / 2)) : baseMaxHp;
+  const charLevel = Math.max(1, Math.min(20, Number(activeChar.level) || 1));
+  const hitDiceMatch = String(activeChar.hitDice || '1к8').trim().match(/(\d+)?\s*[dдк]\s*(\d+)/i);
+  const hitDieSides = hitDiceMatch ? Math.max(4, Math.min(20, parseInt(hitDiceMatch[2], 10))) : 8;
+  const hitDiceRemaining = Math.max(
+    0,
+    Math.min(charLevel, activeChar.hitDiceCurrent ?? charLevel)
+  );
+  const conMod = getModifier(activeChar.stats?.con);
+  const xpInfo = getXpProgressInfo(charLevel, activeChar.xp);
+
+  const applyCharacterLevelChange = (nextRawLevel, customXpOverride = null) => {
+    const nextLevel = Math.max(1, Math.min(20, Number(nextRawLevel) || 1));
+    const delta = nextLevel - charLevel;
+    const nextHitDiceCurrent = Math.max(
+      0,
+      Math.min(nextLevel, hitDiceRemaining + Math.max(0, delta))
+    );
+    const patch = {
+      level: nextLevel,
+      hitDiceCurrent: nextHitDiceCurrent,
+      hitDice: `${nextLevel}к${hitDieSides}`
+    };
+    if (typeof customXpOverride === 'number') {
+      patch.xp = Math.max(0, Math.floor(customXpOverride));
+    }
+    onUpdateChar(patch);
+  };
+
+  const handleAddXp = (rawDelta) => {
+    const delta = Math.floor(Number(rawDelta) || 0);
+    if (!delta) return;
+    const nextXp = Math.max(0, xpInfo.xp + delta);
+    const xpLevel = getLevelFromXp(nextXp);
+    if (delta > 0 && xpLevel > charLevel) {
+      applyCharacterLevelChange(xpLevel, nextXp);
+      triggerLevelUpAnimation();
+      showToast(`+${delta} опыта! Уровень повышен до ${xpLevel}!`);
+    } else {
+      onUpdateChar({ xp: nextXp });
+      showToast(
+        delta > 0 ? `Добавлено +${delta} опыта` : `Опыт уменьшен на ${Math.abs(delta)}`
+      );
+    }
+  };
+
+  const handleStepLevel = (delta) => {
+    const nextLevel = Math.max(1, Math.min(20, charLevel + delta));
+    if (nextLevel === charLevel) return;
+    const targetFloor = DND_XP_THRESHOLDS[nextLevel - 1] ?? 0;
+    const nextXp = delta > 0 ? Math.max(xpInfo.xp, targetFloor) : Math.min(xpInfo.xp, targetFloor);
+    applyCharacterLevelChange(nextLevel, nextXp);
+    if (delta > 0) {
+      triggerLevelUpAnimation();
+    }
+    showToast(delta > 0 ? `Уровень повышен до ${nextLevel}!` : `Уровень снижен до ${nextLevel}`);
+  };
 
   const creatureSize = activeChar.size || 'Средний';
   const sizeCarryMult =
@@ -185,21 +515,61 @@ export default function CharacterSheetTab({
     onUpdateChar({ skillProfs: { ...(activeChar.skillProfs || {}), [key]: nextVal } });
   };
 
+  const openCreateResourceModal = () => {
+    setNewResource({ id: null, name: '', max: 2, resetOn: 'short' });
+    setShowAddResource(true);
+  };
+
+  const openEditResourceModal = (res) => {
+    setNewResource({
+      id: res.id,
+      name: res.name || '',
+      max: Math.max(1, Number(res.max) || 1),
+      resetOn: res.resetOn || 'short'
+    });
+    setShowAddResource(true);
+  };
+
   const handleAddResource = (e) => {
     e.preventDefault();
-    if (!newResource.name.trim()) return;
+    const trimmedName = newResource.name.trim();
+    if (!trimmedName) return;
     const maxVal = Math.max(1, Math.min(999, Number(newResource.max) || 1));
-    const created = {
-      id: 'res_' + Date.now().toString(),
-      name: newResource.name.trim(),
-      current: maxVal,
-      max: maxVal,
-      resetOn: newResource.resetOn || 'short'
-    };
-    onUpdateChar({ classResources: [...classResourcesList, created] });
-    setNewResource({ name: '', max: 2, resetOn: 'short' });
+
+    if (newResource.id) {
+      const updated = classResourcesList.map((r) => {
+        if (r.id !== newResource.id) return r;
+        const prevMax = Math.max(1, Number(r.max) || 1);
+        const parsedCur = Number(r.current);
+        const prevCur = Math.max(0, Number.isFinite(parsedCur) ? parsedCur : prevMax);
+        const nextCur =
+          maxVal > prevMax && prevCur === prevMax
+            ? maxVal
+            : Math.min(maxVal, prevCur);
+        return {
+          ...r,
+          name: trimmedName,
+          max: maxVal,
+          current: nextCur,
+          resetOn: newResource.resetOn || 'short'
+        };
+      });
+      onUpdateChar({ classResources: updated });
+      showToast(`Ресурс «${trimmedName}» обновлён!`);
+    } else {
+      const created = {
+        id: createUniqueId('res'),
+        name: trimmedName,
+        current: maxVal,
+        max: maxVal,
+        resetOn: newResource.resetOn || 'short'
+      };
+      onUpdateChar({ classResources: [...classResourcesList, created] });
+      showToast(`Ресурс «${created.name}» добавлен!`);
+    }
+
+    setNewResource({ id: null, name: '', max: 2, resetOn: 'short' });
     setShowAddResource(false);
-    showToast(`Ресурс «${created.name}» добавлен!`);
   };
 
   const handleUpdateResource = (resId, patch) => {
@@ -207,8 +577,9 @@ export default function CharacterSheetTab({
       if (r.id !== resId) return r;
       const next = { ...r, ...patch };
       const maxNum = Math.max(1, Number(next.max) || 1);
+      const parsedNextCur = Number(next.current);
       next.max = maxNum;
-      next.current = Math.max(0, Math.min(maxNum, Number(next.current) ?? 0));
+      next.current = Math.max(0, Math.min(maxNum, Number.isFinite(parsedNextCur) ? parsedNextCur : 0));
       return next;
     });
     onUpdateChar({ classResources: updated });
@@ -239,6 +610,7 @@ export default function CharacterSheetTab({
 
     onUpdateChar({
       hpCurrent: restoredMaxHp,
+      hitDiceCurrent: charLevel,
       spellSlots: resetSlots,
       classResources: restoredResources,
       ...(exhaustionLevel > 0 ? { exhaustion: nextExhaustion } : {})
@@ -246,21 +618,33 @@ export default function CharacterSheetTab({
     const exhSuffix = exhaustionLevel > 0 ? ' Снят 1 ур. истощения.' : '';
     showToast(
       restoredCount > 0
-        ? `Долгий отдых завершён: хиты, ячейки и ресурсы класса (${restoredCount}) восстановлены!${exhSuffix}`
-        : `Долгий отдых завершён: хиты и ячейки заклинаний восстановлены!${exhSuffix}`
+        ? `Долгий отдых завершён: хиты, кости хитов, ячейки и ресурсы класса (${restoredCount}) восстановлены!${exhSuffix}`
+        : `Долгий отдых завершён: хиты, кости хитов и ячейки заклинаний восстановлены!${exhSuffix}`
     );
   };
 
-  const handleShortRest = () => {
-    const diceStr = String(activeChar.hitDice || '1d8').trim();
-    const match = diceStr.match(/(\d+)?\s*[dдк]\s*(\d+)/i);
-    const dieSides = match ? parseInt(match[2], 10) : 8;
-    const conMod = getModifier(activeChar.stats?.con);
-    const rolled = Math.floor(Math.random() * dieSides) + 1;
-    const healed = Math.max(1, rolled + conMod);
+  const openShortRestModal = () => {
     const curHp = Number(activeChar.hpCurrent) || 0;
-    const nextHp = Math.min(effectiveMaxHp, curHp + healed);
-    const actualHealed = nextHp - curHp;
+    const defaultCount = hitDiceRemaining > 0 && curHp < effectiveMaxHp ? 1 : 0;
+    setShortRestDiceCount(defaultCount);
+    setShortRestModalOpen(true);
+  };
+
+  const handleConfirmShortRest = (requestedCount) => {
+    const diceCount = Math.max(0, Math.min(hitDiceRemaining, Number(requestedCount) || 0));
+    const rolls = [];
+    let totalHealed = 0;
+
+    for (let i = 0; i < diceCount; i += 1) {
+      const r = rollSingleDie(hitDieSides);
+      rolls.push(r);
+      totalHealed += Math.max(0, r + conMod);
+    }
+
+    const curHp = Number(activeChar.hpCurrent) || 0;
+    const nextHp = Math.min(effectiveMaxHp, curHp + totalHealed);
+    const actualHealed = Math.max(0, nextHp - curHp);
+    const nextHitDice = Math.max(0, hitDiceRemaining - diceCount);
 
     const restoredShortResources = classResourcesList.map((r) =>
       r.resetOn === 'short' ? { ...r, current: Math.max(1, Number(r.max) || 1) } : r
@@ -269,21 +653,36 @@ export default function CharacterSheetTab({
       .filter((r) => r.resetOn === 'short' && r.current < r.max)
       .map((r) => r.name);
 
-    const patch = { classResources: restoredShortResources };
-    if (actualHealed > 0) {
-      patch.hpCurrent = nextHp;
-    }
+    const patch = {
+      classResources: restoredShortResources,
+      ...(diceCount > 0 ? { hitDiceCurrent: nextHitDice } : {}),
+      ...(actualHealed > 0 ? { hpCurrent: nextHp } : {})
+    };
     onUpdateChar(patch);
 
-    if (actualHealed > 0) {
-      onRoll(`Короткий отдых (кость хитов)`, `1d${dieSides}${formatMod(conMod)}`);
+    if (diceCount > 0) {
+      const totalConMod = conMod * diceCount;
+      const modStr =
+        totalConMod > 0 ? `+${totalConMod}` : totalConMod < 0 ? `${totalConMod}` : '';
+      const formula = `${diceCount}d${hitDieSides}${modStr}`;
+      onRoll(`Короткий отдых (${diceCount}×к${hitDieSides})`, formula, null, {
+        formula,
+        count: diceCount,
+        sides: hitDieSides,
+        rolls,
+        modifier: totalConMod,
+        total: totalHealed
+      });
     }
+
+    setShortRestModalOpen(false);
 
     const resSuffix =
       restoredShortNames.length > 0 ? ` Восстановлено: ${restoredShortNames.join(', ')}.` : '';
-    if (actualHealed > 0) {
+    if (diceCount > 0) {
+      const diceBreakdown = rolls.map((r) => `${r}${formatMod(conMod)}`).join(' + ');
       showToast(
-        `Короткий отдых: +${actualHealed} HP (${rolled} ${formatMod(conMod)}).${resSuffix}`
+        `Короткий отдых: потрачено костей ${diceCount}, восстановлено +${actualHealed} ХП (${diceBreakdown}).${resSuffix}`
       );
     } else {
       showToast(`Короткий отдых завершён.${resSuffix || ' Все доступные ресурсы уже полны.'}`);
@@ -390,11 +789,15 @@ export default function CharacterSheetTab({
       {charToDelete && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-rose-500/40 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
-            <h3 className="text-base font-serif font-bold text-rose-300">Подтверждение удаления персонажа</h3>
+            <h3 className="text-base font-serif font-bold text-rose-300">
+              Подтверждение удаления персонажа
+            </h3>
             <p className="text-xs font-serif sm:text-sm text-slate-300 leading-relaxed">
               Вы действительно хотите удалить персонажа{' '}
-              <strong className="text-amber-300">«{charToDelete.name || 'Безымянный'}»</strong>?
-              Это действие нельзя отменить.
+              <strong className="text-amber-300">
+                «{charToDelete.name || 'Безымянный'}»
+              </strong>
+              ? Это действие нельзя отменить.
             </p>
             <div className="flex justify-end gap-2 pt-2">
               <button
@@ -464,7 +867,44 @@ export default function CharacterSheetTab({
                     {activeChar.name || 'Герой'}
                   </div>
                 )}
-                <div className="w-24 h-24">
+                <div
+                  ref={heroPreviewRef}
+                  onMouseDown={(e) => {
+                    if (!activeChar.avatar) return;
+                    e.preventDefault();
+                    heroImageDragRef.current = {
+                      startX: e.clientX,
+                      startY: e.clientY,
+                      origX: heroImageDraft?.x ?? activeChar.tokenImageX ?? 0,
+                      origY: heroImageDraft?.y ?? activeChar.tokenImageY ?? 0,
+                      sizePx: e.currentTarget.clientWidth || 112
+                    };
+                    setIsDraggingHeroImage(true);
+                  }}
+                  onTouchStart={(e) => {
+                    if (!activeChar.avatar || !e.touches?.[0]) return;
+                    heroImageDragRef.current = {
+                      startX: e.touches[0].clientX,
+                      startY: e.touches[0].clientY,
+                      origX: heroImageDraft?.x ?? activeChar.tokenImageX ?? 0,
+                      origY: heroImageDraft?.y ?? activeChar.tokenImageY ?? 0,
+                      sizePx: e.currentTarget.clientWidth || 112
+                    };
+                    setIsDraggingHeroImage(true);
+                  }}
+                  title={
+                    activeChar.avatar
+                      ? 'Перетаскивайте портрет мышкой и крутите колёсико для масштаба'
+                      : 'Загрузите портрет героя в листе персонажа'
+                  }
+                  className={`w-28 h-28 flex items-center justify-center select-none ${
+                    activeChar.avatar
+                      ? isDraggingHeroImage
+                        ? 'cursor-grabbing'
+                        : 'cursor-grab'
+                      : ''
+                  }`}
+                >
                   <TokenFrameVisual
                     avatar={activeChar.avatar}
                     name={activeChar.name}
@@ -472,20 +912,24 @@ export default function CharacterSheetTab({
                     tokenFrame={activeChar.tokenFrame || 'default'}
                     customFrameUrl={activeChar.tokenCustomFrame || ''}
                     frameScale={activeChar.tokenFrameScale ?? 1}
-                    imageScale={activeChar.tokenImageScale ?? 1}
-                    imageX={activeChar.tokenImageX ?? 0}
-                    imageY={activeChar.tokenImageY ?? 0}
+                    imageScale={heroImageDraft?.scale ?? activeChar.tokenImageScale ?? 1}
+                    imageX={heroImageDraft?.x ?? activeChar.tokenImageX ?? 0}
+                    imageY={heroImageDraft?.y ?? activeChar.tokenImageY ?? 0}
+                    disableImageTransition={isDraggingHeroImage}
                     showHpBar={activeChar.tokenShowHp ?? true}
                     hpPct={Math.max(
                       0,
                       Math.min(100, ((activeChar.hpCurrent ?? 10) / (activeChar.hpMax || 10)) * 100)
                     )}
+                    sizeClass="w-24 h-24"
                     initialsClass="text-lg"
                   />
                 </div>
               </div>
-              <span className="relative z-10 text-[10px] text-slate-400 mt-1">
-                Так ваш токен видят все участники на боевом столе
+              <span className="relative z-10 text-[10px] text-slate-400 mt-1 text-center">
+                {activeChar.avatar
+                  ? 'Двигайте портрет в рамке мышкой и крутите колёсико для масштаба'
+                  : 'Так ваш токен видят все участники на боевом столе'}
               </span>
             </div>
 
@@ -524,7 +968,9 @@ export default function CharacterSheetTab({
                       </div>
                       <div className="min-w-0">
                         <div className="text-xs font-bold truncate">{frame.label}</div>
-                        <div className="text-[10px] text-slate-400 truncate">{frame.description}</div>
+                        <div className="text-[10px] text-slate-400 truncate">
+                          {frame.description}
+                        </div>
                       </div>
                     </button>
                   );
@@ -553,7 +999,9 @@ export default function CharacterSheetTab({
                 (activeChar.tokenFrame || 'default') !== 'none' && (
                   <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-semibold text-slate-300">Размер рамки</span>
+                      <span className="font-semibold text-slate-300">
+                        Размер рамки
+                      </span>
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-amber-300">
                           {Math.round((activeChar.tokenFrameScale ?? 1) * 100)}%
@@ -650,9 +1098,11 @@ export default function CharacterSheetTab({
                 </span>
                 <button
                   type="button"
-                  onClick={() =>
-                    onUpdateChar({ tokenImageScale: 1, tokenImageX: 0, tokenImageY: 0 })
-                  }
+                  onClick={() => {
+                    heroImageDraftRef.current = null;
+                    setHeroImageDraft(null);
+                    onUpdateChar({ tokenImageScale: 1, tokenImageX: 0, tokenImageY: 0 });
+                  }}
                   className="text-[11px] text-amber-400 hover:text-amber-300 flex items-center gap-1"
                 >
                   <RotateCcw className="w-3 h-3" /> Сброс
@@ -663,51 +1113,51 @@ export default function CharacterSheetTab({
                   <span className="w-20 text-slate-400 shrink-0">Приближение</span>
                   <input
                     type="range"
-                    min={1}
-                    max={2.2}
+                    min={0.55}
+                    max={2.6}
                     step={0.05}
-                    value={activeChar.tokenImageScale ?? 1}
+                    value={heroImageDraft?.scale ?? activeChar.tokenImageScale ?? 1}
                     onChange={(e) =>
                       onUpdateChar({ tokenImageScale: parseFloat(e.target.value) })
                     }
                     className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
                   />
                   <span className="w-10 text-right font-mono text-amber-300">
-                    {Number(activeChar.tokenImageScale ?? 1).toFixed(2)}×
+                    {Number(heroImageDraft?.scale ?? activeChar.tokenImageScale ?? 1).toFixed(2)}×
                   </span>
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="w-20 text-slate-400 shrink-0">Сдвиг X</span>
                   <input
                     type="range"
-                    min={-40}
-                    max={40}
-                    step={2}
-                    value={activeChar.tokenImageX ?? 0}
+                    min={-60}
+                    max={60}
+                    step={1}
+                    value={heroImageDraft?.x ?? activeChar.tokenImageX ?? 0}
                     onChange={(e) =>
                       onUpdateChar({ tokenImageX: parseInt(e.target.value, 10) })
                     }
                     className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
                   />
                   <span className="w-10 text-right font-mono text-slate-300">
-                    {activeChar.tokenImageX ?? 0}%
+                    {heroImageDraft?.x ?? activeChar.tokenImageX ?? 0}%
                   </span>
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="w-20 text-slate-400 shrink-0">Сдвиг Y</span>
                   <input
                     type="range"
-                    min={-40}
-                    max={40}
-                    step={2}
-                    value={activeChar.tokenImageY ?? 0}
+                    min={-60}
+                    max={60}
+                    step={1}
+                    value={heroImageDraft?.y ?? activeChar.tokenImageY ?? 0}
                     onChange={(e) =>
                       onUpdateChar({ tokenImageY: parseInt(e.target.value, 10) })
                     }
                     className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
                   />
                   <span className="w-10 text-right font-mono text-slate-300">
-                    {activeChar.tokenImageY ?? 0}%
+                    {heroImageDraft?.y ?? activeChar.tokenImageY ?? 0}%
                   </span>
                 </div>
               </div>
@@ -762,6 +1212,179 @@ export default function CharacterSheetTab({
         </div>
       )}
 
+      {shortRestModalOpen && (() => {
+        const curHp = Number(activeChar.hpCurrent) || 0;
+        const clampedCount = Math.max(0, Math.min(hitDiceRemaining, shortRestDiceCount));
+        const minPerDie = Math.max(0, 1 + conMod);
+        const maxPerDie = Math.max(0, hitDieSides + conMod);
+        const minTotalHeal = clampedCount * minPerDie;
+        const maxTotalHeal = clampedCount * maxPerDie;
+        const shortRestSpendableResources = classResourcesList.filter(
+          (r) => r.resetOn === 'short' && r.current < r.max
+        );
+        const quickOptions = Array.from(
+          new Set([0, 1, 2, 3, 5, hitDiceRemaining].filter((n) => n >= 0 && n <= hitDiceRemaining))
+        ).sort((a, b) => a - b);
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setShortRestModalOpen(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-slate-900 border border-orange-500/40 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 font-serif"
+            >
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
+                <div className="flex items-center gap-2">
+                  <Flame className="w-4 h-4 text-orange-400" />
+                  <h4 className="text-sm font-bold text-orange-300">Короткий отдых</h4>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShortRestModalOpen(false)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+                  <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
+                    Хиты
+                  </span>
+                  <span className="text-base font-extrabold font-mono text-rose-300">
+                    {curHp}/{effectiveMaxHp}
+                  </span>
+                </div>
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+                  <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
+                    Кости хитов
+                  </span>
+                  <span className="text-base font-extrabold font-mono text-amber-300">
+                    {hitDiceRemaining}/{charLevel}{' '}
+                    <span className="text-xs text-slate-400">к{hitDieSides}</span>
+                  </span>
+                </div>
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+                  <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
+                    Мод. ТЕЛ
+                  </span>
+                  <span className="text-base font-extrabold font-mono text-emerald-300">
+                    {formatMod(conMod)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-200">
+                    Сколько костей хитов бросить?
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    Доступно: <strong className="text-amber-300 font-mono">{hitDiceRemaining}</strong>
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setShortRestDiceCount(Math.max(0, clampedCount - 1))}
+                    disabled={clampedCount <= 0}
+                    className="w-10 h-10 rounded-xl bg-slate-900 border border-slate-700 text-lg font-mono font-bold text-slate-200 hover:border-orange-400 disabled:opacity-35 transition-colors"
+                  >
+                    −
+                  </button>
+                  <div className="min-w-[120px] text-center px-4 py-2 rounded-xl bg-slate-900 border border-orange-500/35">
+                    <span className="text-xl font-extrabold font-mono text-orange-300">
+                      {clampedCount}
+                    </span>
+                    <span className="text-xs font-mono text-slate-400 ml-1.5">
+                      × к{hitDieSides}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShortRestDiceCount(Math.min(hitDiceRemaining, clampedCount + 1))}
+                    disabled={clampedCount >= hitDiceRemaining}
+                    className="w-10 h-10 rounded-xl bg-slate-900 border border-slate-700 text-lg font-mono font-bold text-slate-200 hover:border-orange-400 disabled:opacity-35 transition-colors"
+                  >
+                    +
+                  </button>
+                </div>
+
+                {hitDiceRemaining > 0 && (
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    {quickOptions.map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => setShortRestDiceCount(n)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold border transition-colors ${
+                          clampedCount === n
+                            ? 'bg-orange-500/20 border-orange-400 text-orange-200'
+                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+                        }`}
+                      >
+                        {n === hitDiceRemaining && n > 1 ? `Все (${n})` : n}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="pt-2 border-t border-slate-800/80 text-center space-y-1">
+                  {clampedCount > 0 ? (
+                    <>
+                      <p className="text-xs text-slate-300 font-mono">
+                        Формула: <strong className="text-amber-300">{clampedCount}к{hitDieSides}</strong>{' '}
+                        + {clampedCount} × ({formatMod(conMod)} ТЕЛ)
+                      </p>
+                      <p className="text-[11px] text-emerald-300">
+                        Восстановление: {minTotalHeal}–{maxTotalHeal} ХП (модификатор к каждой кости)
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-[11px] text-slate-400">
+                      {hitDiceRemaining === 0
+                        ? 'Кости хитов исчерпаны — восстановятся после долгого отдыха.'
+                        : 'Кости хитов не тратятся. Восстановятся только ресурсы короткого отдыха.'}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {shortRestSpendableResources.length > 0 && (
+                <div className="bg-emerald-950/30 border border-emerald-500/30 text-emerald-200 rounded-xl px-3 py-2 text-[11px]">
+                  Восстановятся ресурсы:{' '}
+                  <strong>{shortRestSpendableResources.map((r) => r.name).join(', ')}</strong>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShortRestModalOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200"
+                >
+                  Отмена
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleConfirmShortRest(clampedCount)}
+                  className="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold text-xs flex items-center gap-1.5"
+                >
+                  <Flame className="w-3.5 h-3.5" />
+                  {clampedCount > 0
+                    ? `Бросить ${clampedCount}к${hitDieSides} и отдохнуть`
+                    : 'Завершить короткий отдых'}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       <div className="relative overflow-hidden bg-slate-900 border border-amber-500/30 rounded-2xl p-4 sm:p-5 shadow-xl">
         {/* Основной фон панели и плавное размытие левой стороны */}
         <img
@@ -784,6 +1407,7 @@ export default function CharacterSheetTab({
           aria-hidden="true"
           className="absolute inset-0 bg-gradient-to-r from-slate-950/80 via-slate-950/55 to-slate-950/40 pointer-events-none"
         />
+        <LevelUpArrowsOverlay animKey={levelUpAnimKey} />
 
         <div className="relative z-10 flex flex-col sm:flex-row gap-5 items-start sm:items-center">
           <div className="flex flex-col items-start gap-2 shrink-0">
@@ -808,9 +1432,9 @@ export default function CharacterSheetTab({
                   type="button"
                   onClick={() => setHeroSelectorOpen(true)}
                   title="Сменить или создать героя"
-                  className="px-2 py-1.5 rounded-xl bg-slate-950/80 hover:bg-slate-900 border border-amber-400/40 hover:border-amber-400 text-amber-200 hover:text-amber-100 shadow transition-colors flex items-center gap-1.5 text-[11px] font-bold backdrop-blur-sm"
+                  className="p-1 bg-transparent border-0 text-amber-200 hover:text-amber-100 drop-shadow transition-colors flex items-center gap-1.5 text-[11px] font-bold focus:outline-none"
                 >
-                  <Users className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <Users className="w-4 h-4 text-amber-400 shrink-0" />
                   <span className="tabular-nums">{characters.length}</span>
                 </button>
 
@@ -819,7 +1443,7 @@ export default function CharacterSheetTab({
                     type="button"
                     onClick={() => setTokenSettingsOpen(true)}
                     title="Настройка отображения токена на боевом столе"
-                    className="p-2 rounded-xl bg-slate-950/80 hover:bg-slate-900 border border-slate-700 hover:border-amber-500/60 text-slate-300 hover:text-amber-300 shadow transition-colors flex items-center justify-center backdrop-blur-sm"
+                    className="p-1 bg-transparent border-0 text-slate-300 hover:text-amber-300 drop-shadow transition-colors flex items-center justify-center focus:outline-none"
                   >
                     <Settings className="w-4 h-4" />
                   </button>
@@ -836,88 +1460,218 @@ export default function CharacterSheetTab({
             </span>
           </div>
 
-          <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 w-full">
-            <div className="sm:col-span-2">
-              <label className="text-[11px] uppercase tracking-wider font-serif text-slate-200 drop-shadow">Имя Персонажа</label>
-              <input
-                type="text"
-                value={activeChar.name || ''}
-                onChange={(e) => onUpdateChar({ name: e.target.value })}
-                className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 text-base font-bold text-amber-300 focus:outline-none focus:border-amber-500"
-              />
-            </div>
+          <div className="flex-1 flex flex-col gap-1.5 w-full min-w-0">
+            <input
+              type="text"
+              placeholder="Имя персонажа"
+              aria-label="Имя персонажа"
+              title="Имя персонажа"
+              value={activeChar.name || ''}
+              onChange={(e) => onUpdateChar({ name: e.target.value })}
+              className="w-full px-2 py-1 rounded-lg bg-transparent border-0 text-lg sm:text-xl font-bold text-amber-300 placeholder:text-amber-200/85 placeholder:font-semibold drop-shadow focus:outline-none focus:bg-slate-950/25 transition-colors"
+            />
 
-            <div>
-              <label className="text-[11px] uppercase tracking-wider font-serif text-slate-200 drop-shadow">Раса / Народ</label>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-1 w-full">
               <input
                 type="text"
+                placeholder="Раса / Народ"
+                aria-label="Раса / Народ"
+                title="Раса / Народ"
                 value={activeChar.race || ''}
                 onChange={(e) => onUpdateChar({ race: e.target.value })}
-                className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 text-sm text-slate-100 focus:outline-none focus:border-amber-500"
+                className="w-full px-2 py-1 rounded-lg bg-transparent border-0 text-sm text-slate-100 placeholder:text-slate-100/85 drop-shadow focus:outline-none focus:bg-slate-950/25 transition-colors"
               />
-            </div>
 
-            <div>
-              <label className="text-[11px] uppercase tracking-wider font-serif text-slate-200 drop-shadow">Класс</label>
               <input
                 type="text"
+                placeholder="Класс"
+                aria-label="Класс"
+                title="Класс"
                 value={activeChar.className || ''}
                 onChange={(e) => onUpdateChar({ className: e.target.value })}
-                className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 text-sm text-slate-100 focus:outline-none focus:border-amber-500"
+                className="w-full px-2 py-1 rounded-lg bg-transparent border-0 text-sm text-slate-100 placeholder:text-slate-100/85 drop-shadow focus:outline-none focus:bg-slate-950/25 transition-colors"
               />
-            </div>
 
-            <div>
-              <label className="text-[11px] uppercase tracking-wider font-serif text-slate-200 drop-shadow">Уровень</label>
               <input
                 type="text"
-                inputMode="numeric"
-                value={activeChar.level ?? ''}
-                onFocus={(e) => e.target.select()}
-                onChange={(e) => {
-                  const raw = e.target.value.replace(/\D/g, '');
-                  if (raw === '') {
-                    onUpdateChar({ level: '' });
-                    return;
-                  }
-                  onUpdateChar({ level: Math.max(1, Math.min(20, parseInt(raw, 10))) });
-                }}
-                onBlur={() => {
-                  if (!activeChar.level) onUpdateChar({ level: 1 });
-                }}
-                className="w-full mt-1 px-3 py-1.5 rounded-xl bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 text-sm font-mono font-serif font-bold text-amber-400 focus:outline-none focus:border-amber-500"
-              />
-            </div>
-
-            <div>
-              <label className="text-[11px] uppercase tracking-wider font-serif text-slate-200 drop-shadow">Предыстория</label>
-              <input
-                type="text"
+                placeholder="Предыстория"
+                aria-label="Предыстория"
+                title="Предыстория"
                 value={activeChar.background || ''}
                 onChange={(e) => onUpdateChar({ background: e.target.value })}
-                className="w-full mt-1 px-3 py-1.5 rounded-xl bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 font-serif text-sm text-slate-100 focus:outline-none focus:border-amber-500"
+                className="w-full px-2 py-1 rounded-lg bg-transparent border-0 font-serif text-sm text-slate-100 placeholder:text-slate-100/85 drop-shadow focus:outline-none focus:bg-slate-950/25 transition-colors"
               />
-            </div>
 
-            <div>
-              <label className="text-[11px] uppercase tracking-wider font-serif text-slate-200 drop-shadow">Мировоззрение</label>
               <input
                 type="text"
+                placeholder="Мировоззрение"
+                aria-label="Мировоззрение"
+                title="Мировоззрение"
                 value={activeChar.alignment || ''}
                 onChange={(e) => onUpdateChar({ alignment: e.target.value })}
-                className="w-full mt-1 px-3 py-1.5 rounded-xl bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 text-sm text-slate-100 focus:outline-none focus:border-amber-500"
+                className="w-full px-2 py-1 rounded-lg bg-transparent border-0 text-sm text-slate-100 placeholder:text-slate-100/85 drop-shadow focus:outline-none focus:bg-slate-950/25 transition-colors"
               />
             </div>
 
-            <div className="bg-slate-950/80 backdrop-blur-sm border border-amber-500/35 rounded-xl px-3 py-1.5 flex flex-col justify-center">
-              <span className="text-[10px] uppercase tracking-wider font-serif text-slate-300">Бонус Мастерства</span>
-              <span className="text-lg font-extrabold text-amber-400 font-mono">
-                {formatMod(profBonus)}
+            <button
+              type="button"
+              onClick={() => {
+                setXpAddInput('100');
+                setXpModalOpen(true);
+              }}
+              title="Нажмите, чтобы добавить опыт или поднять уровень"
+              className="w-full px-2 py-1 rounded-lg bg-transparent hover:bg-slate-950/25 border-0 flex items-center gap-3 text-left transition-colors group cursor-pointer"
+            >
+              <span className="text-xs font-serif font-bold text-amber-300 group-hover:text-amber-200 whitespace-nowrap drop-shadow shrink-0">
+                Ур. {charLevel}
               </span>
-            </div>
+              <div className="flex-1 h-1.5 rounded-full bg-slate-950/55 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-200 transition-all duration-300"
+                  style={{ width: `${xpInfo.pct}%` }}
+                />
+              </div>
+              <span className="text-[11px] font-mono text-slate-100/90 group-hover:text-amber-200 whitespace-nowrap drop-shadow shrink-0">
+                {xpInfo.isMaxLevel
+                  ? `Макс. ур. • ${xpInfo.xp.toLocaleString('ru-RU')} XP`
+                  : `${xpInfo.xp.toLocaleString('ru-RU')} / ${xpInfo.nextThreshold.toLocaleString('ru-RU')} XP`}
+              </span>
+            </button>
           </div>
         </div>
       </div>
+
+      {xpModalOpen &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setXpModalOpen(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative overflow-hidden bg-slate-900 border border-amber-500/40 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 font-serif"
+            >
+              <LevelUpArrowsOverlay animKey={levelUpAnimKey} />
+              <div className="relative z-10 flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
+                <div className="flex items-center gap-2">
+                  <Award className="w-4 h-4 text-amber-400" />
+                  <h4 className="text-sm font-bold text-amber-300">Уровень и опыт</h4>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setXpModalOpen(false)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
+                      Текущий уровень
+                    </span>
+                    <span className="text-xl font-extrabold text-amber-300 font-mono">
+                      {charLevel}{' '}
+                      <span className="text-xs font-normal text-slate-400">/ 20</span>
+                    </span>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
+                      Опыт
+                    </span>
+                    <span className="text-sm font-bold font-mono text-slate-100">
+                      {xpInfo.isMaxLevel
+                        ? `${xpInfo.xp.toLocaleString('ru-RU')} XP`
+                        : `${xpInfo.xp.toLocaleString('ru-RU')} / ${xpInfo.nextThreshold.toLocaleString('ru-RU')} XP`}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="h-2 rounded-full bg-slate-900 border border-slate-800 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-200 transition-all duration-300"
+                    style={{ width: `${xpInfo.pct}%` }}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between text-[11px] text-slate-400">
+                  <span>
+                    {xpInfo.isMaxLevel
+                      ? 'Достигнут максимальный уровень (20)'
+                      : `До ${charLevel + 1} уровня: ${xpInfo.remaining.toLocaleString('ru-RU')} XP`}
+                  </span>
+                  <span className="font-mono text-amber-400/90">{Math.round(xpInfo.pct)}%</span>
+                </div>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const val = parseInt(xpAddInput, 10);
+                  if (!Number.isFinite(val) || val === 0) return;
+                  handleAddXp(val);
+                }}
+                className="bg-slate-950/75 border border-slate-800 rounded-xl p-3.5 space-y-2.5"
+              >
+                <span className="text-xs font-semibold text-slate-200 block">
+                  Добавить опыт
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {[25, 50, 100, 250, 500, 1000].map((amt) => (
+                    <button
+                      key={amt}
+                      type="button"
+                      onClick={() => handleAddXp(amt)}
+                      className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-amber-500/20 border border-slate-700 hover:border-amber-400/60 text-xs font-mono font-bold text-amber-300 transition-colors"
+                    >
+                      +{amt}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2 pt-1">
+                  <input
+                    type="number"
+                    placeholder="Количество XP"
+                    value={xpAddInput}
+                    onChange={(e) => setXpAddInput(e.target.value)}
+                    className="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-mono text-slate-100 focus:outline-none focus:border-amber-500"
+                  />
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Добавить опыт
+                  </button>
+                </div>
+              </form>
+
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => handleStepLevel(-1)}
+                  disabled={charLevel <= 1}
+                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-xs font-semibold text-slate-300"
+                >
+                  −1 уровень
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleStepLevel(1)}
+                  disabled={charLevel >= 20}
+                  className="flex-1 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  {charLevel >= 20
+                    ? 'Максимальный уровень'
+                    : `Поднять уровень (${charLevel} → ${charLevel + 1})`}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 border border-slate-800 rounded-2xl p-2">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -929,7 +1683,7 @@ export default function CharacterSheetTab({
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
             }`}
           >
-            <Shield className="w-4 h-4 font-serif" /> Характеристики и Бой
+            <Shield className="w-4 h-4 font-serif" /> Характеристики
           </button>
 
           <button
@@ -977,9 +1731,9 @@ export default function CharacterSheetTab({
 
           <button
             type="button"
-            onClick={handleShortRest}
+            onClick={openShortRestModal}
             className="px-1.5 py-1 bg-transparent border-0 flex items-center gap-1.5 text-xs font-serif font-semibold text-slate-300 hover:text-orange-300 hover:drop-shadow-[0_0_8px_rgba(251,146,60,0.65)] transition-all hover:scale-105 active:scale-95"
-            title="Потратить кость хитов (1к + мод. ТЕЛ) и восстановить ресурсы короткого отдыха"
+            title="Выбрать количество костей хитов (к каждой добавляется мод. ТЕЛ) и восстановить ресурсы короткого отдыха"
           >
             <svg
               viewBox="0 0 24 24"
@@ -1002,7 +1756,7 @@ export default function CharacterSheetTab({
             type="button"
             onClick={handleLongRest}
             className="px-1.5 py-1 bg-transparent border-0 flex items-center gap-1.5 text-xs font-serif font-semibold text-slate-300 hover:text-indigo-200 hover:drop-shadow-[0_0_8px_rgba(165,180,252,0.65)] transition-all hover:scale-105 active:scale-95"
-            title="Восстановить все хиты, ячейки заклинаний и ресурсы класса"
+            title="Восстановить все хиты, кости хитов, ячейки заклинаний и ресурсы класса"
           >
             <BedDouble className="w-4 h-4 shrink-0 text-indigo-300" />
             <span>Долгий отдых</span>
@@ -1013,7 +1767,10 @@ export default function CharacterSheetTab({
       {sheetSubTab === 'spells' && (
         <div className="space-y-6 font-serif">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div ref={spellAbilityRef} className="relative bg-slate-900 border border-purple-500/30 rounded-2xl p-4">
+            <div
+              ref={spellAbilityRef}
+              className="relative bg-slate-900 border border-purple-500/30 rounded-2xl p-4"
+            >
               <label className="text-[11px] uppercase tracking-wider text-slate-400 font-serif block mb-1.5">
                 Базовая характеристика заклинаний
               </label>
@@ -1033,8 +1790,12 @@ export default function CharacterSheetTab({
                       className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-950/80 border border-slate-800 hover:border-purple-500/50 text-left flex items-center justify-between gap-2 transition-all shadow-inner"
                     >
                       <div className="min-w-0">
-                        <div className="text-sm font-bold text-purple-300 truncate">{currentOpt.title}</div>
-                        <div className="text-[10px] text-slate-500 truncate">{currentOpt.sub}</div>
+                        <div className="text-sm font-bold text-purple-300 truncate">
+                          {currentOpt.title}
+                        </div>
+                        <div className="text-[10px] text-slate-500 truncate">
+                          {currentOpt.sub}
+                        </div>
                       </div>
                       <svg
                         className={`w-4 h-4 text-purple-400 shrink-0 transition-transform duration-200 ${
@@ -1071,7 +1832,9 @@ export default function CharacterSheetTab({
                             >
                               <div className="min-w-0">
                                 <div className="text-xs font-bold truncate">{opt.title}</div>
-                                <div className="text-[10px] text-slate-400 truncate">{opt.sub}</div>
+                                <div className="text-[10px] text-slate-400 truncate">
+                                  {opt.sub}
+                                </div>
                               </div>
                               {isSelected && <Check className="w-4 h-4 text-purple-300 shrink-0" />}
                             </button>
@@ -1112,7 +1875,7 @@ export default function CharacterSheetTab({
           </div>
 
           <div className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between flex-wrap gap-2">
               <h4 className="text-xs font-bold uppercase tracking-wider text-purple-300 flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-purple-400" /> Ячейки заклинаний по кругам
               </h4>
@@ -1429,13 +2192,19 @@ export default function CharacterSheetTab({
                         <div className="text-xs font-mono text-amber-300">
                           Эффект / Урон: <span className="font-bold">{sp.damageDice}</span>
                           {sp.isAttack && spellAbilityKey !== 'none' && (
-                            <span className="text-slate-400 ml-2">(Атака {formatMod(spellAttackBonus)})</span>
+                            <span className="text-slate-400 ml-2">
+                              (Атака {formatMod(spellAttackBonus)})
+                            </span>
                           )}
                         </div>
                       )}
 
                       <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-line">
-                        {sp.description}
+                        <DiceFormulaText
+                          text={sp.description}
+                          onRoll={onRoll}
+                          rollLabel={sp.name}
+                        />
                       </p>
                     </div>
                   </div>
@@ -1447,7 +2216,7 @@ export default function CharacterSheetTab({
 
       {sheetSubTab === 'story' && (
         <div className="space-y-5 font-serif">
-          <div className="bg-slate-900 border border-amber-500/30 rounded-2xl p-5 space-y-3">
+          <div className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
               <User className="w-4 h-4" /> Описание внешности персонажа
             </h3>
@@ -1460,7 +2229,10 @@ export default function CharacterSheetTab({
                 { key: 'skin', label: 'Кожа', placeholder: 'Смуглая' },
                 { key: 'hair', label: 'Волосы', placeholder: 'Чёрные' }
               ].map((field) => (
-                <div key={field.key} className="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5">
+                <div
+                  key={field.key}
+                  className="bg-slate-950/75 border border-slate-800/85 rounded-xl p-2.5"
+                >
                   <label className="text-[10px] uppercase tracking-wider text-slate-400 block mb-1">
                     {field.label}
                   </label>
@@ -1493,7 +2265,7 @@ export default function CharacterSheetTab({
                   placeholder="Владение инструментами кузнеца, воровскими инструментами, щитами..."
                   value={activeChar.otherProficiencies || ''}
                   onChange={(e) => onUpdateChar({ otherProficiencies: e.target.value })}
-                  className="w-full p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-sky-500"
+                  className="w-full p-3 rounded-xl bg-slate-950/70 border border-slate-800/85 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-sky-500"
                 />
               </div>
 
@@ -1506,7 +2278,7 @@ export default function CharacterSheetTab({
                   placeholder="Общий, Эльфийский, Дварфийский..."
                   value={activeChar.languages || ''}
                   onChange={(e) => onUpdateChar({ languages: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-sky-500"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800/85 text-xs text-slate-200 focus:outline-none focus:border-sky-500"
                 />
               </div>
             </div>
@@ -1521,7 +2293,7 @@ export default function CharacterSheetTab({
                   placeholder="Гильдии, ордена, покровители, верные спутники..."
                   value={activeChar.allies || ''}
                   onChange={(e) => onUpdateChar({ allies: e.target.value })}
-                  className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-emerald-500"
+                  className="w-full p-2.5 rounded-xl bg-slate-950/70 border border-slate-800/85 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-emerald-500"
                 />
               </div>
 
@@ -1534,7 +2306,7 @@ export default function CharacterSheetTab({
                   placeholder="Личные квесты, долгосрочные амбиции и текущие задачи..."
                   value={activeChar.goals || ''}
                   onChange={(e) => onUpdateChar({ goals: e.target.value })}
-                  className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-emerald-500"
+                  className="w-full p-2.5 rounded-xl bg-slate-950/70 border border-slate-800/85 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-emerald-500"
                 />
               </div>
             </div>
@@ -1558,7 +2330,7 @@ export default function CharacterSheetTab({
                 onUpdateChar({ backstory: e.target.value });
               }}
               placeholder="Напишите историю жизни вашего героя, его прошлое, поворотные события и причину, по которой он отправился в путь..."
-              className="w-full min-h-[200px] p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-slate-200 leading-relaxed resize-y overflow-hidden focus:outline-none focus:border-amber-500"
+              className="w-full min-h-[200px] p-3.5 rounded-xl bg-slate-950/70 border border-slate-800/85 text-sm text-slate-200 leading-relaxed resize-y overflow-hidden focus:outline-none focus:border-amber-500"
             />
           </div>
         </div>
@@ -1567,12 +2339,6 @@ export default function CharacterSheetTab({
       {sheetSubTab === 'main' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-5 space-y-3.5">
-            <div className="flex items-center justify-between px-1">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400">
-                Характеристики, Спасброски и Навыки
-              </h3>
-            </div>
-
             {ABILITIES.map((ab) => {
               const score = activeChar.stats?.[ab.key] ?? 10;
               const mod = getModifier(score);
@@ -1583,7 +2349,7 @@ export default function CharacterSheetTab({
               return (
                 <div
                   key={ab.key}
-                  className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 hover:border-amber-500/35 rounded-2xl p-3.5 flex gap-3.5 transition-all"
+                  className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-3.5 flex gap-3.5"
                 >
                   <div className="w-24 shrink-0 bg-slate-950/90 border border-slate-800/90 rounded-xl p-2.5 flex flex-col items-center justify-center text-center">
                     <span className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
@@ -1591,7 +2357,7 @@ export default function CharacterSheetTab({
                     </span>
                     <button
                       onClick={() => onRoll(`Проверка: ${ab.label}`, `1d20${formatMod(mod)}`)}
-                      className="my-1 text-2xl font-extrabold text-amber-400 hover:scale-110 transition-transform font-mono"
+                      className="my-1 text-2xl font-extrabold text-amber-400 hover:text-amber-300 transition-colors cursor-pointer font-mono"
                       title={`Бросить проверку: ${ab.label}`}
                     >
                       {formatMod(mod)}
@@ -1612,12 +2378,13 @@ export default function CharacterSheetTab({
                   <div className="flex-1 flex flex-col justify-center space-y-1.5 min-w-0">
                     <div className="flex items-center justify-between px-2.5 py-1 rounded-xl bg-slate-950/80 border border-slate-800/80">
                       <button
+                        type="button"
                         onClick={() => toggleSaveProf(ab.key)}
-                        className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center transition-colors shrink-0 ${
-                          isSaveProf ? 'bg-amber-500 border-amber-400' : 'border-slate-600 hover:border-slate-400'
-                        }`}
-                        title="Владение спасброском"
-                      />
+                        className="group/prof w-4 h-4 flex items-center justify-center shrink-0 transition-transform active:scale-90"
+                        title={isSaveProf ? 'Владение спасброском (нажмите, чтобы снять)' : 'Владение спасброском'}
+                      >
+                        <ProficiencyDiamondIcon level={isSaveProf ? 1 : 0} />
+                      </button>
                       <span className="text-xs font-semibold text-slate-300 flex-1 ml-2 truncate">
                         Спасбросок
                       </span>
@@ -1640,20 +2407,21 @@ export default function CharacterSheetTab({
                           return (
                             <div
                               key={sk.key}
-                              className="flex items-center justify-between px-2.5 py-1 rounded-lg hover:bg-slate-800/60 transition-colors"
+                              className="flex items-center justify-between px-2.5 py-1 rounded-lg"
                             >
                               <button
+                                type="button"
                                 onClick={() => cycleSkillProf(sk.key)}
-                                title="Нажмите: Нет → Владение → Компетентность (x2)"
-                                className={`w-4 h-4 rounded-full border flex items-center justify-center text-[9px] font-bold transition-all shrink-0 ${
+                                title={
                                   profLevel === 2
-                                    ? 'bg-purple-500 border-purple-300 text-white'
+                                    ? 'Компетентность (×2 к бонусу мастерства)'
                                     : profLevel === 1
-                                    ? 'bg-amber-500 border-amber-300 text-slate-950'
-                                    : 'border-slate-600 hover:border-slate-400'
-                                }`}
+                                    ? 'Владение навыком (нажмите для компетентности ×2)'
+                                    : 'Нет владения (нажмите: Нет → Владение → Компетентность)'
+                                }
+                                className="group/prof w-4 h-4 flex items-center justify-center shrink-0 transition-transform active:scale-90"
                               >
-                                {profLevel === 2 ? '2' : profLevel === 1 ? '✓' : ''}
+                                <ProficiencyDiamondIcon level={profLevel} />
                               </button>
 
                               <span className="text-xs text-slate-200 flex-1 ml-2 truncate">
@@ -1680,37 +2448,66 @@ export default function CharacterSheetTab({
               );
             })}
 
-            <div className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-3.5 space-y-2 shadow-md">
+            <div className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-3.5 space-y-2.5 shadow-md">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-400">
                 <Eye className="w-3.5 h-3.5 shrink-0" />
                 <span>Пассивные чувства</span>
               </div>
 
-              <div className="space-y-1.5 text-xs">
-                <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-800/90">
-                  <span className="text-slate-200 font-medium">Пассивная Мудрость (Внимательность)</span>
-                  <span className="px-2.5 py-0.5 rounded-lg bg-slate-900 border border-amber-500/35 font-mono text-sm font-extrabold text-amber-400">
-                    {passivePerception}
-                  </span>
-                </div>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  {
+                    key: 'perception',
+                    label: 'Пассивная Мудрость (Внимательность)',
+                    value: passivePerception,
+                    icon: Eye,
+                    iconColor: 'text-amber-300',
+                    borderClass: 'border-amber-500/30 hover:border-amber-400/60'
+                  },
+                  {
+                    key: 'insight',
+                    label: 'Пассивная Мудрость (Проницательность)',
+                    value: passiveInsight,
+                    icon: Brain,
+                    iconColor: 'text-purple-300',
+                    borderClass: 'border-purple-500/30 hover:border-purple-400/60'
+                  },
+                  {
+                    key: 'investigation',
+                    label: 'Пассивный Интеллект (Анализ)',
+                    value: passiveInvestigation,
+                    icon: Search,
+                    iconColor: 'text-sky-300',
+                    borderClass: 'border-sky-500/30 hover:border-sky-400/60'
+                  }
+                ].map((sense) => {
+                  const SenseIcon = sense.icon;
+                  return (
+                    <div
+                      key={sense.key}
+                      tabIndex={0}
+                      title={sense.label}
+                      aria-label={`${sense.label}: ${sense.value}`}
+                      className={`group relative flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl bg-slate-950/90 border transition-colors cursor-help focus:outline-none ${sense.borderClass}`}
+                    >
+                      <SenseIcon className={`w-5 h-5 ${sense.iconColor}`} />
+                      <span className="font-mono tabular-nums text-base font-extrabold text-amber-300 leading-none">
+                        {sense.value}
+                      </span>
 
-                <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-800/90">
-                  <span className="text-slate-200 font-medium">Пассивная Мудрость (Проницательность)</span>
-                  <span className="px-2.5 py-0.5 rounded-lg bg-slate-900 border border-amber-500/35 font-mono text-sm font-extrabold text-amber-400">
-                    {passiveInsight}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-800/90">
-                  <span className="text-slate-200 font-medium">Пассивный Интеллект (Анализ)</span>
-                  <span className="px-2.5 py-0.5 rounded-lg bg-slate-900 border border-amber-500/35 font-mono text-sm font-extrabold text-amber-400">
-                    {passiveInvestigation}
-                  </span>
-                </div>
+                      <div
+                        role="tooltip"
+                        className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2.5 py-1.5 rounded-lg bg-slate-950/95 border border-amber-400/40 shadow-xl text-[11px] font-serif font-semibold text-slate-100 whitespace-nowrap z-30"
+                      >
+                        {sense.label}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
-            <div className="bg-slate-900/5 backdrop-blur-xl border border-emerald-500/35 rounded-2xl p-3.5 space-y-2 shadow-md">
+            <div className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-3.5 space-y-2 shadow-md">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-400">
                   <Navigation className="w-3.5 h-3.5 shrink-0" />
@@ -1779,7 +2576,7 @@ export default function CharacterSheetTab({
                     onBlur={() => {
                       if (activeChar.ac === '') onUpdateChar({ ac: 10 });
                     }}
-                    className="w-14 mt-1 text-center text-lg font-extrabold bg-slate-950 border border-slate-800 rounded-lg py-0.5 text-sky-300 font-mono focus:outline-none focus:border-sky-500"
+                    className="w-14 mt-1 text-center text-lg font-extrabold bg-transparent border-0 rounded-lg py-0.5 text-sky-300 font-mono focus:outline-none focus:bg-slate-950/30 transition-colors"
                   />
                 </div>
 
@@ -1794,7 +2591,7 @@ export default function CharacterSheetTab({
                         getModifier(activeChar.stats?.dex) + (Number(activeChar.initiativeBonus) || 0);
                       onRoll('Инициатива', `1d20${formatMod(initTotal)}`);
                     }}
-                    className="mt-1 text-lg font-extrabold text-amber-400 hover:scale-105 transition-transform font-mono py-0.5"
+                    className="mt-1 text-lg font-extrabold text-amber-400 hover:text-amber-300 transition-colors cursor-pointer font-mono py-0.5"
                     title="Бросить инициативу"
                   >
                     {formatMod(
@@ -1821,7 +2618,7 @@ export default function CharacterSheetTab({
                       onBlur={() => {
                         if (activeChar.speed === '') onUpdateChar({ speed: 30 });
                       }}
-                      className="w-14 text-center text-lg font-extrabold bg-slate-950 border border-slate-800 rounded-lg py-0.5 text-emerald-300 font-mono focus:outline-none focus:border-emerald-500"
+                      className="w-14 text-center text-lg font-extrabold bg-transparent border-0 rounded-lg py-0.5 text-emerald-300 font-mono focus:outline-none focus:bg-slate-950/30 transition-colors"
                     />
                     <span className="text-[10px] text-slate-500">фт.</span>
                   </div>
@@ -1851,17 +2648,7 @@ export default function CharacterSheetTab({
                 </div>
               </div>
 
-              <div
-                className={`rounded-xl px-3.5 py-2.5 border space-y-2 transition-all ${
-                  exhaustionLevel >= 5
-                    ? 'bg-rose-950/30 border-rose-500/50 shadow-sm shadow-rose-500/10'
-                    : exhaustionLevel >= 3
-                    ? 'bg-orange-950/25 border-orange-500/45 shadow-sm shadow-orange-500/10'
-                    : exhaustionLevel >= 1
-                    ? 'bg-amber-950/25 border-amber-500/45 shadow-sm shadow-amber-500/10'
-                    : 'bg-slate-900/60 border-slate-800'
-                }`}
-              >
+              <div className="rounded-xl px-3.5 py-2.5 bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 space-y-2 transition-all">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     {exhaustionLevel >= 5 ? (
@@ -1926,11 +2713,7 @@ export default function CharacterSheetTab({
                   </div>
                 </div>
 
-                {exhaustionLevel === 0 ? (
-                  <p className="text-[10px] text-slate-500 leading-snug">
-                    Нет истощения — выберите уровень 1–6 (эффекты суммируются)
-                  </p>
-                ) : (
+                {exhaustionLevel > 0 && (
                   <div className="space-y-1 pt-1.5 border-t border-slate-800/70">
                     {EXHAUSTION_LEVELS.filter((item) => item.level <= exhaustionLevel).map((item) => (
                       <div
@@ -1964,16 +2747,19 @@ export default function CharacterSheetTab({
                 const hpTheme =
                   hpRatio > 0.66
                     ? {
-                        iconWrap: 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400',
+                        iconWrap:
+                          'bg-emerald-500/25 border-emerald-400/75 text-emerald-300 shadow-[0_0_14px_rgba(52,211,153,0.3)]',
                         input: 'border-emerald-500/45 text-emerald-300 focus:border-emerald-400'
                       }
                     : hpRatio > 0.33
                     ? {
-                        iconWrap: 'bg-amber-500/15 border-amber-500/35 text-amber-400',
+                        iconWrap:
+                          'bg-amber-500/25 border-amber-400/75 text-amber-300 shadow-[0_0_14px_rgba(251,191,36,0.3)]',
                         input: 'border-amber-500/45 text-amber-300 focus:border-amber-400'
                       }
                     : {
-                        iconWrap: 'bg-rose-500/15 border-rose-500/35 text-rose-400',
+                        iconWrap:
+                          'bg-rose-500/25 border-rose-400/75 text-rose-300 shadow-[0_0_14px_rgba(251,113,133,0.35)]',
                         input: 'border-rose-500/45 text-rose-300 focus:border-rose-400'
                       };
 
@@ -1983,7 +2769,12 @@ export default function CharacterSheetTab({
                       <div
                         className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${hpTheme.iconWrap}`}
                       >
-                        <Heart className="w-5 h-5" />
+                        <Heart
+                          className="w-5 h-5 drop-shadow-[0_0_6px_currentColor]"
+                          fill="currentColor"
+                          fillOpacity={0.35}
+                          strokeWidth={2.3}
+                        />
                       </div>
                       <div>
                         <span className="text-[11px] uppercase tracking-wider text-slate-400 block">
@@ -1997,10 +2788,20 @@ export default function CharacterSheetTab({
                             onFocus={(e) => e.target.select()}
                             onChange={(e) => {
                               const raw = e.target.value.replace(/\D/g, '');
-                              onUpdateChar({ hpCurrent: raw === '' ? '' : parseInt(raw, 10) });
+                              if (raw === '') {
+                                onUpdateChar({ hpCurrent: '' });
+                                return;
+                              }
+                              onUpdateChar({
+                                hpCurrent: Math.min(effectiveMaxHp, parseInt(raw, 10))
+                              });
                             }}
                             onBlur={() => {
-                              if (activeChar.hpCurrent === '') onUpdateChar({ hpCurrent: 0 });
+                              if (activeChar.hpCurrent === '') {
+                                onUpdateChar({ hpCurrent: 0 });
+                              } else if (Number(activeChar.hpCurrent) > effectiveMaxHp) {
+                                onUpdateChar({ hpCurrent: effectiveMaxHp });
+                              }
                             }}
                             className={`w-16 px-2 py-0.5 rounded-lg bg-slate-950 border text-lg font-extrabold font-mono text-center focus:outline-none transition-colors ${hpTheme.input}`}
                             title="Текущие хиты"
@@ -2016,7 +2817,19 @@ export default function CharacterSheetTab({
                               onUpdateChar({ hpMax: raw === '' ? '' : Math.max(1, parseInt(raw, 10)) });
                             }}
                             onBlur={() => {
-                              if (!activeChar.hpMax) onUpdateChar({ hpMax: 1 });
+                              const safeMax = Math.max(1, Number(activeChar.hpMax) || 1);
+                              const nextEffMax =
+                                exhaustionLevel >= 4
+                                  ? Math.max(1, Math.floor(safeMax / 2))
+                                  : safeMax;
+                              const updates = {};
+                              if (!activeChar.hpMax) updates.hpMax = 1;
+                              if (Number(activeChar.hpCurrent) > nextEffMax) {
+                                updates.hpCurrent = nextEffMax;
+                              }
+                              if (Object.keys(updates).length > 0) {
+                                onUpdateChar(updates);
+                              }
                             }}
                             className="w-16 px-2 py-0.5 rounded-lg bg-slate-950 border border-slate-800 text-base font-bold text-slate-300 font-mono text-center focus:outline-none focus:border-amber-500"
                             title="Максимум хитов"
@@ -2086,14 +2899,56 @@ export default function CharacterSheetTab({
               })()}
 
               <div className="pt-2.5 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-slate-400">Кости хитов:</span>
-                  <input
-                    type="text"
-                    value={activeChar.hitDice || '1к8'}
-                    onChange={(e) => onUpdateChar({ hitDice: e.target.value })}
-                    className="w-16 px-2 py-0.5 rounded-lg bg-slate-950 border border-slate-800 font-mono text-center"
-                  />
+                  <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg px-1.5 py-0.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateChar({ hitDiceCurrent: Math.max(0, hitDiceRemaining - 1) })
+                      }
+                      disabled={hitDiceRemaining <= 0}
+                      className="w-5 h-5 rounded flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-35"
+                      title="Уменьшить оставшиеся кости хитов"
+                    >
+                      −
+                    </button>
+                    <span
+                      className="px-1.5 font-mono font-bold text-amber-300"
+                      title={`Доступно ${hitDiceRemaining} из ${charLevel} костей хитов (растёт с уровнем, восстанавливается долгим отдыхом)`}
+                    >
+                      {hitDiceRemaining}/{charLevel}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateChar({ hitDiceCurrent: Math.min(charLevel, hitDiceRemaining + 1) })
+                      }
+                      disabled={hitDiceRemaining >= charLevel}
+                      className="w-5 h-5 rounded flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-35"
+                      title="Увеличить оставшиеся кости хитов"
+                    >
+                      +
+                    </button>
+                  </div>
+                  <select
+                    value={hitDieSides}
+                    onChange={(e) => {
+                      const nextSides = parseInt(e.target.value, 10) || 8;
+                      onUpdateChar({ hitDice: `${charLevel}к${nextSides}` });
+                    }}
+                    title="Размер кости хитов"
+                    className="px-2 py-0.5 rounded-lg bg-slate-950 border border-slate-800 font-mono text-slate-200 focus:outline-none focus:border-amber-500"
+                  >
+                    {[6, 8, 10, 12]
+                      .concat([6, 8, 10, 12].includes(hitDieSides) ? [] : [hitDieSides])
+                      .sort((a, b) => a - b)
+                      .map((sides) => (
+                        <option key={sides} value={sides}>
+                          к{sides}
+                        </option>
+                      ))}
+                  </select>
                 </div>
 
                 <div className="flex items-center gap-4">
@@ -2143,116 +2998,63 @@ export default function CharacterSheetTab({
               </div>
             </div>
 
-            <div className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-3.5 space-y-2.5">
+            <div className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                  <Flame className="w-3.5 h-3.5 text-amber-400" /> Ресурсы Класса
+                  <Flame className="w-4 h-4" /> Ресурсы Класса
                 </h3>
 
                 <button
                   type="button"
-                  onClick={() => setShowAddResource((prev) => !prev)}
-                  className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500 hover:text-slate-950 border border-amber-500/40 text-amber-300 font-bold text-[11px] flex items-center gap-1 transition-all"
+                  onClick={openCreateResourceModal}
+                  title="Добавить ресурс класса"
+                  aria-label="Добавить ресурс класса"
+                  className="w-8 h-8 rounded-xl bg-amber-500/15 hover:bg-amber-500 border border-amber-500/40 text-amber-300 hover:text-slate-950 flex items-center justify-center transition-all"
                 >
-                  <Plus className="w-3 h-3" /> Добавить
+                  <Plus className="w-4 h-4" />
                 </button>
               </div>
 
-              {showAddResource && (
-                <form
-                  onSubmit={handleAddResource}
-                  className="bg-slate-950/90 border border-amber-500/40 rounded-xl p-2.5 space-y-2"
-                >
-                  <div className="flex flex-wrap gap-1">
-                    {CLASS_RESOURCE_PRESETS.map((preset) => (
-                      <button
-                        key={preset.name}
-                        type="button"
-                        onClick={() =>
-                          setNewResource({
-                            name: preset.name,
-                            max: preset.max,
-                            resetOn: preset.resetOn
-                          })
-                        }
-                        className="px-2 py-0.5 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-amber-500/40 text-[10px] text-slate-300 transition-colors"
-                      >
-                        {preset.name} ({preset.max})
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 items-center">
-                    <input
-                      type="text"
-                      required
-                      placeholder="Название (Ярость, Очки Ки...)"
-                      value={newResource.name}
-                      onChange={(e) => setNewResource({ ...newResource, name: e.target.value })}
-                      className="sm:col-span-5 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
-                    />
-                    <div className="sm:col-span-2 flex items-center gap-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1">
-                      <span className="text-[10px] text-slate-400">Макс:</span>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={newResource.max}
-                        onFocus={(e) => e.target.select()}
-                        onChange={(e) => {
-                          const raw = e.target.value.replace(/\D/g, '');
-                          setNewResource({
-                            ...newResource,
-                            max: raw === '' ? '' : Math.max(1, Math.min(999, parseInt(raw, 10)))
-                          });
-                        }}
-                        onBlur={() => {
-                          if (!newResource.max) setNewResource({ ...newResource, max: 1 });
-                        }}
-                        className="w-full bg-transparent text-xs font-mono font-bold text-amber-300 text-center focus:outline-none"
-                      />
-                    </div>
-                    <select
-                      value={newResource.resetOn}
-                      onChange={(e) => setNewResource({ ...newResource, resetOn: e.target.value })}
-                      className="sm:col-span-3 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
-                    >
-                      <option value="short">Короткий отдых</option>
-                      <option value="long">Долгий отдых</option>
-                      <option value="manual">Вручную</option>
-                    </select>
-                    <button
-                      type="submit"
-                      className="sm:col-span-2 py-1 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors"
-                    >
-                      Создать
-                    </button>
-                  </div>
-                </form>
-              )}
-
               {classResourcesList.length === 0 ? (
-                <div className="text-center py-2.5 px-3 rounded-xl bg-slate-950/60 border border-dashed border-slate-800 text-[11px] text-slate-500">
-                  Нет счётчиков ресурсов. Нажмите «Добавить» для отслеживания Ярости, Ки или зарядов.
+                <div className="text-center py-4 px-3 rounded-xl bg-slate-950/60 border border-dashed border-slate-800 text-xs text-slate-500">
+                  Нет счётчиков ресурсов. Нажмите «+» справа, чтобы добавить Ярость, Ки или заряды.
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {classResourcesList.map((res) => {
                     const cur = Math.max(0, Number(res.current) || 0);
                     const max = Math.max(1, Number(res.max) || 1);
                     const isShort = res.resetOn === 'short';
                     const isLong = res.resetOn === 'long';
-                    const showPips = max <= 8;
+                    const showPips = max <= 10;
+                    const ratioPct = Math.max(0, Math.min(100, Math.round((cur / max) * 100)));
+
+                    const restLabel = isShort
+                      ? 'Короткий отдых'
+                      : isLong
+                      ? 'Долгий отдых'
+                      : 'Вручную';
+                    const restTextClass = isShort
+                      ? 'text-teal-300/90 hover:text-teal-200'
+                      : isLong
+                      ? 'text-indigo-300/90 hover:text-indigo-200'
+                      : 'text-slate-400 hover:text-slate-200';
+                    const barColorClass = isShort
+                      ? 'bg-teal-400'
+                      : isLong
+                      ? 'bg-amber-400'
+                      : 'bg-sky-400';
 
                     return (
                       <div
                         key={res.id}
-                        className="bg-slate-950/90 border border-slate-800 hover:border-amber-500/35 rounded-xl px-2.5 py-2 flex flex-col gap-1.5 transition-all"
+                        className="bg-slate-950 border border-slate-800 hover:border-amber-500/35 rounded-xl p-3 space-y-2.5 transition-all"
                       >
-                        <div className="flex items-center justify-between gap-1.5">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="font-bold text-xs text-slate-100 truncate">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-sm text-slate-100 truncate">
                               {res.name}
-                            </span>
+                            </div>
                             <button
                               type="button"
                               onClick={() => {
@@ -2262,31 +3064,52 @@ export default function CharacterSheetTab({
                                 handleUpdateResource(res.id, { resetOn: nextMode });
                               }}
                               title="Нажмите, чтобы сменить условие восстановления на отдыхе"
-                              className={`shrink-0 px-1.5 py-0.2 rounded border text-[9px] font-semibold transition-colors ${
-                                isShort
-                                  ? 'bg-teal-950/70 border-teal-500/40 text-teal-300'
-                                  : isLong
-                                  ? 'bg-indigo-950/70 border-indigo-500/40 text-indigo-300'
-                                  : 'bg-slate-900 border-slate-700 text-slate-400'
-                              }`}
+                              className={`text-[10px] font-normal transition-colors text-left hover:underline ${restTextClass}`}
                             >
-                              {isShort ? '↻ Кор.' : isLong ? '☾ Долг.' : '• Ручн.'}
+                              {restLabel}
                             </button>
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveResource(res.id)}
-                            className="p-0.5 text-slate-600 hover:text-rose-400 transition-colors shrink-0"
-                            title="Удалить счётчик ресурса"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            {cur < max && (
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateResource(res.id, { current: max })}
+                                className="p-1 text-slate-500 hover:text-emerald-300 transition-colors"
+                                title="Восстановить заряды полностью"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => openEditResourceModal(res)}
+                              className="p-1 text-slate-500 hover:text-amber-400 transition-colors"
+                              title="Редактировать ресурс"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveResource(res.id)}
+                              className="p-1 text-slate-500 hover:text-rose-400 transition-colors"
+                              title="Удалить счётчик ресурса"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="h-1 w-full rounded-full bg-slate-900 overflow-hidden">
+                          <div
+                            style={{ width: `${ratioPct}%` }}
+                            className={`h-full rounded-full transition-all duration-300 ${barColorClass}`}
+                          />
                         </div>
 
                         <div className="flex items-center justify-between gap-2">
                           {showPips ? (
-                            <div className="flex items-center gap-1 flex-wrap">
+                            <div className="flex items-center gap-1.5 flex-wrap">
                               {Array.from({ length: max }).map((_, idx) => {
                                 const filled = idx < cur;
                                 return (
@@ -2302,12 +3125,14 @@ export default function CharacterSheetTab({
                                         ? 'Заряд доступен (нажмите, чтобы потратить)'
                                         : 'Заряд потрачен (нажмите, чтобы восстановить)'
                                     }
-                                    className={`w-3.5 h-3.5 rounded-full border transition-all ${
+                                    className={`w-4 h-4 rounded-md border transition-all ${
                                       filled
                                         ? isShort
-                                          ? 'bg-teal-400 border-teal-200 shadow-sm shadow-teal-400/40'
-                                          : 'bg-amber-400 border-amber-200 shadow-sm shadow-amber-400/40'
-                                        : 'bg-slate-900 border-slate-600 hover:border-slate-400'
+                                          ? 'bg-teal-400/90 border-teal-200 shadow-sm shadow-teal-400/35'
+                                          : isLong
+                                          ? 'bg-amber-400/90 border-amber-200 shadow-sm shadow-amber-400/35'
+                                          : 'bg-sky-400/90 border-sky-200 shadow-sm shadow-sky-400/35'
+                                        : 'bg-slate-900 border-slate-700 hover:border-slate-500'
                                     }`}
                                   />
                                 );
@@ -2317,22 +3142,40 @@ export default function CharacterSheetTab({
                             <div className="flex items-center gap-1">
                               <button
                                 type="button"
+                                onClick={() => handleUpdateResource(res.id, { current: cur - 5 })}
+                                disabled={cur <= 0}
+                                className="px-1.5 py-0.5 rounded-md bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 text-rose-300 font-mono text-[11px] font-bold disabled:opacity-35"
+                              >
+                                −5
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => handleUpdateResource(res.id, { current: cur - 1 })}
-                                className="px-1.5 py-0.2 rounded bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 text-rose-300 font-mono text-[11px] font-bold"
+                                disabled={cur <= 0}
+                                className="px-1.5 py-0.5 rounded-md bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 text-rose-300 font-mono text-[11px] font-bold disabled:opacity-35"
                               >
                                 −1
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleUpdateResource(res.id, { current: cur + 1 })}
-                                className="px-1.5 py-0.2 rounded bg-emerald-950/60 hover:bg-emerald-900/70 border border-emerald-500/40 text-emerald-300 font-mono text-[11px] font-bold"
+                                disabled={cur >= max}
+                                className="px-1.5 py-0.5 rounded-md bg-emerald-950/60 hover:bg-emerald-900/70 border border-emerald-500/40 text-emerald-300 font-mono text-[11px] font-bold disabled:opacity-35"
                               >
                                 +1
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateResource(res.id, { current: cur + 5 })}
+                                disabled={cur >= max}
+                                className="px-1.5 py-0.5 rounded-md bg-emerald-950/60 hover:bg-emerald-900/70 border border-emerald-500/40 text-emerald-300 font-mono text-[11px] font-bold disabled:opacity-35"
+                              >
+                                +5
                               </button>
                             </div>
                           )}
 
-                          <div className="flex items-center gap-0.5 font-mono text-[11px] shrink-0">
+                          <div className="flex items-center gap-1 font-mono text-xs tabular-nums shrink-0">
                             <input
                               type="text"
                               inputMode="numeric"
@@ -2344,26 +3187,13 @@ export default function CharacterSheetTab({
                                   current: raw === '' ? 0 : parseInt(raw, 10)
                                 });
                               }}
-                              className="w-8 py-0.2 rounded bg-slate-900 border border-slate-700 text-center font-bold text-amber-300 focus:outline-none focus:border-amber-500"
+                              className="w-9 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-center font-bold text-amber-300 focus:outline-none focus:border-amber-500"
                               title="Текущий запас"
                             />
                             <span className="text-slate-500">/</span>
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              value={max}
-                              onFocus={(e) => e.target.select()}
-                              onChange={(e) => {
-                                const raw = e.target.value.replace(/\D/g, '');
-                                if (raw !== '') {
-                                  handleUpdateResource(res.id, {
-                                    max: Math.max(1, Math.min(999, parseInt(raw, 10)))
-                                  });
-                                }
-                              }}
-                              className="w-8 py-0.2 rounded bg-slate-900 border border-slate-700 text-center text-slate-300 focus:outline-none focus:border-amber-500"
-                              title="Максимум зарядов"
-                            />
+                            <span className="text-slate-300 font-semibold min-w-[1.25rem] text-center">
+                              {max}
+                            </span>
                           </div>
                         </div>
                       </div>
@@ -2372,6 +3202,255 @@ export default function CharacterSheetTab({
                 </div>
               )}
             </div>
+
+            {showAddResource &&
+              typeof document !== 'undefined' &&
+              createPortal(
+                <div
+                  onMouseDown={() => setShowAddResource(false)}
+                  className="fixed inset-0 z-[9998] bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4"
+                >
+                  <form
+                    onSubmit={handleAddResource}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-slate-900 border border-amber-500/40 rounded-2xl p-5 shadow-2xl space-y-4 text-slate-100 font-serif"
+                  >
+                    <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-800">
+                      <div>
+                        <h3 className="text-sm sm:text-base font-bold uppercase tracking-wider text-amber-400 flex items-center gap-2">
+                          <Flame className="w-4 h-4" />
+                          {newResource.id
+                            ? 'Редактировать ресурс класса'
+                            : 'Добавить ресурс класса'}
+                        </h3>
+                        <div className="text-[11px] text-slate-400 mt-0.5 font-mono tabular-nums">
+                          Зарядов:{' '}
+                          <span className="text-amber-300 font-bold">
+                            {newResource.max || 1}
+                          </span>
+                          {' · '}
+                          Сброс:{' '}
+                          <span className="text-slate-200 font-semibold">
+                            {newResource.resetOn === 'short'
+                              ? 'Короткий отдых'
+                              : newResource.resetOn === 'long'
+                              ? 'Долгий отдых'
+                              : 'Вручную'}
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddResource(false)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {!newResource.id && (
+                      <div className="space-y-2 p-3.5 rounded-xl bg-slate-950/75 border border-slate-800">
+                        <div className="text-[11px] uppercase tracking-wider text-slate-400">
+                          Готовые шаблоны способностей
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                          {CLASS_RESOURCE_PRESETS.map((preset) => {
+                            const selected =
+                              newResource.name === preset.name &&
+                              Number(newResource.max) === preset.max &&
+                              newResource.resetOn === preset.resetOn;
+                            return (
+                              <button
+                                key={preset.name}
+                                type="button"
+                                onClick={() =>
+                                  setNewResource({
+                                    ...newResource,
+                                    name: preset.name,
+                                    max: preset.max,
+                                    resetOn: preset.resetOn
+                                  })
+                                }
+                                className={`px-2.5 py-2 rounded-xl border text-left transition-all ${
+                                  selected
+                                    ? 'bg-amber-500/20 border-amber-400 text-amber-200 shadow-sm'
+                                    : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-600 hover:text-white'
+                                }`}
+                              >
+                                <div className="text-[11px] font-semibold truncate">
+                                  {preset.name}
+                                </div>
+                                <div className="text-[10px] text-slate-400 font-mono tabular-nums mt-0.5">
+                                  {preset.max} зар. ·{' '}
+                                  {preset.resetOn === 'short' ? 'Кор.' : 'Долг.'}
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="space-y-3 p-3.5 rounded-xl bg-slate-950/75 border border-slate-800">
+                      <div>
+                        <label className="text-[11px] uppercase tracking-wider text-slate-400 block mb-1.5">
+                          Название ресурса
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          autoFocus
+                          placeholder="Напр. Ярость, Очки Ки, Вдохновение барда..."
+                          value={newResource.name}
+                          onChange={(e) =>
+                            setNewResource({ ...newResource, name: e.target.value })
+                          }
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-sm text-slate-100 focus:outline-none focus:border-amber-500"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <span className="text-[11px] uppercase tracking-wider text-slate-400">
+                          Максимум зарядов
+                        </span>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setNewResource({
+                                  ...newResource,
+                                  max: Math.max(1, (Number(newResource.max) || 1) - 1)
+                                })
+                              }
+                              disabled={(Number(newResource.max) || 1) <= 1}
+                              className="w-8 h-8 rounded-lg bg-slate-900 border border-slate-700 text-sm font-mono font-bold text-slate-200 hover:border-amber-400 disabled:opacity-35"
+                            >
+                              −
+                            </button>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={newResource.max}
+                              onFocus={(e) => e.target.select()}
+                              onChange={(e) => {
+                                const raw = e.target.value.replace(/\D/g, '');
+                                setNewResource({
+                                  ...newResource,
+                                  max:
+                                    raw === ''
+                                      ? ''
+                                      : Math.max(1, Math.min(999, parseInt(raw, 10)))
+                                });
+                              }}
+                              onBlur={() => {
+                                if (!newResource.max)
+                                  setNewResource({ ...newResource, max: 1 });
+                              }}
+                              className="w-14 h-8 px-2 rounded-lg bg-slate-900 border border-slate-700 text-center font-mono tabular-nums text-sm font-bold text-amber-300 focus:outline-none focus:border-amber-500"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setNewResource({
+                                  ...newResource,
+                                  max: Math.min(999, (Number(newResource.max) || 1) + 1)
+                                })
+                              }
+                              className="w-8 h-8 rounded-lg bg-slate-900 border border-slate-700 text-sm font-mono font-bold text-slate-200 hover:border-amber-400"
+                            >
+                              +
+                            </button>
+                          </div>
+
+                          <div className="flex items-center gap-1">
+                            {[1, 2, 3, 5, 10].map((n) => (
+                              <button
+                                key={n}
+                                type="button"
+                                onClick={() => setNewResource({ ...newResource, max: n })}
+                                className={`px-2 py-1 rounded-lg border font-mono text-[11px] font-bold transition-colors ${
+                                  Number(newResource.max) === n
+                                    ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                                }`}
+                              >
+                                {n}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2 p-3.5 rounded-xl bg-slate-950/75 border border-slate-800">
+                      <div className="text-[11px] uppercase tracking-wider text-slate-400">
+                        Условие восстановления
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        {[
+                          {
+                            id: 'short',
+                            title: 'Короткий отдых',
+                            desc: 'Кор. и долг. отдых',
+                            activeCls: 'bg-teal-950/60 border-teal-400 text-teal-200'
+                          },
+                          {
+                            id: 'long',
+                            title: 'Долгий отдых',
+                            desc: 'Только долгий отдых',
+                            activeCls: 'bg-indigo-950/60 border-indigo-400 text-indigo-200'
+                          },
+                          {
+                            id: 'manual',
+                            title: 'Вручную',
+                            desc: 'Без автосброса',
+                            activeCls: 'bg-slate-800 border-slate-500 text-slate-100'
+                          }
+                        ].map((opt) => {
+                          const active = newResource.resetOn === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() =>
+                                setNewResource({ ...newResource, resetOn: opt.id })
+                              }
+                              className={`p-2.5 rounded-xl border text-left transition-all ${
+                                active
+                                  ? `${opt.activeCls} shadow-sm`
+                                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-600 hover:text-slate-200'
+                              }`}
+                            >
+                              <div className="text-xs font-bold">{opt.title}</div>
+                              <div className="text-[10px] opacity-80 mt-0.5">{opt.desc}</div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+                      <button
+                        type="button"
+                        onClick={() => setShowAddResource(false)}
+                        className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition-colors"
+                      >
+                        Отмена
+                      </button>
+                      <button
+                        type="submit"
+                        className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-lg shadow-amber-500/20 transition-all"
+                      >
+                        <Check className="w-4 h-4" />
+                        <span>{newResource.id ? 'Сохранить' : 'Добавить ресурс'}</span>
+                      </button>
+                    </div>
+                  </form>
+                </div>,
+                document.body
+              )}
 
             <AttacksCombatPanel
               attacks={activeChar.attacks || []}
@@ -2388,85 +3467,387 @@ export default function CharacterSheetTab({
                   <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
                     <Backpack className="w-4 h-4" /> Кошель и Монеты
                   </h4>
-                  <div className="flex flex-wrap items-center gap-2 text-xs font-mono bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800">
-                    <span className="text-slate-100 font-bold">ПМ:</span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={activeChar.currency?.pp ?? ''}
-                      onFocus={(e) => e.target.select()}
-                      onChange={(e) => {
-                        const raw = e.target.value.replace(/\D/g, '');
-                        onUpdateChar({
-                          currency: { ...activeChar.currency, pp: raw === '' ? '' : parseInt(raw, 10) }
-                        });
-                      }}
-                      onBlur={() => {
-                        if (activeChar.currency?.pp === '') {
-                          onUpdateChar({ currency: { ...activeChar.currency, pp: 0 } });
-                        }
-                      }}
-                      className="w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-center focus:outline-none focus:border-amber-500"
-                    />
-                    <span className="text-amber-400 font-bold">ЗМ:</span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={activeChar.currency?.gp ?? ''}
-                      onFocus={(e) => e.target.select()}
-                      onChange={(e) => {
-                        const raw = e.target.value.replace(/\D/g, '');
-                        onUpdateChar({
-                          currency: { ...activeChar.currency, gp: raw === '' ? '' : parseInt(raw, 10) }
-                        });
-                      }}
-                      onBlur={() => {
-                        if (activeChar.currency?.gp === '') {
-                          onUpdateChar({ currency: { ...activeChar.currency, gp: 0 } });
-                        }
-                      }}
-                      className="w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-center focus:outline-none focus:border-amber-500"
-                    />
-                    <span className="text-slate-300 font-bold">СМ:</span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={activeChar.currency?.sp ?? ''}
-                      onFocus={(e) => e.target.select()}
-                      onChange={(e) => {
-                        const raw = e.target.value.replace(/\D/g, '');
-                        onUpdateChar({
-                          currency: { ...activeChar.currency, sp: raw === '' ? '' : parseInt(raw, 10) }
-                        });
-                      }}
-                      onBlur={() => {
-                        if (activeChar.currency?.sp === '') {
-                          onUpdateChar({ currency: { ...activeChar.currency, sp: 0 } });
-                        }
-                      }}
-                      className="w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-center focus:outline-none focus:border-amber-500"
-                    />
-                    <span className="text-orange-400 font-bold">ММ:</span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={activeChar.currency?.cp ?? ''}
-                      onFocus={(e) => e.target.select()}
-                      onChange={(e) => {
-                        const raw = e.target.value.replace(/\D/g, '');
-                        onUpdateChar({
-                          currency: { ...activeChar.currency, cp: raw === '' ? '' : parseInt(raw, 10) }
-                        });
-                      }}
-                      onBlur={() => {
-                        if (activeChar.currency?.cp === '') {
-                          onUpdateChar({ currency: { ...activeChar.currency, cp: 0 } });
-                        }
-                      }}
-                      className="w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-center focus:outline-none focus:border-amber-500"
-                    />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-mono bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800">
+                      <span className="text-slate-100 font-bold">ПМ:</span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={activeChar.currency?.pp ?? ''}
+                        onFocus={(e) => e.target.select()}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/\D/g, '');
+                          onUpdateChar({
+                            currency: { ...activeChar.currency, pp: raw === '' ? '' : parseInt(raw, 10) }
+                          });
+                        }}
+                        onBlur={() => {
+                          if (activeChar.currency?.pp === '') {
+                            onUpdateChar({ currency: { ...activeChar.currency, pp: 0 } });
+                          }
+                        }}
+                        className="w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-center focus:outline-none focus:border-amber-500"
+                      />
+                      <span className="text-amber-400 font-bold">ЗМ:</span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={activeChar.currency?.gp ?? ''}
+                        onFocus={(e) => e.target.select()}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/\D/g, '');
+                          onUpdateChar({
+                            currency: { ...activeChar.currency, gp: raw === '' ? '' : parseInt(raw, 10) }
+                          });
+                        }}
+                        onBlur={() => {
+                          if (activeChar.currency?.gp === '') {
+                            onUpdateChar({ currency: { ...activeChar.currency, gp: 0 } });
+                          }
+                        }}
+                        className="w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-center focus:outline-none focus:border-amber-500"
+                      />
+                      <span className="text-slate-300 font-bold">СМ:</span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={activeChar.currency?.sp ?? ''}
+                        onFocus={(e) => e.target.select()}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/\D/g, '');
+                          onUpdateChar({
+                            currency: { ...activeChar.currency, sp: raw === '' ? '' : parseInt(raw, 10) }
+                          });
+                        }}
+                        onBlur={() => {
+                          if (activeChar.currency?.sp === '') {
+                            onUpdateChar({ currency: { ...activeChar.currency, sp: 0 } });
+                          }
+                        }}
+                        className="w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-center focus:outline-none focus:border-amber-500"
+                      />
+                      <span className="text-orange-400 font-bold">ММ:</span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={activeChar.currency?.cp ?? ''}
+                        onFocus={(e) => e.target.select()}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/\D/g, '');
+                          onUpdateChar({
+                            currency: { ...activeChar.currency, cp: raw === '' ? '' : parseInt(raw, 10) }
+                          });
+                        }}
+                        onBlur={() => {
+                          if (activeChar.currency?.cp === '') {
+                            onUpdateChar({ currency: { ...activeChar.currency, cp: 0 } });
+                          }
+                        }}
+                        className="w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-center focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setCoinConverterOpen((prev) => !prev)}
+                      aria-expanded={coinConverterOpen}
+                      title="Конвертация монет (ММ ↔ СМ ↔ ЗМ ↔ ПМ)"
+                      className={`w-8 h-8 rounded-xl border flex items-center justify-center transition-colors shrink-0 ${
+                        coinConverterOpen
+                          ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-sm'
+                          : 'bg-slate-950 border-slate-800 text-amber-300 hover:border-amber-500/60 hover:text-amber-200'
+                      }`}
+                    >
+                      <ArrowLeftRight className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
+
+                {coinConverterOpen && (() => {
+                  const wallet = {
+                    pp: Math.max(0, Number(activeChar.currency?.pp) || 0),
+                    gp: Math.max(0, Number(activeChar.currency?.gp) || 0),
+                    sp: Math.max(0, Number(activeChar.currency?.sp) || 0),
+                    cp: Math.max(0, Number(activeChar.currency?.cp) || 0)
+                  };
+                  const fromMeta = COIN_TYPES.find((c) => c.key === coinFrom) || COIN_TYPES[0];
+                  const toMeta = COIN_TYPES.find((c) => c.key === coinTo) || COIN_TYPES[1];
+                  const availFrom = wallet[fromMeta.key];
+                  const rawAmount = Math.max(
+                    0,
+                    parseInt(String(coinAmountInput || '0').replace(/\D/g, ''), 10) || 0
+                  );
+
+                  const isSame = fromMeta.key === toMeta.key;
+                  const isBreakingDown = !isSame && fromMeta.cpValue > toMeta.cpValue;
+                  const rate = isSame
+                    ? 1
+                    : isBreakingDown
+                    ? fromMeta.cpValue / toMeta.cpValue
+                    : toMeta.cpValue / fromMeta.cpValue;
+                  const stepUnit = isBreakingDown ? 1 : rate;
+                  const maxConvertible = isSame
+                    ? 0
+                    : isBreakingDown
+                    ? availFrom
+                    : Math.floor(availFrom / rate) * rate;
+                  const usable = Math.min(availFrom, rawAmount);
+                  const gained = isSame
+                    ? 0
+                    : isBreakingDown
+                    ? usable * rate
+                    : Math.floor(usable / rate);
+                  const spent = isSame ? 0 : isBreakingDown ? usable : gained * rate;
+
+                  const totalCp =
+                    wallet.pp * 1000 + wallet.gp * 100 + wallet.sp * 10 + wallet.cp;
+                  const totalGpText =
+                    totalCp % 100 === 0 ? String(totalCp / 100) : (totalCp / 100).toFixed(2);
+                  const canConsolidate =
+                    wallet.cp >= 10 || wallet.sp >= 10 || wallet.gp >= 10;
+
+                  const pickOtherKey = (k) => {
+                    if (k === 'cp') return 'sp';
+                    if (k === 'sp') return 'gp';
+                    if (k === 'gp') return 'sp';
+                    return 'gp';
+                  };
+
+                  const getDefaultUnit = (fKey, tKey) => {
+                    const f = COIN_TYPES.find((c) => c.key === fKey);
+                    const t = COIN_TYPES.find((c) => c.key === tKey);
+                    if (!f || !t || f.cpValue >= t.cpValue) return '1';
+                    return String(t.cpValue / f.cpValue);
+                  };
+
+                  const handleSelectFrom = (nextFromKey) => {
+                    const nextToKey = nextFromKey === coinTo ? pickOtherKey(nextFromKey) : coinTo;
+                    setCoinFrom(nextFromKey);
+                    if (nextToKey !== coinTo) setCoinTo(nextToKey);
+                    setCoinAmountInput(getDefaultUnit(nextFromKey, nextToKey));
+                  };
+
+                  const handleSelectTo = (nextToKey) => {
+                    const nextFromKey =
+                      nextToKey === coinFrom ? pickOtherKey(nextToKey) : coinFrom;
+                    setCoinTo(nextToKey);
+                    if (nextFromKey !== coinFrom) setCoinFrom(nextFromKey);
+                    setCoinAmountInput(getDefaultUnit(nextFromKey, nextToKey));
+                  };
+
+                  const handleSwapCoins = () => {
+                    const nextFrom = toMeta.key;
+                    const nextTo = fromMeta.key;
+                    setCoinFrom(nextFrom);
+                    setCoinTo(nextTo);
+                    setCoinAmountInput(getDefaultUnit(nextFrom, nextTo));
+                  };
+
+                  const handleExecuteExchange = () => {
+                    if (spent <= 0 || gained <= 0 || isSame) return;
+                    onUpdateChar({
+                      currency: {
+                        ...activeChar.currency,
+                        pp: wallet.pp,
+                        gp: wallet.gp,
+                        sp: wallet.sp,
+                        cp: wallet.cp,
+                        [fromMeta.key]: wallet[fromMeta.key] - spent,
+                        [toMeta.key]: wallet[toMeta.key] + gained
+                      }
+                    });
+                    showToast(`Обмен: ${spent} ${fromMeta.label} → ${gained} ${toMeta.label}`);
+                  };
+
+                  const handleConsolidateAll = () => {
+                    if (!canConsolidate) return;
+                    const nextPp = Math.floor(totalCp / 1000);
+                    const remPp = totalCp % 1000;
+                    const nextGp = Math.floor(remPp / 100);
+                    const remGp = remPp % 100;
+                    const nextSp = Math.floor(remGp / 10);
+                    const nextCp = remGp % 10;
+                    onUpdateChar({
+                      currency: {
+                        ...activeChar.currency,
+                        pp: nextPp,
+                        gp: nextGp,
+                        sp: nextSp,
+                        cp: nextCp
+                      }
+                    });
+                    showToast(
+                      `Кошель укрупнён: ${nextPp} ПМ, ${nextGp} ЗМ, ${nextSp} СМ, ${nextCp} ММ`
+                    );
+                  };
+
+                  return (
+                    <div className="pt-3 mt-1 border-t border-slate-800/80 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex items-center gap-1">
+                            <span className="text-[11px] text-slate-400 mr-0.5">Из:</span>
+                            {COIN_TYPES.map((c) => (
+                              <button
+                                key={`from_${c.key}`}
+                                type="button"
+                                onClick={() => handleSelectFrom(c.key)}
+                                className={`px-2 py-1 rounded-lg border font-mono text-[11px] font-bold transition-colors whitespace-nowrap ${
+                                  coinFrom === c.key
+                                    ? c.activeClass
+                                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                                }`}
+                                title={`${c.full} (в наличии: ${wallet[c.key]})`}
+                              >
+                                {c.label}
+                              </button>
+                            ))}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={handleSwapCoins}
+                            className="p-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 hover:text-amber-300 hover:border-amber-500/50 transition-colors"
+                            title="Поменять местами"
+                          >
+                            <ArrowLeftRight className="w-3.5 h-3.5" />
+                          </button>
+
+                          <div className="flex items-center gap-1">
+                            <span className="text-[11px] text-slate-400 mr-0.5">В:</span>
+                            {COIN_TYPES.map((c) => (
+                              <button
+                                key={`to_${c.key}`}
+                                type="button"
+                                onClick={() => handleSelectTo(c.key)}
+                                className={`px-2 py-1 rounded-lg border font-mono text-[11px] font-bold transition-colors whitespace-nowrap ${
+                                  coinTo === c.key
+                                    ? c.activeClass
+                                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                                }`}
+                                title={`${c.full} (в наличии: ${wallet[c.key]})`}
+                              >
+                                {c.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="text-[11px] text-slate-400 font-mono tabular-nums">
+                          Всего: <strong className="text-amber-300">{totalGpText} ЗМ</strong>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/90 border border-slate-800 rounded-xl px-3 py-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCoinAmountInput(String(Math.max(0, rawAmount - stepUnit)))
+                              }
+                              disabled={rawAmount <= 0}
+                              className="w-7 h-7 rounded-lg bg-slate-900 border border-slate-700 text-sm font-mono font-bold text-slate-200 hover:border-amber-400 disabled:opacity-35"
+                            >
+                              −
+                            </button>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={coinAmountInput}
+                              onFocus={(e) => e.target.select()}
+                              onChange={(e) =>
+                                setCoinAmountInput(e.target.value.replace(/\D/g, ''))
+                              }
+                              onBlur={() => {
+                                if (coinAmountInput === '') setCoinAmountInput('0');
+                              }}
+                              className="w-16 h-7 px-2 rounded-lg bg-slate-900 border border-slate-700 font-mono text-xs text-center text-slate-100 focus:outline-none focus:border-amber-500 tabular-nums"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCoinAmountInput(
+                                  String(Math.min(availFrom, rawAmount + stepUnit))
+                                )
+                              }
+                              disabled={rawAmount >= availFrom}
+                              className="w-7 h-7 rounded-lg bg-slate-900 border border-slate-700 text-sm font-mono font-bold text-slate-200 hover:border-amber-400 disabled:opacity-35"
+                            >
+                              +
+                            </button>
+                            <span className={`text-xs font-mono font-bold ml-1 ${fromMeta.textClass}`}>
+                              {fromMeta.label}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1">
+                            {[1, 5, 10].map((mult) => {
+                              const presetAmt = mult * stepUnit;
+                              return (
+                                <button
+                                  key={mult}
+                                  type="button"
+                                  disabled={availFrom < presetAmt}
+                                  onClick={() => setCoinAmountInput(String(presetAmt))}
+                                  className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-800 hover:border-slate-600 text-[11px] font-mono text-slate-300 disabled:opacity-35 whitespace-nowrap"
+                                >
+                                  {presetAmt}
+                                </button>
+                              );
+                            })}
+                            <button
+                              type="button"
+                              disabled={maxConvertible <= 0}
+                              onClick={() => setCoinAmountInput(String(maxConvertible))}
+                              className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-800 hover:border-amber-500/50 text-[11px] font-semibold text-amber-300 disabled:opacity-35 whitespace-nowrap"
+                            >
+                              Макс
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="text-xs font-mono tabular-nums text-slate-300">
+                            {spent > 0 && gained > 0 ? (
+                              <>
+                                <span className={fromMeta.textClass}>−{spent} {fromMeta.label}</span>
+                                <span className="mx-1.5 text-slate-500">→</span>
+                                <span className={`font-bold ${toMeta.textClass}`}>
+                                  +{gained} {toMeta.label}
+                                </span>
+                              </>
+                            ) : (
+                              <span className="text-[11px] text-slate-500">
+                                Курс: {isBreakingDown ? `1 ${fromMeta.label} = ${rate} ${toMeta.label}` : `${rate} ${fromMeta.label} = 1 ${toMeta.label}`}
+                              </span>
+                            )}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={handleExecuteExchange}
+                            disabled={spent <= 0 || gained <= 0}
+                            className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-xs transition-colors whitespace-nowrap"
+                          >
+                            Обменять
+                          </button>
+
+                          {canConsolidate && (
+                            <button
+                              type="button"
+                              onClick={handleConsolidateAll}
+                              className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 hover:border-emerald-500/60 text-emerald-300 font-semibold text-[11px] transition-colors whitespace-nowrap"
+                              title="Автоматически перевести лишние ММ → СМ → ЗМ → ПМ (по курсу 10 к 1)"
+                            >
+                              Укрупнить всё
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               <div className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 space-y-3">
@@ -2516,6 +3897,8 @@ export default function CharacterSheetTab({
                   onChange={(val) => onUpdateChar({ equipment: val })}
                   placeholder="Перечислите доспехи, оружие, зелья, магические предметы и походное снаряжение..."
                   minHeight={150}
+                  onRoll={onRoll}
+                  rollLabel="Снаряжение и Инвентарь"
                 />
               </div>
 
@@ -2528,18 +3911,22 @@ export default function CharacterSheetTab({
                   onChange={(val) => onUpdateChar({ features: val })}
                   placeholder="Опишите расовые особенности, классовые способности и умения архетипа..."
                   minHeight={150}
+                  onRoll={onRoll}
+                  rollLabel="Способности и Умения"
                 />
               </div>
 
               <div className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 space-y-2.5">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-purple-300 flex items-center gap-1.5">
-                  <Award className="w-4 h-4 text-purple-400" /> Черты
+                <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                  <Award className="w-4 h-4" /> Черты
                 </h4>
                 <RichCharacterTextBlock
                   value={activeChar.feats || ''}
                   onChange={(val) => onUpdateChar({ feats: val })}
                   placeholder="Перечислите выбранные черты персонажа (Мастер больших двуручных, Бдительный, Боевой заклинатель...)"
                   minHeight={130}
+                  onRoll={onRoll}
+                  rollLabel="Черты"
                 />
               </div>
             </div>

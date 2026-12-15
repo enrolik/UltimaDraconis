@@ -1,19 +1,18 @@
-import { useState, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { collection, doc, updateDoc, deleteDoc, addDoc } from 'firebase/firestore';
 import { X, Skull, Edit3, Plus, Trash2, Upload, Search } from 'lucide-react';
 import { db, appId } from '../firebase.js';
 import { ABILITIES } from '../constants/dnd.js';
-import { compressImageFile, getModifier, formatMod } from '../utils/dndHelpers.js';
+import { compressImageFile, getModifier, formatMod, createUniqueId, getNowTimestamp } from '../utils/dndHelpers.js';
+import DiceFormulaText from './DiceFormulaText.jsx';
 
 export default function BestiaryTab({
   user,
-  profile,
   campaignCode,
   bestiaryEntries,
   onRoll,
   showToast
 }) {
-  const isDM = profile.role === 'dm';
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedMonsterId, setSelectedMonsterId] = useState('');
   const [isEditing, setIsEditing] = useState(false);
@@ -44,30 +43,22 @@ export default function BestiaryTab({
     actions: [{ id: 'act_1', name: 'Атака оружием', bonus: '+4', damage: '1d6+2', desc: '' }]
   });
 
-  const filteredMonsters = bestiaryEntries.filter((m) => {
-    if (!searchQuery.trim()) return true;
+  const filteredMonsters = useMemo(() => {
+    if (!searchQuery.trim()) return bestiaryEntries;
     const q = searchQuery.toLowerCase();
-    return (
-      m.name?.toLowerCase().includes(q) ||
-      (m.creatureType || m.type || '')?.toLowerCase().includes(q) ||
-      String(m.cr || '').toLowerCase().includes(q)
+    return bestiaryEntries.filter(
+      (m) =>
+        m.name?.toLowerCase().includes(q) ||
+        (m.creatureType || m.type || '')?.toLowerCase().includes(q) ||
+        String(m.cr || '').toLowerCase().includes(q)
     );
-  });
-
-  useEffect(() => {
-    if (filteredMonsters.length === 0) {
-      setSelectedMonsterId('');
-      return;
-    }
-    if (!selectedMonsterId || !filteredMonsters.some((m) => m.id === selectedMonsterId)) {
-      setSelectedMonsterId(filteredMonsters[0].id);
-    }
-  }, [filteredMonsters, selectedMonsterId]);
+  }, [bestiaryEntries, searchQuery]);
 
   const selectedMonster =
     filteredMonsters.find((m) => m.id === selectedMonsterId) ||
-    bestiaryEntries.find((m) => m.id === selectedMonsterId) ||
+    filteredMonsters[0] ||
     null;
+  const activeSelectedMonsterId = selectedMonster?.id || '';
 
   const openCreateForm = () => {
     setEditingId(null);
@@ -120,7 +111,7 @@ export default function BestiaryTab({
   const handleAddActionToForm = () => {
     if (!newAction.name.trim()) return;
     const created = {
-      id: 'act_' + Date.now().toString(),
+      id: createUniqueId('act'),
       name: newAction.name.trim(),
       bonus: newAction.bonus.trim() || '+0',
       damage: newAction.damage.trim() || '1d6',
@@ -155,11 +146,11 @@ export default function BestiaryTab({
       hp: Number(form.hp) || 1
     };
     if (editingId) {
-      await updateDoc(doc(colRef, editingId), { ...payload, updatedAt: Date.now() });
+      await updateDoc(doc(colRef, editingId), { ...payload, updatedAt: getNowTimestamp() });
       setSelectedMonsterId(editingId);
       showToast('Карточка существа обновлена');
     } else {
-      const created = await addDoc(colRef, { ...payload, createdAt: Date.now() });
+      const created = await addDoc(colRef, { ...payload, createdAt: getNowTimestamp() });
       setSelectedMonsterId(created.id);
       showToast('Существо добавлено в бестиарий!');
     }
@@ -186,7 +177,7 @@ export default function BestiaryTab({
 
           <button
             onClick={openCreateForm}
-            className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 font-bold text-xs flex items-center gap-1.5 shadow-md shadow-amber-500/20 transition-all"
+            className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md shadow-amber-500/20 transition-all"
           >
             <Plus className="w-4 h-4" /> Добавить
           </button>
@@ -213,7 +204,7 @@ export default function BestiaryTab({
             </div>
           ) : (
             filteredMonsters.map((m) => {
-              const isSelected = !isEditing && m.id === selectedMonsterId;
+              const isSelected = !isEditing && m.id === activeSelectedMonsterId;
               return (
                 <button
                   key={m.id}
@@ -288,7 +279,9 @@ export default function BestiaryTab({
 
               <div className="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-3 w-full">
                 <div className="sm:col-span-2">
-                  <label className="text-[11px] text-slate-400 block mb-1">Название существа</label>
+                  <label className="text-[11px] text-slate-400 block mb-1">
+                    Название существа
+                  </label>
                   <input
                     type="text"
                     required
@@ -300,7 +293,9 @@ export default function BestiaryTab({
                 </div>
 
                 <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">Опасность (ПО / CR)</label>
+                  <label className="text-[11px] text-slate-400 block mb-1">
+                    Опасность (ПО / CR)
+                  </label>
                   <input
                     type="text"
                     placeholder="1/4, 2, 10..."
@@ -311,7 +306,9 @@ export default function BestiaryTab({
                 </div>
 
                 <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">Размер (влияет на токен)</label>
+                  <label className="text-[11px] text-slate-400 block mb-1">
+                    Размер (влияет на токен)
+                  </label>
                   <select
                     value={form.size}
                     onChange={(e) => setForm({ ...form, size: e.target.value })}
@@ -327,7 +324,9 @@ export default function BestiaryTab({
                 </div>
 
                 <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">Тип существа</label>
+                  <label className="text-[11px] text-slate-400 block mb-1">
+                    Тип существа
+                  </label>
                   <input
                     type="text"
                     placeholder="Зверь, Нежить, Дракон..."
@@ -338,7 +337,9 @@ export default function BestiaryTab({
                 </div>
 
                 <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">URL картинки (необяз.)</label>
+                  <label className="text-[11px] text-slate-400 block mb-1">
+                    URL картинки (необяз.)
+                  </label>
                   <input
                     type="text"
                     placeholder="https://..."
@@ -352,7 +353,9 @@ export default function BestiaryTab({
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
-                <label className="text-[11px] text-slate-400 block mb-1">Класс Доспеха (КД)</label>
+                <label className="text-[11px] text-slate-400 block mb-1">
+                  Класс Доспеха (КД)
+                </label>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -363,7 +366,9 @@ export default function BestiaryTab({
                 />
               </div>
               <div>
-                <label className="text-[11px] text-slate-400 block mb-1">Хиты (HP)</label>
+                <label className="text-[11px] text-slate-400 block mb-1">
+                  Хиты (HP)
+                </label>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -374,7 +379,9 @@ export default function BestiaryTab({
                 />
               </div>
               <div>
-                <label className="text-[11px] text-slate-400 block mb-1">Кости хитов</label>
+                <label className="text-[11px] text-slate-400 block mb-1">
+                  Кости хитов
+                </label>
                 <input
                   type="text"
                   placeholder="7d10+21"
@@ -384,7 +391,9 @@ export default function BestiaryTab({
                 />
               </div>
               <div>
-                <label className="text-[11px] text-slate-400 block mb-1">Скорость</label>
+                <label className="text-[11px] text-slate-400 block mb-1">
+                  Скорость
+                </label>
                 <input
                   type="text"
                   placeholder="40 фт., полет 60 фт."
@@ -399,8 +408,13 @@ export default function BestiaryTab({
               {ABILITIES.map((ab) => {
                 const val = form.stats?.[ab.key] ?? 10;
                 return (
-                  <div key={ab.key} className="bg-slate-950 border border-slate-800 rounded-xl p-2 text-center">
-                    <span className="text-[10px] font-bold text-slate-400 block">{ab.short}</span>
+                  <div
+                    key={ab.key}
+                    className="bg-slate-950 border border-slate-800 rounded-xl p-2 text-center"
+                  >
+                    <span className="text-[10px] font-bold text-slate-400 block">
+                      {ab.short}
+                    </span>
                     <input
                       type="text"
                       inputMode="numeric"
@@ -433,7 +447,9 @@ export default function BestiaryTab({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-[11px] text-slate-400 block mb-1">Спасброски и Навыки</label>
+                <label className="text-[11px] text-slate-400 block mb-1">
+                  Спасброски и Навыки
+                </label>
                 <input
                   type="text"
                   placeholder="Лов +5, Скрытность +6, Внимательность +4"
@@ -443,7 +459,9 @@ export default function BestiaryTab({
                 />
               </div>
               <div>
-                <label className="text-[11px] text-slate-400 block mb-1">Сопротивления и Иммунитеты</label>
+                <label className="text-[11px] text-slate-400 block mb-1">
+                  Сопротивления и Иммунитеты
+                </label>
                 <input
                   type="text"
                   placeholder="Устойчивость к огню; иммунитет к яду"
@@ -475,7 +493,9 @@ export default function BestiaryTab({
             </div>
 
             <div>
-              <label className="text-[11px] text-slate-400 block mb-1">Особые умения и пассивные черты</label>
+              <label className="text-[11px] text-slate-400 block mb-1">
+                Особые умения и пассивные черты
+              </label>
               <textarea
                 rows={3}
                 placeholder="Опишите пассивные способности, регенерацию, сопротивление магии..."
@@ -486,7 +506,9 @@ export default function BestiaryTab({
             </div>
 
             <div className="space-y-2.5 bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
-              <span className="text-xs font-bold text-rose-400 block">Действия и Атаки существа</span>
+              <span className="text-xs font-bold text-rose-400 block">
+                Действия и Атаки существа
+              </span>
 
               {(form.actions || []).map((act) => (
                 <div
@@ -497,7 +519,9 @@ export default function BestiaryTab({
                     <span className="font-bold text-slate-200">{act.name}</span>{' '}
                     <span className="font-mono text-amber-400">({act.bonus})</span> —{' '}
                     <span className="font-mono text-rose-300">{act.damage}</span>
-                    {act.desc && <p className="text-[11px] text-slate-400 mt-0.5">{act.desc}</p>}
+                    {act.desc && (
+                      <p className="text-[11px] text-slate-400 mt-0.5">{act.desc}</p>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -599,9 +623,19 @@ export default function BestiaryTab({
                     <span className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-sky-300 font-mono font-bold">
                       КД: {selectedMonster.ac}
                     </span>
-                    <span className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-rose-300 font-mono font-bold">
-                      Хиты: {selectedMonster.hp}{' '}
-                      {selectedMonster.hpFormula && `(${selectedMonster.hpFormula})`}
+                    <span className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-rose-300 font-mono font-bold inline-flex items-center gap-1 flex-wrap">
+                      <span>Хиты: {selectedMonster.hp}</span>
+                      {selectedMonster.hpFormula && (
+                        <span>
+                          (
+                          <DiceFormulaText
+                            text={selectedMonster.hpFormula}
+                            onRoll={onRoll}
+                            rollLabel={`${selectedMonster.name}: Хиты`}
+                          />
+                          )
+                        </span>
+                      )}
                     </span>
                     <span className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-emerald-300">
                       Скорость: {selectedMonster.speed}
@@ -640,7 +674,9 @@ export default function BestiaryTab({
                     className="bg-slate-950 hover:bg-slate-800/80 border border-slate-800 hover:border-amber-500/50 rounded-xl p-2.5 text-center transition-all"
                     title={`Бросить проверку: ${ab.label}`}
                   >
-                    <span className="text-[10px] font-bold text-slate-400 block">{ab.short}</span>
+                    <span className="text-[10px] font-bold text-slate-400 block">
+                      {ab.short}
+                    </span>
                     <span className="text-lg font-extrabold text-amber-400 font-mono block my-0.5">
                       {formatMod(mod)}
                     </span>
@@ -659,18 +695,22 @@ export default function BestiaryTab({
               )}
               {selectedMonster.resistances && (
                 <div>
-                  <span className="font-bold text-amber-400">Сопротивления / Иммунитеты:</span>{' '}
+                  <span className="font-bold text-amber-400">
+                    Сопротивления / Иммунитеты:
+                  </span>{' '}
                   {selectedMonster.resistances}
                 </div>
               )}
               {selectedMonster.senses && (
                 <div>
-                  <span className="font-bold text-amber-400">Чувства:</span> {selectedMonster.senses}
+                  <span className="font-bold text-amber-400">Чувства:</span>{' '}
+                  {selectedMonster.senses}
                 </div>
               )}
               {selectedMonster.languages && (
                 <div>
-                  <span className="font-bold text-amber-400">Языки:</span> {selectedMonster.languages}
+                  <span className="font-bold text-amber-400">Языки:</span>{' '}
+                  {selectedMonster.languages}
                 </div>
               )}
             </div>
@@ -681,7 +721,11 @@ export default function BestiaryTab({
                   Особенности и Умения
                 </h4>
                 <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-line">
-                  {selectedMonster.traits}
+                  <DiceFormulaText
+                    text={selectedMonster.traits}
+                    onRoll={onRoll}
+                    rollLabel={`${selectedMonster.name} — Умение`}
+                  />
                 </p>
               </div>
             )}
@@ -701,7 +745,15 @@ export default function BestiaryTab({
                     >
                       <div className="space-y-0.5">
                         <div className="text-sm font-bold text-slate-100">{act.name}</div>
-                        {act.desc && <p className="text-xs text-slate-400">{act.desc}</p>}
+                        {act.desc && (
+                          <p className="text-xs text-slate-400">
+                            <DiceFormulaText
+                              text={act.desc}
+                              onRoll={onRoll}
+                              rollLabel={`${selectedMonster.name}: ${act.name}`}
+                            />
+                          </p>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
@@ -710,7 +762,7 @@ export default function BestiaryTab({
                             onClick={() =>
                               onRoll(`${selectedMonster.name}: ${act.name} (Попадание)`, `1d20${act.bonus}`)
                             }
-                            className="px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 font-mono text-xs font-bold hover:bg-amber-500 hover:text-slate-950 transition-colors"
+                            className="px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500 hover:text-slate-950 font-mono text-xs font-bold transition-colors"
                           >
                             Попадание {act.bonus}
                           </button>
@@ -720,7 +772,7 @@ export default function BestiaryTab({
                             onClick={() =>
                               onRoll(`${selectedMonster.name}: ${act.name} (Урон)`, act.damage)
                             }
-                            className="px-3 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 font-mono text-xs font-bold hover:bg-rose-500 hover:text-white transition-colors"
+                            className="px-3 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 hover:bg-rose-500 hover:text-white font-mono text-xs font-bold transition-colors"
                           >
                             Урон {act.damage}
                           </button>
@@ -735,7 +787,9 @@ export default function BestiaryTab({
         ) : (
           <div className="bg-slate-900/50 border border-dashed border-slate-800 rounded-2xl p-16 text-center space-y-2">
             <Skull className="w-12 h-12 text-slate-700 mx-auto" />
-            <p className="text-sm font-semibold text-slate-400">Выберите существо из списка слева</p>
+            <p className="text-sm font-semibold text-slate-400">
+              Выберите существо из списка слева
+            </p>
             <p className="text-xs text-slate-500">
               Или нажмите «Добавить», чтобы занести нового монстра, босса или NPC в Бестиарий кампании.
             </p>

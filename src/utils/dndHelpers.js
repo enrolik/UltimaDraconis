@@ -10,8 +10,60 @@ export const getProficiencyBonus = (level) => {
   return Math.ceil(lvl / 4) + 1;
 };
 
+// Таблица порогов опыта D&D 5e (уровни 1–20)
+export const DND_XP_THRESHOLDS = [
+  0, 300, 900, 2700, 6500,
+  14000, 23000, 34000, 48000, 64000,
+  85000, 100000, 120000, 140000, 165000,
+  195000, 225000, 265000, 305000, 355000
+];
+
+export const getLevelFromXp = (xp) => {
+  const val = Math.max(0, Number(xp) || 0);
+  let lvl = 1;
+  for (let i = 0; i < DND_XP_THRESHOLDS.length; i += 1) {
+    if (val >= DND_XP_THRESHOLDS[i]) {
+      lvl = i + 1;
+    } else {
+      break;
+    }
+  }
+  return lvl;
+};
+
+export const getXpProgressInfo = (level, xp) => {
+  const safeLevel = Math.max(1, Math.min(20, Number(level) || 1));
+  const safeXp = Math.max(0, Math.floor(Number(xp) || 0));
+  const currentFloor = DND_XP_THRESHOLDS[safeLevel - 1] ?? 0;
+  const isMaxLevel = safeLevel >= 20;
+  const nextThreshold = isMaxLevel
+    ? DND_XP_THRESHOLDS[19]
+    : DND_XP_THRESHOLDS[safeLevel] ?? DND_XP_THRESHOLDS[19];
+  const span = Math.max(1, nextThreshold - currentFloor);
+  const gainedInLevel = Math.max(0, safeXp - currentFloor);
+  const pct = isMaxLevel ? 100 : Math.max(0, Math.min(100, (gainedInLevel / span) * 100));
+  const remaining = isMaxLevel ? 0 : Math.max(0, nextThreshold - safeXp);
+
+  return {
+    level: safeLevel,
+    xp: safeXp,
+    currentFloor,
+    nextThreshold,
+    isMaxLevel,
+    pct,
+    remaining
+  };
+};
+
 // Генератор коротких кодов комнат и кампаний
 export const generateCode = () => Math.random().toString(36).substring(2, 8).toUpperCase();
+
+export const getNowTimestamp = () => Date.now();
+
+export const createUniqueId = (prefix = '') =>
+  `${prefix ? `${prefix}_` : ''}${Date.now()}${Math.random().toString(36).slice(2, 5)}`;
+
+export const rollSingleDie = (sides = 20) => Math.floor(Math.random() * Math.max(2, sides)) + 1;
 
 // Сжатие изображения на клиенте в DataURL для безопасного хранения в Firestore
 export const compressImageFile = (file, maxDim = 256, quality = 0.78, preserveAlpha = false) =>
@@ -49,9 +101,16 @@ export const compressImageFile = (file, maxDim = 256, quality = 0.78, preserveAl
     reader.readAsDataURL(file);
   });
 
-// Парсер и бросок формулы кубиков (напр. "1d20+5", "2d6+3", "1d8+3+1d6")
+export const normalizeDiceFormula = (formulaStr) =>
+  String(formulaStr || '')
+    .replace(/\s+/g, '')
+    .replace(/[дДкК]/g, 'd')
+    .toLowerCase();
+
+// Парсер и бросок формулы кубиков (напр. "1d20+5", "2d6+3", "1d8+3+1d6", "2к6+4")
 export const rollDiceFormula = (formulaStr) => {
-  const clean = String(formulaStr).replace(/\s+/g, '').toLowerCase();
+  const clean = normalizeDiceFormula(formulaStr);
+  if (!clean) return null;
   const normalized = clean.startsWith('+') || clean.startsWith('-') ? clean : `+${clean}`;
   const tokens = normalized.match(/[+-](?:(?:\d+)?d\d+|\d+)/g);
   if (!tokens || tokens.join('') !== normalized) return null;
@@ -69,8 +128,14 @@ export const rollDiceFormula = (formulaStr) => {
     const dIdx = body.indexOf('d');
     if (dIdx !== -1) {
       diceTermsCount += 1;
-      const count = Math.min(50, Math.max(1, parseInt(body.slice(0, dIdx) || '1', 10)));
-      const sides = Math.min(1000, Math.max(2, parseInt(body.slice(dIdx + 1), 10)));
+      const rawCountStr = body.slice(0, dIdx);
+      const rawCount = rawCountStr === '' ? 1 : parseInt(rawCountStr, 10);
+      const rawSides = parseInt(body.slice(dIdx + 1), 10);
+      if (!Number.isFinite(rawCount) || rawCount < 1 || !Number.isFinite(rawSides) || rawSides < 2) {
+        return null;
+      }
+      const count = Math.min(50, rawCount);
+      const sides = Math.min(1000, rawSides);
       totalCount += count;
       lastSides = sides;
       for (let i = 0; i < count; i++) {
@@ -93,4 +158,40 @@ export const rollDiceFormula = (formulaStr) => {
     modifier,
     total: sum + modifier
   };
+};
+
+const DICE_FORMULA_IN_TEXT_RE =
+  /(?<![A-Za-zА-Яа-яЁё0-9_])(\d{0,2}[dдк]\d{1,3}(?:\s*[+-]\s*(?:\d{1,2}[dдк]\d{1,3}|\d{1,3}))*)(?![A-Za-zА-Яа-яЁё0-9_])/gi;
+
+// Разбивает текст на фрагменты обычного текста и распознанные формулы костей
+export const splitTextWithDiceFormulas = (text) => {
+  const source = String(text ?? '');
+  if (!source) return [];
+
+  const parts = [];
+  let lastIdx = 0;
+  DICE_FORMULA_IN_TEXT_RE.lastIndex = 0;
+
+  let match;
+  while ((match = DICE_FORMULA_IN_TEXT_RE.exec(source)) !== null) {
+    const rawMatch = match[1];
+    const startIdx = match.index;
+    const normalized = normalizeDiceFormula(rawMatch);
+
+    if (!rollDiceFormula(normalized)) {
+      continue;
+    }
+
+    if (startIdx > lastIdx) {
+      parts.push({ type: 'text', value: source.slice(lastIdx, startIdx) });
+    }
+    parts.push({ type: 'dice', raw: rawMatch, formula: normalized });
+    lastIdx = startIdx + rawMatch.length;
+  }
+
+  if (lastIdx < source.length) {
+    parts.push({ type: 'text', value: source.slice(lastIdx) });
+  }
+
+  return parts;
 };

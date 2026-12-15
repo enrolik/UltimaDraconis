@@ -1,15 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Compass,
+  Image as ImageIcon,
   Link2,
+  Maximize2,
+  Minimize2,
   RotateCcw,
   Scroll,
   Sparkles,
   Star,
+  Trash2,
+  Upload,
   Users,
+  X,
   ZoomIn,
   ZoomOut
 } from 'lucide-react';
+import { ATLAS_NODE_SHAPES } from '../constants/dnd.js';
+import { compressImageFile } from '../utils/dndHelpers.js';
 
 // Детерминированный псевдослучайный сдвиг по ID записи, чтобы стартовые позиции не скакали
 function hashIdToUnit(str, salt = 0) {
@@ -23,6 +31,73 @@ function hashIdToUnit(str, salt = 0) {
 
 const WORLD_WIDTH = 1200;
 const WORLD_HEIGHT = 760;
+const MIN_ZOOM = 0;
+const MAX_ZOOM = 2;
+
+export function AtlasShapePreviewIcon({ shapeId = 'circle', className = 'w-4 h-4' }) {
+  const shape = ATLAS_NODE_SHAPES.find((s) => s.id === shapeId) || ATLAS_NODE_SHAPES[0];
+  if (shape.id === 'circle') {
+    return (
+      <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+        <circle
+          cx="50"
+          cy="50"
+          r="42"
+          fill="currentColor"
+          fillOpacity="0.18"
+          stroke="currentColor"
+          strokeWidth="8"
+        />
+      </svg>
+    );
+  }
+  if (shape.id === 'rounded') {
+    return (
+      <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+        <rect
+          x="10"
+          y="10"
+          width="80"
+          height="80"
+          rx="22"
+          fill="currentColor"
+          fillOpacity="0.18"
+          stroke="currentColor"
+          strokeWidth="8"
+        />
+      </svg>
+    );
+  }
+  if (shape.id === 'square') {
+    return (
+      <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+        <rect
+          x="12"
+          y="12"
+          width="76"
+          height="76"
+          rx="8"
+          fill="currentColor"
+          fillOpacity="0.18"
+          stroke="currentColor"
+          strokeWidth="8"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+      <polygon
+        points={shape.svgPoints}
+        fill="currentColor"
+        fillOpacity="0.18"
+        stroke="currentColor"
+        strokeWidth="8"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 export default function LoreAtlasCanvas({
   entries,
@@ -30,20 +105,90 @@ export default function LoreAtlasCanvas({
   selectedEntryId,
   onSelectEntry,
   canEdit,
-  onCreateQuickLink
+  onCreateQuickLink,
+  onUpdateEntryShape,
+  atlasBgImage = '',
+  atlasBgSize = 100,
+  atlasBgBlur = 0,
+  onUpdateAtlasBg,
+  isFullscreen = false,
+  onToggleFullscreen,
+  showToast,
+  fullscreenInspector = null
 }) {
   const containerRef = useRef(null);
+  const worldLayerRef = useRef(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [hoveredId, setHoveredId] = useState('');
-  const [linkSourceId, setLinkSourceId] = useState('');
-  const [isLinkingMode, setIsLinkingMode] = useState(false);
+
+  // Локальные контролы вокруг выбранного узла на атласе
+  const [openShapeMenuNodeId, setOpenShapeMenuNodeId] = useState('');
+  const [manualLinkState, setManualLinkState] = useState(null);
+  const manualLinkRef = useRef(null);
+  const [clickLinkSourceId, setClickLinkSourceId] = useState('');
+
+  const [bgPopoverOpen, setBgPopoverOpen] = useState(false);
+  const [bgDraft, setBgDraft] = useState(null);
+  const bgCommitTimerRef = useRef(null);
 
   // Базовые позиции узлов (вычисляются силовым графом и обновляются при перетаскивании)
   const nodesRef = useRef(new Map());
   const dragRef = useRef(null);
   const panDragRef = useRef(null);
-  const [tick, setTick] = useState(0);
+  const [nodeMapState, setNodeMapState] = useState({});
+  const [draggingId, setDraggingId] = useState('');
+
+  const effectiveBgImage = bgDraft?.image !== undefined ? bgDraft.image : atlasBgImage;
+  const effectiveBgSize = bgDraft?.size !== undefined ? bgDraft.size : (atlasBgSize ?? 100);
+  const effectiveBgBlur = bgDraft?.blur !== undefined ? bgDraft.blur : (atlasBgBlur ?? 0);
+
+  useEffect(() => {
+    return () => {
+      if (bgCommitTimerRef.current) clearTimeout(bgCommitTimerRef.current);
+    };
+  }, []);
+
+  const scheduleBgCommit = (nextPatch) => {
+    if (!onUpdateAtlasBg) return;
+    setBgDraft((prev) => ({ ...(prev || {}), ...nextPatch }));
+    if (bgCommitTimerRef.current) clearTimeout(bgCommitTimerRef.current);
+    bgCommitTimerRef.current = setTimeout(async () => {
+      bgCommitTimerRef.current = null;
+      try {
+        await onUpdateAtlasBg(nextPatch);
+      } finally {
+        setBgDraft(null);
+      }
+    }, 220);
+  };
+
+  const commitBgImmediate = async (nextPatch) => {
+    if (!onUpdateAtlasBg) return;
+    if (bgCommitTimerRef.current) {
+      clearTimeout(bgCommitTimerRef.current);
+      bgCommitTimerRef.current = null;
+    }
+    setBgDraft((prev) => ({ ...(prev || {}), ...nextPatch }));
+    try {
+      await onUpdateAtlasBg(nextPatch);
+    } finally {
+      setBgDraft(null);
+    }
+  };
+
+  const handleBgFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    try {
+      const dataUrl = await compressImageFile(file, 1400, 0.82);
+      await commitBgImmediate({ image: dataUrl });
+      showToast?.('Фон атласа загружен!');
+    } catch {
+      showToast?.('Не удалось обработать изображение фона.');
+    }
+  };
 
   const visibleIds = useMemo(() => new Set(entries.map((e) => e.id)), [entries]);
 
@@ -102,97 +247,102 @@ export default function LoreAtlasCanvas({
 
   // Инициализация и мягкая силовая раскладка узлов при изменении списка записей/связей
   useEffect(() => {
-    const map = nodesRef.current;
-    const activeIds = new Set(entries.map((e) => e.id));
+    const rafId = requestAnimationFrame(() => {
+      const map = nodesRef.current;
+      const activeIds = new Set(entries.map((e) => e.id));
 
-    for (const key of map.keys()) {
-      if (!activeIds.has(key)) map.delete(key);
-    }
-
-    const cx = WORLD_WIDTH / 2;
-    const cy = WORLD_HEIGHT / 2;
-
-    entries.forEach((item, idx) => {
-      if (!map.has(item.id)) {
-        const angle = hashIdToUnit(item.id, 11) * Math.PI * 2 + idx * 0.45;
-        const dist = item.isMain
-          ? 70 + hashIdToUnit(item.id, 23) * 110
-          : 150 + hashIdToUnit(item.id, 37) * 210;
-        map.set(item.id, {
-          x: cx + Math.cos(angle) * dist,
-          y: cy + Math.sin(angle) * dist * 0.72,
-          phaseX: hashIdToUnit(item.id, 53) * Math.PI * 2,
-          phaseY: hashIdToUnit(item.id, 79) * Math.PI * 2,
-          speed: 0.55 + hashIdToUnit(item.id, 97) * 0.45,
-          pinned: false
-        });
+      for (const key of map.keys()) {
+        if (!activeIds.has(key)) map.delete(key);
       }
-    });
 
-    // Несколько итераций силовой раскладки для аккуратного разнесения кружков
-    const ids = entries.map((e) => e.id);
-    for (let iter = 0; iter < 55; iter++) {
-      const forces = new Map(ids.map((id) => [id, { fx: 0, fy: 0 }]));
+      const cx = WORLD_WIDTH / 2;
+      const cy = WORLD_HEIGHT / 2;
 
-      // Отталкивание между узлами
-      for (let i = 0; i < ids.length; i++) {
-        for (let j = i + 1; j < ids.length; j++) {
-          const idA = ids[i];
-          const idB = ids[j];
-          const nA = map.get(idA);
-          const nB = map.get(idB);
-          let dx = nB.x - nA.x;
-          let dy = nB.y - nA.y;
-          let dist = Math.hypot(dx, dy) || 0.1;
-          const minDist = 138;
-          if (dist < minDist * 2.1) {
-            const push = ((minDist * 1.35) / Math.max(dist, 28)) * 18;
-            const ux = dx / dist;
-            const uy = dy / dist;
-            forces.get(idA).fx -= ux * push;
-            forces.get(idA).fy -= uy * push;
-            forces.get(idB).fx += ux * push;
-            forces.get(idB).fy += uy * push;
+      entries.forEach((item, idx) => {
+        if (!map.has(item.id)) {
+          const angle = hashIdToUnit(item.id, 11) * Math.PI * 2 + idx * 0.45;
+          const dist = item.isMain
+            ? 70 + hashIdToUnit(item.id, 23) * 110
+            : 150 + hashIdToUnit(item.id, 37) * 210;
+          map.set(item.id, {
+            x: cx + Math.cos(angle) * dist,
+            y: cy + Math.sin(angle) * dist * 0.72,
+            phaseX: hashIdToUnit(item.id, 53) * Math.PI * 2,
+            phaseY: hashIdToUnit(item.id, 79) * Math.PI * 2,
+            speed: 0.55 + hashIdToUnit(item.id, 97) * 0.45,
+            pinned: false
+          });
+        }
+      });
+
+      // Несколько итераций силовой раскладки для аккуратного разнесения узлов
+      const ids = entries.map((e) => e.id);
+      for (let iter = 0; iter < 55; iter++) {
+        const forces = new Map(ids.map((id) => [id, { fx: 0, fy: 0 }]));
+
+        for (let i = 0; i < ids.length; i++) {
+          for (let j = i + 1; j < ids.length; j++) {
+            const idA = ids[i];
+            const idB = ids[j];
+            const nA = map.get(idA);
+            const nB = map.get(idB);
+            const dx = nB.x - nA.x;
+            const dy = nB.y - nA.y;
+            const dist = Math.hypot(dx, dy) || 0.1;
+            const minDist = 138;
+            if (dist < minDist * 2.1) {
+              const push = ((minDist * 1.35) / Math.max(dist, 28)) * 18;
+              const ux = dx / dist;
+              const uy = dy / dist;
+              forces.get(idA).fx -= ux * push;
+              forces.get(idA).fy -= uy * push;
+              forces.get(idB).fx += ux * push;
+              forces.get(idB).fy += uy * push;
+            }
           }
         }
+
+        edges.forEach((edge) => {
+          const nA = map.get(edge.a);
+          const nB = map.get(edge.b);
+          if (!nA || !nB) return;
+          const dx = nB.x - nA.x;
+          const dy = nB.y - nA.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          const targetDist = 165;
+          const pull = (dist - targetDist) * 0.065;
+          const ux = dx / dist;
+          const uy = dy / dist;
+          forces.get(edge.a).fx += ux * pull;
+          forces.get(edge.a).fy += uy * pull;
+          forces.get(edge.b).fx -= ux * pull;
+          forces.get(edge.b).fy -= uy * pull;
+        });
+
+        ids.forEach((id) => {
+          const node = map.get(id);
+          if (node.pinned) return;
+          const f = forces.get(id);
+          f.fx += (cx - node.x) * 0.018;
+          f.fy += (cy - node.y) * 0.022;
+          node.x = Math.max(85, Math.min(WORLD_WIDTH - 85, node.x + Math.max(-18, Math.min(18, f.fx))));
+          node.y = Math.max(85, Math.min(WORLD_HEIGHT - 85, node.y + Math.max(-18, Math.min(18, f.fy))));
+        });
       }
 
-      // Притяжение по связям
-      edges.forEach((edge) => {
-        const nA = map.get(edge.a);
-        const nB = map.get(edge.b);
-        if (!nA || !nB) return;
-        const dx = nB.x - nA.x;
-        const dy = nB.y - nA.y;
-        const dist = Math.hypot(dx, dy) || 1;
-        const targetDist = 165;
-        const pull = (dist - targetDist) * 0.065;
-        const ux = dx / dist;
-        const uy = dy / dist;
-        forces.get(edge.a).fx += ux * pull;
-        forces.get(edge.a).fy += uy * pull;
-        forces.get(edge.b).fx -= ux * pull;
-        forces.get(edge.b).fy -= uy * pull;
+      const snapshot = {};
+      map.forEach((val, key) => {
+        snapshot[key] = { ...val };
       });
-
-      // Лёгкое притяжение к центру и удержание в границах холста
-      ids.forEach((id) => {
-        const node = map.get(id);
-        if (node.pinned) return;
-        const f = forces.get(id);
-        f.fx += (cx - node.x) * 0.018;
-        f.fy += (cy - node.y) * 0.022;
-        node.x = Math.max(85, Math.min(WORLD_WIDTH - 85, node.x + Math.max(-18, Math.min(18, f.fx))));
-        node.y = Math.max(85, Math.min(WORLD_HEIGHT - 85, node.y + Math.max(-18, Math.min(18, f.fy))));
-      });
-    }
-
-    setTick((t) => t + 1);
+      setNodeMapState(snapshot);
+    });
+    return () => cancelAnimationFrame(rafId);
   }, [entries, edges]);
 
-  // Плавное покачивание кружков и соединяющих линий (~30 fps)
+  // Плавное покачивание узлов и соединяющих линий (~30 fps)
   const [timeSec, setTimeSec] = useState(0);
   useEffect(() => {
+    if (entries.length === 0) return;
     let rafId = 0;
     let lastUpdate = 0;
     const start = performance.now();
@@ -207,17 +357,16 @@ export default function LoreAtlasCanvas({
 
     rafId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafId);
-  }, []);
+  }, [entries.length]);
 
   // Вычисление живых координат с учётом плавания
   const livePositions = useMemo(() => {
     const result = new Map();
-    const map = nodesRef.current;
 
     entries.forEach((item) => {
-      const node = map.get(item.id);
+      const node = nodeMapState[item.id];
       if (!node) return;
-      const isDraggingThis = dragRef.current?.id === item.id;
+      const isDraggingThis = draggingId === item.id;
       const ampX = isDraggingThis ? 0 : item.isMain ? 5.5 : 8.5;
       const ampY = isDraggingThis ? 0 : item.isMain ? 4.5 : 7.5;
       const floatX = Math.sin(timeSec * node.speed + node.phaseX) * ampX;
@@ -229,12 +378,93 @@ export default function LoreAtlasCanvas({
     });
 
     return result;
-  }, [entries, timeSec, tick]);
+  }, [entries, nodeMapState, timeSec, draggingId]);
+
+  const getWorldCoordsAndHit = (clientX, clientY, excludeId) => {
+    const wr = worldLayerRef.current?.getBoundingClientRect();
+    if (!wr || !wr.width || !wr.height) return null;
+    const wx = ((clientX - wr.left) / wr.width) * WORLD_WIDTH;
+    const wy = ((clientY - wr.top) / wr.height) * WORLD_HEIGHT;
+    const pxPerWorldX = wr.width / WORLD_WIDTH;
+    const pxPerWorldY = wr.height / WORLD_HEIGHT;
+
+    let hitId = '';
+    let bestDist = Infinity;
+    for (const item of entries) {
+      if (item.id === excludeId) continue;
+      const pos = livePositions.get(item.id);
+      if (!pos) continue;
+      const degree = degreeMap.get(item.id) || 0;
+      const isMajor = Boolean(item.isMain) || degree >= 3;
+      const sizePx = item.isMain ? 76 : isMajor ? 64 : 52;
+      const radiusPx = (sizePx * Math.max(0.25, zoom)) / 2 + 16;
+      const distPx = Math.hypot((pos.x - wx) * pxPerWorldX, (pos.y - wy) * pxPerWorldY);
+      if (distPx <= radiusPx && distPx < bestDist) {
+        bestDist = distPx;
+        hitId = item.id;
+      }
+    }
+
+    if (hitId) {
+      const hitPos = livePositions.get(hitId);
+      return {
+        wx: hitPos?.x ?? wx,
+        wy: hitPos?.y ?? wy,
+        hitId
+      };
+    }
+
+    return { wx, wy, hitId: '' };
+  };
+
+  const handleStartManualLink = (e, item, pos) => {
+    e.stopPropagation();
+    e.preventDefault();
+    setBgPopoverOpen(false);
+    setOpenShapeMenuNodeId('');
+    setClickLinkSourceId('');
+
+    const hit = getWorldCoordsAndHit(e.clientX, e.clientY, item.id);
+    const startX = pos?.x ?? hit?.wx ?? WORLD_WIDTH / 2;
+    const startY = pos?.y ?? hit?.wy ?? WORLD_HEIGHT / 2;
+    manualLinkRef.current = {
+      sourceId: item.id,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      moved: false
+    };
+    setManualLinkState({
+      sourceId: item.id,
+      targetX: hit?.wx ?? startX,
+      targetY: hit?.wy ?? startY,
+      hoverTargetId: ''
+    });
+  };
 
   const handleNodePointerDown = (e, item) => {
     e.stopPropagation();
+    setBgPopoverOpen(false);
+
+    if (clickLinkSourceId && canEdit) {
+      if (clickLinkSourceId === item.id) {
+        setClickLinkSourceId('');
+        setManualLinkState(null);
+      } else {
+        const srcId = clickLinkSourceId;
+        setClickLinkSourceId('');
+        setManualLinkState(null);
+        onCreateQuickLink(srcId, item.id);
+      }
+      return;
+    }
+
+    if (openShapeMenuNodeId && openShapeMenuNodeId !== item.id) {
+      setOpenShapeMenuNodeId('');
+    }
+
     const node = nodesRef.current.get(item.id);
     if (!node) return;
+    setDraggingId(item.id);
     dragRef.current = {
       id: item.id,
       startClientX: e.clientX,
@@ -247,6 +477,12 @@ export default function LoreAtlasCanvas({
 
   const handleCanvasPointerDown = (e) => {
     if (e.button !== 0) return;
+    setBgPopoverOpen(false);
+    setOpenShapeMenuNodeId('');
+    if (clickLinkSourceId) {
+      setClickLinkSourceId('');
+      setManualLinkState(null);
+    }
     panDragRef.current = {
       startClientX: e.clientX,
       startClientY: e.clientY,
@@ -256,18 +492,55 @@ export default function LoreAtlasCanvas({
   };
 
   const handlePointerMove = (e) => {
-    if (dragRef.current) {
-      const dx = (e.clientX - dragRef.current.startClientX) / zoom;
-      const dy = (e.clientY - dragRef.current.startClientY) / zoom;
-      if (Math.hypot(dx, dy) > 4) {
-        dragRef.current.moved = true;
+    if (manualLinkRef.current) {
+      const linkInfo = manualLinkRef.current;
+      if (Math.hypot(e.clientX - linkInfo.startClientX, e.clientY - linkInfo.startClientY) > 8) {
+        linkInfo.moved = true;
       }
-      const node = nodesRef.current.get(dragRef.current.id);
+      const hit = getWorldCoordsAndHit(e.clientX, e.clientY, linkInfo.sourceId);
+      if (hit) {
+        setManualLinkState({
+          sourceId: linkInfo.sourceId,
+          targetX: hit.wx,
+          targetY: hit.wy,
+          hoverTargetId: hit.hitId
+        });
+      }
+      return;
+    }
+
+    if (clickLinkSourceId) {
+      const hit = getWorldCoordsAndHit(e.clientX, e.clientY, clickLinkSourceId);
+      if (hit) {
+        setManualLinkState({
+          sourceId: clickLinkSourceId,
+          targetX: hit.wx,
+          targetY: hit.wy,
+          hoverTargetId: hit.hitId
+        });
+      }
+      return;
+    }
+
+    if (dragRef.current) {
+      const safeZoom = Math.max(0.05, zoom);
+      const rect = containerRef.current?.getBoundingClientRect();
+      const scaleX = rect?.width ? WORLD_WIDTH / rect.width : 1;
+      const scaleY = rect?.height ? WORLD_HEIGHT / rect.height : 1;
+      const dx = ((e.clientX - dragRef.current.startClientX) / safeZoom) * scaleX;
+      const dy = ((e.clientY - dragRef.current.startClientY) / safeZoom) * scaleY;
+      if (Math.hypot(e.clientX - dragRef.current.startClientX, e.clientY - dragRef.current.startClientY) > 4) {
+        dragRef.current.moved = true;
+        if (openShapeMenuNodeId) setOpenShapeMenuNodeId('');
+      }
+      const dragId = dragRef.current.id;
+      const node = nodesRef.current.get(dragId);
       if (node) {
         node.x = Math.max(60, Math.min(WORLD_WIDTH - 60, dragRef.current.origX + dx));
         node.y = Math.max(60, Math.min(WORLD_HEIGHT - 60, dragRef.current.origY + dy));
         node.pinned = true;
-        setTick((t) => t + 1);
+        const nextNode = { ...node };
+        setNodeMapState((prev) => ({ ...prev, [dragId]: nextNode }));
       }
       return;
     }
@@ -282,25 +555,43 @@ export default function LoreAtlasCanvas({
     }
   };
 
-  const handlePointerUp = async () => {
+  const handlePointerUp = async (e) => {
+    if (manualLinkRef.current) {
+      const linkInfo = manualLinkRef.current;
+      manualLinkRef.current = null;
+      const hit = getWorldCoordsAndHit(e.clientX, e.clientY, linkInfo.sourceId);
+
+      if (hit?.hitId && hit.hitId !== linkInfo.sourceId) {
+        setManualLinkState(null);
+        setClickLinkSourceId('');
+        await onCreateQuickLink(linkInfo.sourceId, hit.hitId);
+      } else if (!linkInfo.moved) {
+        // Пользователь кликнул по иконке связи без перетаскивания — ведём линию за курсором до клика по цели
+        setClickLinkSourceId(linkInfo.sourceId);
+        if (hit) {
+          setManualLinkState({
+            sourceId: linkInfo.sourceId,
+            targetX: hit.wx,
+            targetY: hit.wy,
+            hoverTargetId: ''
+          });
+        }
+      } else {
+        setManualLinkState(null);
+        setClickLinkSourceId('');
+      }
+      return;
+    }
+
     if (dragRef.current) {
       const { id, moved } = dragRef.current;
       dragRef.current = null;
+      setDraggingId('');
       if (!moved) {
-        if (isLinkingMode && canEdit) {
-          if (!linkSourceId) {
-            setLinkSourceId(id);
-          } else if (linkSourceId === id) {
-            setLinkSourceId('');
-          } else {
-            const firstId = linkSourceId;
-            setLinkSourceId('');
-            setIsLinkingMode(false);
-            await onCreateQuickLink(firstId, id);
-          }
-        } else {
-          onSelectEntry(id);
+        if (openShapeMenuNodeId && openShapeMenuNodeId !== id) {
+          setOpenShapeMenuNodeId('');
         }
+        onSelectEntry(id);
       }
     }
     panDragRef.current = null;
@@ -312,7 +603,9 @@ export default function LoreAtlasCanvas({
     const onNativeWheel = (e) => {
       e.preventDefault();
       const delta = e.deltaY < 0 ? 0.1 : -0.1;
-      setZoom((prev) => Math.max(0.55, Math.min(1.85, Number((prev + delta).toFixed(2)))));
+      setZoom((prev) =>
+        Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number((prev + delta).toFixed(2))))
+      );
     };
     el.addEventListener('wheel', onNativeWheel, { passive: false });
     return () => el.removeEventListener('wheel', onNativeWheel);
@@ -323,10 +616,62 @@ export default function LoreAtlasCanvas({
     setPan({ x: 0, y: 0 });
   };
 
+  const visualZoom = Math.max(0.03, zoom);
+
+  // Вычисляем геометрию кривых линий один раз для SVG и HTML-подписей связей
+  const edgeGeometries = useMemo(() => {
+    return edges
+      .map((edge, idx) => {
+        const posA = livePositions.get(edge.a);
+        const posB = livePositions.get(edge.b);
+        if (!posA || !posB) return null;
+
+        const isHighlighted = focusId && (edge.a === focusId || edge.b === focusId);
+        const isDimmed = Boolean(focusId) && !isHighlighted;
+
+        const mx = (posA.x + posB.x) / 2;
+        const my = (posA.y + posB.y) / 2;
+        const dx = posB.x - posA.x;
+        const dy = posB.y - posA.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+
+        const wave = Math.sin(timeSec * 1.1 + idx * 1.7) * 14;
+        const cx = mx + nx * (18 + wave);
+        const cy = my + ny * (18 + wave);
+
+        const midCurveX = (posA.x + 2 * cx + posB.x) / 4;
+        const midCurveY = (posA.y + 2 * cy + posB.y) / 4;
+
+        return {
+          ...edge,
+          posA,
+          posB,
+          pathD: `M ${posA.x} ${posA.y} Q ${cx} ${cy} ${posB.x} ${posB.y}`,
+          midLeftPct: (midCurveX / WORLD_WIDTH) * 100,
+          midTopPct: (midCurveY / WORLD_HEIGHT) * 100,
+          isHighlighted,
+          isDimmed
+        };
+      })
+      .filter(Boolean);
+  }, [edges, livePositions, focusId, timeSec]);
+
+  const activeManualLinkSourcePos = manualLinkState
+    ? livePositions.get(manualLinkState.sourceId)
+    : null;
+
   return (
-    <div className="bg-slate-950/90 border border-amber-500/30 rounded-2xl overflow-hidden shadow-2xl flex flex-col">
+    <div
+      className={`bg-slate-950/90 border border-amber-500/30 overflow-hidden shadow-2xl flex flex-col ${
+        isFullscreen
+          ? 'flex-1 min-h-0 w-full rounded-none border-x-0 border-b-0'
+          : 'rounded-2xl'
+      }`}
+    >
       {/* Панель управления Атласом */}
-      <div className="px-3.5 py-2.5 bg-slate-900/90 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+      <div className="relative z-30 px-3 sm:px-4 py-2 bg-slate-900/95 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
           <span className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block" /> NPC
@@ -337,52 +682,177 @@ export default function LoreAtlasCanvas({
           <span className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block" /> Событие
           </span>
-          <span className="hidden sm:flex items-center gap-1 text-amber-300/80">
+          <span className="hidden md:flex items-center gap-1 text-amber-300/80">
             <Star className="w-3 h-3 fill-amber-400 text-amber-400" /> Крупнее — главные записи
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          {canEdit && (
-            <button
-              type="button"
-              onClick={() => {
-                setIsLinkingMode((prev) => !prev);
-                setLinkSourceId('');
-              }}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 border transition-all ${
-                isLinkingMode
-                  ? 'bg-amber-500 border-amber-400 text-slate-950 shadow-sm'
-                  : 'bg-slate-950 hover:bg-slate-800 border-slate-700 text-amber-300'
-              }`}
-              title="Выберите два кружка на атласе, чтобы соединить их линией"
-            >
-              <Link2 className="w-3.5 h-3.5" />
-              <span>
-                {isLinkingMode
-                  ? linkSourceId
-                    ? 'Выберите 2-ю запись'
-                    : 'Выберите 1-ю запись'
-                  : 'Связать на карте'}
-              </span>
-            </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* Настройка фоновой картинки, её размера и блюра */}
+          {canEdit && onUpdateAtlasBg && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setBgPopoverOpen((prev) => !prev)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 border transition-all ${
+                  bgPopoverOpen
+                    ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                    : effectiveBgImage
+                    ? 'bg-slate-950 hover:bg-slate-800 border-amber-500/40 text-amber-300'
+                    : 'bg-slate-950 hover:bg-slate-800 border-slate-700 text-slate-300'
+                }`}
+                title="Загрузить и настроить фоновую картинку атласа"
+              >
+                <ImageIcon className="w-3.5 h-3.5 text-amber-400" />
+                <span>Фон</span>
+              </button>
+
+              {bgPopoverOpen && (
+                <div className="absolute right-0 top-full mt-2 w-72 sm:w-80 bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 rounded-2xl p-3.5 shadow-2xl z-50 space-y-3">
+                  <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+                    <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                      <ImageIcon className="w-3.5 h-3.5" /> Фон атласа связей
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setBgPopoverOpen(false)}
+                      className="text-slate-400 hover:text-white"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <label className="flex-1 px-3 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 hover:border-amber-500/50 text-xs font-semibold text-amber-300 flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>{effectiveBgImage ? 'Сменить картинку' : 'Загрузить картинку'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleBgFileUpload}
+                        className="hidden"
+                      />
+                    </label>
+                    {effectiveBgImage && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          commitBgImmediate({ image: '', size: 100, blur: 0 })
+                        }
+                        className="p-2 rounded-xl bg-slate-950 hover:bg-rose-950/70 border border-slate-700 hover:border-rose-500/40 text-slate-400 hover:text-rose-300 transition-colors"
+                        title="Убрать фон"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <input
+                    type="text"
+                    placeholder="Или вставьте URL изображения..."
+                    value={effectiveBgImage?.startsWith('data:') ? '' : effectiveBgImage || ''}
+                    onChange={(e) => scheduleBgCommit({ image: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-amber-500"
+                  />
+
+                  {effectiveBgImage && (
+                    <div className="space-y-2.5 pt-1 border-t border-slate-800/80 text-[11px]">
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-300 font-semibold">Размер фона</span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-amber-300">
+                              {Math.round(effectiveBgSize)}%
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => commitBgImmediate({ size: 100 })}
+                              className="text-[10px] text-slate-400 hover:text-amber-300"
+                            >
+                              100%
+                            </button>
+                          </div>
+                        </div>
+                        <input
+                          type="range"
+                          min={25}
+                          max={250}
+                          step={5}
+                          value={effectiveBgSize}
+                          onChange={(e) =>
+                            scheduleBgCommit({ size: parseInt(e.target.value, 10) })
+                          }
+                          className="w-full h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-300 font-semibold">Размытие (блюр)</span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-amber-300">
+                              {Math.round(effectiveBgBlur)} px
+                            </span>
+                            {effectiveBgBlur > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => commitBgImmediate({ blur: 0 })}
+                                className="text-[10px] text-slate-400 hover:text-amber-300"
+                              >
+                                0 px
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={24}
+                          step={1}
+                          value={effectiveBgBlur}
+                          onChange={(e) =>
+                            scheduleBgCommit({ blur: parseInt(e.target.value, 10) })
+                          }
+                          className="w-full h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           )}
 
-          <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5">
+          {/* Зум от 0% до 200% */}
+          <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 gap-0.5">
             <button
               type="button"
-              onClick={() => setZoom((z) => Math.max(0.55, Number((z - 0.15).toFixed(2))))}
+              onClick={() =>
+                setZoom((z) => Math.max(MIN_ZOOM, Number((z - 0.1).toFixed(2))))
+              }
               className="p-1 text-slate-400 hover:text-white"
               title="Отдалить"
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
-            <span className="px-1.5 text-[11px] font-mono text-slate-300 min-w-[42px] text-center">
+            <input
+              type="range"
+              min={0}
+              max={200}
+              step={5}
+              value={Math.round(zoom * 100)}
+              onChange={(e) => setZoom(Number((parseInt(e.target.value, 10) / 100).toFixed(2)))}
+              aria-label="Масштаб атласа"
+              className="hidden md:block w-20 h-1 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer mx-1"
+            />
+            <span className="px-1.5 text-[11px] font-mono text-slate-300 min-w-[44px] text-center">
               {Math.round(zoom * 100)}%
             </span>
             <button
               type="button"
-              onClick={() => setZoom((z) => Math.min(1.85, Number((z + 0.15).toFixed(2))))}
+              onClick={() =>
+                setZoom((z) => Math.min(MAX_ZOOM, Number((z + 0.1).toFixed(2))))
+              }
               className="p-1 text-slate-400 hover:text-white"
               title="Приблизить"
             >
@@ -397,6 +867,31 @@ export default function LoreAtlasCanvas({
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
           </div>
+
+          {onToggleFullscreen && (
+            <button
+              type="button"
+              onClick={onToggleFullscreen}
+              className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 border transition-all ${
+                isFullscreen
+                  ? 'bg-amber-500 border-amber-400 text-slate-950 shadow-sm'
+                  : 'bg-slate-950 hover:bg-slate-800 border-slate-700 text-amber-300'
+              }`}
+              title={isFullscreen ? 'Свернуть из полноэкранного режима' : 'Развернуть на весь экран'}
+            >
+              {isFullscreen ? (
+                <>
+                  <Minimize2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Свернуть</span>
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">На весь экран</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
 
@@ -407,32 +902,55 @@ export default function LoreAtlasCanvas({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerLeave={handlePointerUp}
-        className="relative h-[470px] sm:h-[580px] w-full overflow-hidden select-none cursor-grab active:cursor-grabbing bg-[radial-gradient(circle_at_center,_rgba(245,158,11,0.08)_0%,_rgba(15,23,42,0.96)_62%,_rgba(2,6,23,1)_100%)]"
+        className={`relative w-full overflow-hidden select-none bg-[radial-gradient(circle_at_center,_rgba(245,158,11,0.08)_0%,_rgba(15,23,42,0.96)_62%,_rgba(2,6,23,1)_100%)] ${
+          manualLinkState
+            ? 'cursor-crosshair'
+            : 'cursor-grab active:cursor-grabbing'
+        } ${isFullscreen ? 'flex-1 min-h-[58dvh] md:min-h-0' : 'h-[470px] sm:h-[580px]'}`}
       >
+        {/* Пользовательский фон с настройкой размера и блюра */}
+        {effectiveBgImage && (
+          <div className="absolute inset-0 overflow-hidden pointer-events-none flex items-center justify-center">
+            <img
+              src={effectiveBgImage}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              className="w-full h-full object-cover select-none transition-transform duration-75"
+              style={{
+                transform: `scale(${effectiveBgSize / 100})`,
+                filter: effectiveBgBlur > 0 ? `blur(${effectiveBgBlur}px)` : undefined
+              }}
+            />
+            <div className="absolute inset-0 bg-slate-950/35" />
+          </div>
+        )}
+
         {/* Декоративные орбиты атласа */}
         <div
           className="absolute inset-0 pointer-events-none opacity-25"
           style={{
-            backgroundImage:
-              'radial-gradient(circle at 1px 1px, rgba(251, 191, 36, 0.25) 1px, transparent 0)',
+            backgroundImage: 'radial-gradient(circle at 1px 1px, rgba(251, 191, 36, 0.25) 1px, transparent 0)',
             backgroundSize: '36px 36px'
           }}
         />
 
         <div
+          ref={worldLayerRef}
           className="absolute inset-0 origin-center"
           style={{
-            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`
+            transform: `translate(${pan.x}px, ${pan.y}px) scale(${visualZoom})`
           }}
         >
-          {/* SVG-слой с плавающими соединительными линиями */}
+          {/* SVG-слой со сплошными и заметными соединительными линиями */}
           <svg
             viewBox={`0 0 ${WORLD_WIDTH} ${WORLD_HEIGHT}`}
+            preserveAspectRatio="none"
             className="w-full h-full overflow-visible pointer-events-none"
           >
             <defs>
-              <filter id="atlas-line-glow" x="-20%" y="-20%" width="140%" height="140%">
-                <feGaussianBlur stdDeviation="2.5" result="blur" />
+              <filter id="atlas-line-glow" x="-25%" y="-25%" width="150%" height="150%">
+                <feGaussianBlur stdDeviation="3.2" result="blur" />
                 <feMerge>
                   <feMergeNode in="blur" />
                   <feMergeNode in="SourceGraphic" />
@@ -440,72 +958,94 @@ export default function LoreAtlasCanvas({
               </filter>
             </defs>
 
-            {edges.map((edge, idx) => {
-              const posA = livePositions.get(edge.a);
-              const posB = livePositions.get(edge.b);
-              if (!posA || !posB) return null;
+            {edgeGeometries.map((edge) => (
+              <g key={edge.id} style={{ opacity: edge.isDimmed ? 0.28 : 1 }}>
+                {/* Мягкое внешнее свечение линии */}
+                <path
+                  d={edge.pathD}
+                  fill="none"
+                  stroke={edge.isHighlighted ? '#fde047' : '#f59e0b'}
+                  strokeWidth={edge.isHighlighted ? 7.5 : 4.8}
+                  strokeOpacity={edge.isHighlighted ? 0.36 : 0.18}
+                  strokeLinecap="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+                {/* Сплошная контрастная линия связи */}
+                <path
+                  d={edge.pathD}
+                  fill="none"
+                  stroke={edge.isHighlighted ? '#fef08a' : '#fbbf24'}
+                  strokeWidth={edge.isHighlighted ? 3.5 : 2.3}
+                  strokeOpacity={edge.isHighlighted ? 0.98 : 0.8}
+                  strokeLinecap="round"
+                  vectorEffect="non-scaling-stroke"
+                  filter={edge.isHighlighted ? 'url(#atlas-line-glow)' : undefined}
+                />
+              </g>
+            ))}
 
-              const isHighlighted =
-                focusId && (edge.a === focusId || edge.b === focusId);
-              const isDimmed = Boolean(focusId) && !isHighlighted;
-
-              const mx = (posA.x + posB.x) / 2;
-              const my = (posA.y + posB.y) / 2;
-              const dx = posB.x - posA.x;
-              const dy = posB.y - posA.y;
-              const len = Math.hypot(dx, dy) || 1;
-              const nx = -dy / len;
-              const ny = dx / len;
-
-              // Небольшой живой изгиб линии, который плавно дышит
-              const wave = Math.sin(timeSec * 1.1 + idx * 1.7) * 14;
-              const cx = mx + nx * (18 + wave);
-              const cy = my + ny * (18 + wave);
-
-              const pathD = `M ${posA.x} ${posA.y} Q ${cx} ${cy} ${posB.x} ${posB.y}`;
-
-              return (
-                <g key={edge.id} style={{ opacity: isDimmed ? 0.18 : 1 }}>
-                  <path
-                    d={pathD}
-                    fill="none"
-                    stroke={isHighlighted ? '#fbbf24' : '#64748b'}
-                    strokeWidth={isHighlighted ? 2.6 : 1.5}
-                    strokeDasharray={isHighlighted ? '6 4' : 'none'}
-                    strokeOpacity={isHighlighted ? 0.95 : 0.48}
-                    filter={isHighlighted ? 'url(#atlas-line-glow)' : undefined}
-                  />
-                  {isHighlighted && edge.label && (
-                    <g transform={`translate(${(posA.x + 2 * cx + posB.x) / 4}, ${(posA.y + 2 * cy + posB.y) / 4})`}>
-                      <rect
-                        x={-Math.min(72, edge.label.length * 3.6 + 10)}
-                        y={-10}
-                        width={Math.min(144, edge.label.length * 7.2 + 20)}
-                        height={20}
-                        rx={6}
-                        fill="#0f172a"
-                        fillOpacity="0.92"
-                        stroke="#f59e0b"
-                        strokeOpacity="0.55"
-                        strokeWidth="1"
-                      />
-                      <text
-                        textAnchor="middle"
-                        dominantBaseline="central"
-                        fill="#fde68a"
-                        fontSize="10"
-                        fontWeight="600"
-                      >
-                        {edge.label.length > 20 ? `${edge.label.slice(0, 19)}…` : edge.label}
-                      </text>
-                    </g>
-                  )}
-                </g>
-              );
-            })}
+            {/* Временная линия при ручном проведении связи к другой записи */}
+            {manualLinkState && activeManualLinkSourcePos && (
+              <g>
+                <line
+                  x1={activeManualLinkSourcePos.x}
+                  y1={activeManualLinkSourcePos.y}
+                  x2={manualLinkState.targetX}
+                  y2={manualLinkState.targetY}
+                  stroke="#f59e0b"
+                  strokeWidth={7}
+                  strokeOpacity={0.35}
+                  strokeLinecap="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+                <line
+                  x1={activeManualLinkSourcePos.x}
+                  y1={activeManualLinkSourcePos.y}
+                  x2={manualLinkState.targetX}
+                  y2={manualLinkState.targetY}
+                  stroke="#fef08a"
+                  strokeWidth={3.2}
+                  strokeLinecap="round"
+                  vectorEffect="non-scaling-stroke"
+                  filter="url(#atlas-line-glow)"
+                />
+                <circle
+                  cx={manualLinkState.targetX}
+                  cy={manualLinkState.targetY}
+                  r={manualLinkState.hoverTargetId ? 9 : 5}
+                  fill={manualLinkState.hoverTargetId ? '#fde047' : '#fbbf24'}
+                  fillOpacity={0.9}
+                />
+              </g>
+            )}
           </svg>
 
-          {/* Плавающие кружки записей */}
+          {/* Подписи связей в HTML-слое, чтобы текст не искажался при любом размере окна */}
+          <div className="absolute inset-0 pointer-events-none">
+            {edgeGeometries.map((edge) => {
+              if (!edge.label) return null;
+              return (
+                <div
+                  key={`label_${edge.id}`}
+                  style={{
+                    left: `${edge.midLeftPct}%`,
+                    top: `${edge.midTopPct}%`,
+                    transform: 'translate(-50%, -50%)',
+                    opacity: edge.isDimmed ? 0.25 : 1
+                  }}
+                  className={`absolute px-2 py-0.5 rounded-md text-[10px] font-semibold max-w-[140px] truncate transition-opacity ${
+                    edge.isHighlighted
+                      ? 'bg-slate-950/95 border border-amber-400 text-amber-200 shadow-lg shadow-amber-500/20'
+                      : 'bg-slate-950/85 border border-amber-500/45 text-amber-200/90'
+                  }`}
+                >
+                  {edge.label}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Плавающие узлы записей выбранной формы + всплывающие кнопки «Связать» и «Форма» */}
           <div className="absolute inset-0 pointer-events-none">
             {entries.map((item) => {
               const pos = livePositions.get(item.id);
@@ -516,16 +1056,29 @@ export default function LoreAtlasCanvas({
               const degree = degreeMap.get(item.id) || 0;
               const isMajor = Boolean(item.isMain) || degree >= 3;
               const isSelected = selectedEntryId === item.id;
-              const isLinkSource = linkSourceId === item.id;
+              const isManualLinkSource = manualLinkState?.sourceId === item.id;
+              const isManualLinkTarget = manualLinkState?.hoverTargetId === item.id;
               const isNeighbor = focusNeighbors.has(item.id);
-              const isDimmed = Boolean(focusId) && !isNeighbor;
+              const isDimmed = Boolean(focusId) && !isNeighbor && !manualLinkState;
+
+              const shapeObj =
+                ATLAS_NODE_SHAPES.find((s) => s.id === (item.atlasShape || 'circle')) ||
+                ATLAS_NODE_SHAPES[0];
 
               const sizePx = item.isMain ? 76 : isMajor ? 64 : 52;
               const leftPct = (pos.x / WORLD_WIDTH) * 100;
               const topPct = (pos.y / WORLD_HEIGHT) * 100;
+              const flyoutToLeft = pos.x > WORLD_WIDTH * 0.66;
+              const showNodeActions =
+                isSelected &&
+                canEdit &&
+                !manualLinkState;
+              const isShapeFlyoutOpen = openShapeMenuNodeId === item.id && isSelected && canEdit;
 
-              const ringClass = isLinkSource
-                ? 'border-amber-300 ring-4 ring-amber-400/50 shadow-lg shadow-amber-500/40'
+              const ringClass = isManualLinkTarget
+                ? 'border-amber-200 ring-4 ring-amber-300/75 shadow-xl shadow-amber-400/50'
+                : isManualLinkSource
+                ? 'border-amber-300 ring-4 ring-amber-400/55 shadow-lg shadow-amber-500/40'
                 : isSelected
                 ? 'border-amber-400 ring-4 ring-amber-500/35 shadow-xl shadow-amber-500/30'
                 : isNpc
@@ -533,6 +1086,16 @@ export default function LoreAtlasCanvas({
                 : isEvent
                 ? 'border-amber-400/80 hover:border-amber-300'
                 : 'border-emerald-400/80 hover:border-emerald-300';
+
+              const polyStrokeColor = isManualLinkTarget
+                ? '#fef08a'
+                : isManualLinkSource || isSelected
+                ? '#fbbf24'
+                : isNpc
+                ? '#38bdf8'
+                : isEvent
+                ? '#fbbf24'
+                : '#34d399';
 
               return (
                 <div
@@ -544,37 +1107,193 @@ export default function LoreAtlasCanvas({
                     left: `${leftPct}%`,
                     top: `${topPct}%`,
                     transform: 'translate(-50%, -50%)',
-                    opacity: isDimmed ? 0.35 : 1
+                    opacity: isDimmed ? 0.35 : 1,
+                    zIndex: isShapeFlyoutOpen ? 40 : isSelected || isManualLinkTarget ? 30 : 10
                   }}
                   className="absolute pointer-events-auto cursor-pointer flex flex-col items-center group transition-opacity duration-200"
                 >
-                  <div
-                    style={{ width: `${sizePx}px`, height: `${sizePx}px` }}
-                    className={`relative rounded-full border-2 bg-slate-900 overflow-hidden flex items-center justify-center shadow-lg transition-transform duration-150 group-hover:scale-105 ${ringClass}`}
-                  >
-                    {item.image ? (
-                      <img
-                        src={item.image}
-                        alt={item.name}
-                        draggable={false}
-                        className="w-full h-full object-cover pointer-events-none"
-                      />
-                    ) : isNpc ? (
-                      <Users className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} text-sky-400`} />
-                    ) : isEvent ? (
-                      <Scroll className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} text-amber-400`} />
-                    ) : (
-                      <Compass className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} text-emerald-400`} />
+                  <div className="relative flex items-center justify-center">
+                    {/* Всплывающая кнопка «Связать» слева от выбранной записи */}
+                    {showNodeActions && (
+                      <button
+                        type="button"
+                        onPointerDown={(e) => handleStartManualLink(e, item, pos)}
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute -left-9 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-slate-900/95 hover:bg-amber-500 border border-amber-400/70 text-amber-300 hover:text-slate-950 flex items-center justify-center shadow-lg transition-all hover:scale-110 z-20 cursor-crosshair"
+                        title="Зажмите и проведите линию к другой записи (или нажмите и выберите цель)"
+                      >
+                        <Link2 className="w-3.5 h-3.5" />
+                      </button>
                     )}
 
-                    {item.isMain && (
-                      <span
-                        title="Главная запись"
-                        className="absolute -top-0.5 -right-0.5 w-5 h-5 rounded-full bg-amber-500 text-slate-950 flex items-center justify-center shadow"
+                    {/* Всплывающая кнопка «Форма» справа от выбранной записи + выплывающий в сторону список форм */}
+                    {showNodeActions && onUpdateEntryShape && (
+                      <div
+                        className="absolute -right-9 top-1/2 -translate-y-1/2 z-30"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        <Sparkles className="w-3 h-3" />
-                      </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpenShapeMenuNodeId((prev) =>
+                              prev === item.id ? '' : item.id
+                            );
+                          }}
+                          className={`w-7 h-7 rounded-full border flex items-center justify-center shadow-lg transition-all hover:scale-110 ${
+                            isShapeFlyoutOpen
+                              ? 'bg-amber-500 border-amber-300 text-slate-950 scale-110'
+                              : 'bg-slate-900/95 hover:bg-amber-500 border-amber-400/70 text-amber-300 hover:text-slate-950'
+                          }`}
+                          title="Выбрать форму записи на атласе"
+                        >
+                          <AtlasShapePreviewIcon
+                            shapeId={item.atlasShape || 'circle'}
+                            className="w-3.5 h-3.5"
+                          />
+                        </button>
+
+                        {isShapeFlyoutOpen && (
+                          <div
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onWheel={(e) => e.stopPropagation()}
+                            className={`absolute top-1/2 -translate-y-1/2 ${
+                              flyoutToLeft ? 'right-full mr-2' : 'left-full ml-2'
+                            } w-52 bg-slate-900/95 backdrop-blur-xl border border-amber-500/45 rounded-2xl p-2 shadow-2xl z-50 space-y-1.5`}
+                          >
+                            <div className="px-1 text-[10px] font-bold uppercase tracking-wider text-amber-300/90">
+                              Форма записи
+                            </div>
+                            <div className="grid grid-cols-2 gap-1">
+                              {ATLAS_NODE_SHAPES.map((shape) => {
+                                const active = (item.atlasShape || 'circle') === shape.id;
+                                return (
+                                  <button
+                                    key={shape.id}
+                                    type="button"
+                                    onClick={async (e) => {
+                                      e.stopPropagation();
+                                      await onUpdateEntryShape(item.id, shape.id);
+                                      setOpenShapeMenuNodeId('');
+                                    }}
+                                    className={`px-2 py-1.5 rounded-xl border text-[11px] font-semibold flex items-center gap-1.5 transition-all ${
+                                      active
+                                        ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                                        : 'bg-slate-950/90 border-slate-800 text-slate-300 hover:border-slate-700'
+                                    }`}
+                                  >
+                                    <AtlasShapePreviewIcon
+                                      shapeId={shape.id}
+                                      className={`w-3.5 h-3.5 shrink-0 ${
+                                        active ? 'text-amber-300' : 'text-slate-400'
+                                      }`}
+                                    />
+                                    <span className="truncate">{shape.label}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     )}
+
+                    {/* Сам узел выбранной формы */}
+                    <div
+                      style={{
+                        width: `${sizePx}px`,
+                        height: `${sizePx}px`,
+                        filter: shapeObj.clipPath
+                          ? isManualLinkTarget
+                            ? 'drop-shadow(0 0 14px rgba(254,240,138,0.8))'
+                            : isManualLinkSource || isSelected
+                            ? 'drop-shadow(0 0 10px rgba(245,158,11,0.55))'
+                            : 'drop-shadow(0 6px 12px rgba(2,6,23,0.7))'
+                          : undefined
+                      }}
+                      className={`relative transition-transform duration-150 ${
+                        isManualLinkTarget ? 'scale-110' : 'group-hover:scale-105'
+                      }`}
+                    >
+                      {shapeObj.clipPath ? (
+                        <>
+                          <div
+                            style={{ clipPath: shapeObj.clipPath }}
+                            className="w-full h-full bg-slate-900 overflow-hidden flex items-center justify-center"
+                          >
+                            {item.image ? (
+                              <img
+                                src={item.image}
+                                alt={item.name}
+                                draggable={false}
+                                className="w-full h-full object-cover pointer-events-none"
+                              />
+                            ) : isNpc ? (
+                              <Users className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} text-sky-400`} />
+                            ) : isEvent ? (
+                              <Scroll className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} text-amber-400`} />
+                            ) : (
+                              <Compass className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} text-emerald-400`} />
+                            )}
+                          </div>
+                          <svg
+                            viewBox="0 0 100 100"
+                            className="absolute inset-0 w-full h-full pointer-events-none"
+                            aria-hidden="true"
+                          >
+                            {(isSelected || isManualLinkSource || isManualLinkTarget) && (
+                              <polygon
+                                points={shapeObj.svgPoints}
+                                fill="none"
+                                stroke="#fbbf24"
+                                strokeOpacity="0.4"
+                                strokeWidth="8"
+                                strokeLinejoin="round"
+                              />
+                            )}
+                            <polygon
+                              points={shapeObj.svgPoints}
+                              fill="none"
+                              stroke={polyStrokeColor}
+                              strokeWidth={
+                                isSelected || isManualLinkSource || isManualLinkTarget ? 4.5 : 3.2
+                              }
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                        </>
+                      ) : (
+                        <div
+                          style={{ borderRadius: shapeObj.borderRadius }}
+                          className={`w-full h-full border-2 bg-slate-900 overflow-hidden flex items-center justify-center shadow-lg ${ringClass}`}
+                        >
+                          {item.image ? (
+                            <img
+                              src={item.image}
+                              alt={item.name}
+                              draggable={false}
+                              className="w-full h-full object-cover pointer-events-none"
+                            />
+                          ) : isNpc ? (
+                            <Users className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} text-sky-400`} />
+                          ) : isEvent ? (
+                            <Scroll className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} text-amber-400`} />
+                          ) : (
+                            <Compass className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} text-emerald-400`} />
+                          )}
+                        </div>
+                      )}
+
+                      {item.isMain && (
+                        <span
+                          title="Главная запись"
+                          className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-500 text-slate-950 flex items-center justify-center shadow z-10"
+                        >
+                          <Sparkles className="w-3 h-3" />
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div
@@ -592,12 +1311,17 @@ export default function LoreAtlasCanvas({
           </div>
         </div>
 
+        {/* Слот инспектора выбранной записи в полноэкранном режиме */}
+        {isFullscreen && fullscreenInspector}
+
         {/* Подсказка снизу */}
-        <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between pointer-events-none text-[10px] text-slate-400/90">
-          <span className="px-2 py-1 rounded-lg bg-slate-950/80 border border-slate-800/80">
-            Тяните кружки для расстановки · Клик — открыть запись и её связи
+        <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between pointer-events-none text-[10px] z-10 text-slate-400/90">
+          <span className="px-2 py-1 rounded-lg border bg-slate-950/80 border-slate-800/80">
+            {manualLinkState
+              ? 'Проведите линию к другой записи и отпустите (или кликните по ней)'
+              : 'Клик — выбрать запись, связать или изменить форму · Тяните для расстановки'}
           </span>
-          <span className="hidden sm:inline px-2 py-1 rounded-lg bg-slate-950/80 border border-slate-800/80">
+          <span className="hidden sm:inline px-2 py-1 rounded-lg border bg-slate-950/80 border-slate-800/80">
             Связей на атласе: {edges.length}
           </span>
         </div>
