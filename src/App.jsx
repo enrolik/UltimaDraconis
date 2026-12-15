@@ -727,6 +727,30 @@ export default function App() {
     showToast('Новый лист персонажа создан!');
   };
 
+  const handleImportCharacter = async (charPayload) => {
+    if (!user || !effectiveUid || !charPayload) return false;
+    if (characters.length >= 10) {
+      showToast('Достигнут лимит: максимум 10 персонажей.');
+      return false;
+    }
+    try {
+      const charsCol = collection(db, 'artifacts', appId, 'users', effectiveUid, 'characters');
+      const newDoc = doc(charsCol);
+      await setDoc(newDoc, {
+        ...DEFAULT_CHARACTER,
+        ...charPayload,
+        createdAt: Date.now()
+      });
+      await updateProfile({ activeCharId: newDoc.id });
+      showToast(`Персонаж «${charPayload.name || 'Герой'}» импортирован!`);
+      return true;
+    } catch (err) {
+      console.error('Ошибка импорта персонажа:', err);
+      showToast('Не удалось сохранить импортированного персонажа.');
+      return false;
+    }
+  };
+
   const handleDeleteCharacter = async (charId) => {
     if (!user || !effectiveUid || characters.length <= 1) return;
     await deleteDoc(doc(db, 'artifacts', appId, 'users', effectiveUid, 'characters', charId));
@@ -752,8 +776,15 @@ export default function App() {
       rolls: parsed ? parsed.rolls : [],
       modifier: parsed ? parsed.modifier : 0,
       total: parsed ? parsed.total : null,
-      isCrit: parsed && parsed.sides === 20 && parsed.count === 1 && parsed.rolls[0] === 20,
-      isFumble: parsed && parsed.sides === 20 && parsed.count === 1 && parsed.rolls[0] === 1,
+      isCrit:
+        typeof parsed?.isCrit === 'boolean'
+          ? parsed.isCrit
+          : Boolean(parsed && parsed.sides === 20 && parsed.count === 1 && parsed.rolls[0] === 20),
+      isFumble:
+        typeof parsed?.isFumble === 'boolean'
+          ? parsed.isFumble
+          : Boolean(parsed && parsed.sides === 20 && parsed.count === 1 && parsed.rolls[0] === 1),
+      damageBreakdown: Array.isArray(parsed?.damageBreakdown) ? parsed.damageBreakdown : null,
       spellMeta: spellMeta
         ? {
             name: spellMeta.name,
@@ -1099,6 +1130,7 @@ export default function App() {
                   saveStatus={saveStatus}
                   onSelectChar={(id) => updateProfile({ activeCharId: id })}
                   onCreateChar={handleCreateCharacter}
+                  onImportChar={handleImportCharacter}
                   onDeleteChar={handleDeleteCharacter}
                   onUpdateChar={handleUpdateCharacter}
                   onRoll={triggerRoll}

@@ -63,6 +63,32 @@ export const DAMAGE_TYPES = [
   ...ELEMENTAL_DAMAGE_TYPES
 ];
 
+export const WEAPON_PROPERTIES = [
+  'Фехтовальное',
+  'Лёгкое',
+  'Тяжёлое',
+  'Двуручное',
+  'Универсальное',
+  'Метательное',
+  'Боеприпасы',
+  'Досягаемость',
+  'Перезарядка',
+  'Магическое',
+  'Серебряное'
+];
+
+export const DEFAULT_COMBAT_MODIFIERS = {
+  rollMode: 'normal',
+  critMode: false,
+  rage: false,
+  bless: false,
+  sneakAttack: false,
+  huntersMark: false,
+  divineSmite: false,
+  smiteDice: '2d8',
+  powerAttack: false
+};
+
 export const RICH_TEXT_COLORS = [
   { label: 'Светлый', hex: '#e2e8f0' },
   { label: 'Золотой', hex: '#fbbf24' },
@@ -202,6 +228,7 @@ export const DEFAULT_CHARACTER = {
     { id: '1', name: 'Длинный меч', bonus: '+5', damage: '1d8+3', type: 'Рубящий' },
     { id: '2', name: 'Длинный лук', bonus: '+4', damage: '1d8+2', type: 'Колющий' }
   ],
+  combatModifiers: DEFAULT_COMBAT_MODIFIERS,
   classResources: [
     { id: 'res_1', name: 'Второе дыхание', current: 1, max: 1, resetOn: 'short' }
   ],

@@ -2,12 +2,12 @@ import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   BedDouble, User, Users, Shield, BookOpen, Check, Sparkles, Plus, Trash2,
-  Upload, Heart, Wand2, Flame, Scroll, Award, Backpack, Eye, Zap, Navigation,
+  Upload, Download, Heart, Wand2, Flame, Scroll, Award, Backpack, Eye, Zap, Navigation,
   Settings, X, RotateCcw, Skull, ArrowLeftRight, Edit3, Brain, Search
 } from 'lucide-react';
 import {
   ABILITIES, SKILLS, SPELL_SCHOOLS,
-  CLASS_RESOURCE_PRESETS, DEFAULT_SPELL_SLOTS,
+  CLASS_RESOURCE_PRESETS, DEFAULT_SPELL_SLOTS, DEFAULT_CHARACTER,
   EXHAUSTION_LEVELS, TOKEN_BORDER_COLORS, TOKEN_FRAMES
 } from '../constants/dnd.js';
 import {
@@ -164,6 +164,7 @@ export default function CharacterSheetTab({
   saveStatus,
   onSelectChar,
   onCreateChar,
+  onImportChar,
   onDeleteChar,
   onUpdateChar,
   onRoll,
@@ -172,6 +173,9 @@ export default function CharacterSheetTab({
   const [sheetSubTab, setSheetSubTab] = useState('main');
   const [heroSelectorOpen, setHeroSelectorOpen] = useState(false);
   const [charToDelete, setCharToDelete] = useState(null);
+  const [pendingImportChar, setPendingImportChar] = useState(null);
+  const [importingChar, setImportingChar] = useState(false);
+  const importFileInputRef = useRef(null);
   const [tokenSettingsOpen, setTokenSettingsOpen] = useState(false);
   const [isDraggingHeroImage, setIsDraggingHeroImage] = useState(false);
   const [heroImageDraft, setHeroImageDraft] = useState(null);
@@ -226,16 +230,17 @@ export default function CharacterSheetTab({
   }, []);
 
   useEffect(() => {
-    if (!showAddResource && !xpModalOpen) return;
+    if (!showAddResource && !xpModalOpen && !pendingImportChar) return;
     const onKey = (e) => {
       if (e.key === 'Escape') {
         setShowAddResource(false);
         setXpModalOpen(false);
+        if (!importingChar) setPendingImportChar(null);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [showAddResource, xpModalOpen]);
+  }, [showAddResource, xpModalOpen, pendingImportChar, importingChar]);
 
   useEffect(() => {
     const handleOutsideDropdowns = (e) => {
@@ -492,6 +497,157 @@ export default function CharacterSheetTab({
       showToast('Не удалось загрузить рамку.');
     }
     e.target.value = '';
+  };
+
+  const sanitizeImportedCharacter = (raw) => {
+    const candidate =
+      raw && typeof raw === 'object' && !Array.isArray(raw) && raw.character && typeof raw.character === 'object'
+        ? raw.character
+        : raw;
+
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+      return null;
+    }
+
+    const recognizableKeys = [
+      'name',
+      'race',
+      'className',
+      'stats',
+      'hpMax',
+      'attacks',
+      'spells',
+      'equipment',
+      'features'
+    ];
+    const hasCharacterShape = recognizableKeys.some((key) =>
+      Object.prototype.hasOwnProperty.call(candidate, key)
+    );
+    if (!hasCharacterShape) {
+      return null;
+    }
+
+    const clean = { ...DEFAULT_CHARACTER, ...candidate };
+    delete clean.id;
+    delete clean.createdAt;
+
+    clean.stats = {
+      ...DEFAULT_CHARACTER.stats,
+      ...(candidate.stats && typeof candidate.stats === 'object' ? candidate.stats : {})
+    };
+    clean.saveProfs = {
+      ...DEFAULT_CHARACTER.saveProfs,
+      ...(candidate.saveProfs && typeof candidate.saveProfs === 'object' ? candidate.saveProfs : {})
+    };
+    clean.skillProfs = {
+      ...DEFAULT_CHARACTER.skillProfs,
+      ...(candidate.skillProfs && typeof candidate.skillProfs === 'object' ? candidate.skillProfs : {})
+    };
+    clean.deathSaves = {
+      ...DEFAULT_CHARACTER.deathSaves,
+      ...(candidate.deathSaves && typeof candidate.deathSaves === 'object' ? candidate.deathSaves : {})
+    };
+    clean.spellSlots = {
+      ...DEFAULT_SPELL_SLOTS,
+      ...(candidate.spellSlots && typeof candidate.spellSlots === 'object' ? candidate.spellSlots : {})
+    };
+    clean.currency = {
+      ...DEFAULT_CHARACTER.currency,
+      ...(candidate.currency && typeof candidate.currency === 'object' ? candidate.currency : {})
+    };
+    clean.appearance = {
+      ...DEFAULT_CHARACTER.appearance,
+      ...(candidate.appearance && typeof candidate.appearance === 'object' ? candidate.appearance : {})
+    };
+
+    clean.attacks = Array.isArray(candidate.attacks) ? candidate.attacks : [];
+    clean.combatModifiers = {
+      ...(DEFAULT_CHARACTER.combatModifiers || {}),
+      ...(candidate.combatModifiers && typeof candidate.combatModifiers === 'object'
+        ? candidate.combatModifiers
+        : {})
+    };
+    clean.classResources = Array.isArray(candidate.classResources) ? candidate.classResources : [];
+    clean.spells = Array.isArray(candidate.spells) ? candidate.spells : [];
+
+    return clean;
+  };
+
+  const handleExportCharacterJson = () => {
+    try {
+      const cleanChar = { ...activeChar };
+      delete cleanChar.id;
+      delete cleanChar.createdAt;
+
+      const payload = {
+        format: 'ultima-draconis-character',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        character: cleanChar
+      };
+
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {
+        type: 'application/json;charset=utf-8'
+      });
+      const url = URL.createObjectURL(blob);
+      const safeName = (activeChar.name || 'hero')
+        .trim()
+        .replace(/[\\/:*?"<>|]+/g, '_')
+        .replace(/\s+/g, '_');
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${safeName || 'hero'}_lvl${charLevel}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(`Копия героя «${activeChar.name || 'Безымянный'}» сохранена в JSON!`);
+    } catch {
+      showToast('Не удалось экспортировать персонажа.');
+    }
+  };
+
+  const handleImportJsonFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const sanitized = sanitizeImportedCharacter(parsed);
+      if (!sanitized) {
+        showToast('Файл не похож на лист персонажа JSON.');
+        return;
+      }
+      setPendingImportChar(sanitized);
+    } catch {
+      showToast('Не удалось прочитать JSON-файл персонажа.');
+    }
+  };
+
+  const handleConfirmImportAsNew = async () => {
+    if (!pendingImportChar || !onImportChar) return;
+    setImportingChar(true);
+    try {
+      const ok = await onImportChar(pendingImportChar);
+      if (ok) {
+        setPendingImportChar(null);
+      }
+    } finally {
+      setImportingChar(false);
+    }
+  };
+
+  const handleConfirmImportReplace = async () => {
+    if (!pendingImportChar) return;
+    setImportingChar(true);
+    try {
+      await onUpdateChar(pendingImportChar);
+      showToast(`Лист «${pendingImportChar.name || 'Герой'}» загружен!`);
+      setPendingImportChar(null);
+    } finally {
+      setImportingChar(false);
+    }
   };
 
   const handleStatChange = (key, rawVal) => {
@@ -785,6 +941,124 @@ export default function CharacterSheetTab({
         onCreateChar={onCreateChar}
         onRequestDeleteChar={setCharToDelete}
       />
+
+      <input
+        ref={importFileInputRef}
+        type="file"
+        accept=".json,application/json"
+        onChange={handleImportJsonFileChange}
+        className="hidden"
+      />
+
+      {pendingImportChar &&
+        createPortal(
+          <div
+            onMouseDown={() => {
+              if (!importingChar) setPendingImportChar(null);
+            }}
+            className="fixed inset-0 z-[9998] bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4"
+          >
+            <div
+              onMouseDown={(e) => e.stopPropagation()}
+              className="w-full max-w-md bg-slate-900 border border-amber-500/40 rounded-2xl p-5 shadow-2xl space-y-4 text-slate-100 font-serif"
+            >
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
+                <div className="flex items-center gap-2">
+                  <Upload className="w-4 h-4 text-amber-400" />
+                  <h4 className="text-sm font-bold uppercase tracking-wider text-amber-300">
+                    Импорт персонажа (JSON)
+                  </h4>
+                </div>
+                <button
+                  type="button"
+                  disabled={importingChar}
+                  onClick={() => setPendingImportChar(null)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-white disabled:opacity-40"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-950/90 border border-slate-800">
+                <div className="w-12 h-12 rounded-xl bg-slate-900 border border-amber-500/40 overflow-hidden flex items-center justify-center shrink-0">
+                  {pendingImportChar.avatar ? (
+                    <img
+                      src={pendingImportChar.avatar}
+                      alt={pendingImportChar.name || 'Герой'}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <Shield className="w-6 h-6 text-amber-500/45" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-bold text-amber-300 truncate">
+                    {pendingImportChar.name || 'Безымянный герой'}
+                  </div>
+                  <div className="text-xs text-slate-300 truncate">
+                    {[
+                      pendingImportChar.race,
+                      pendingImportChar.className,
+                      `ур. ${pendingImportChar.level || getLevelFromXp(pendingImportChar.xp || 0) || 1}`
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </div>
+                  <div className="text-[11px] text-slate-400 font-mono mt-0.5">
+                    ХП {pendingImportChar.hpCurrent ?? 0}/{pendingImportChar.hpMax ?? 0} · КД{' '}
+                    {pendingImportChar.ac ?? 10} · Закл. {(pendingImportChar.spells || []).length}
+                  </div>
+                </div>
+              </div>
+
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Создать отдельного героя в списке или заменить текущий лист{' '}
+                <strong className="text-amber-200">
+                  «{activeChar.name || 'Безымянный'}»
+                </strong>
+                ?
+              </p>
+
+              <div className="flex flex-col gap-2 pt-1">
+                {onImportChar && (
+                  <button
+                    type="button"
+                    disabled={importingChar || characters.length >= 10}
+                    onClick={handleConfirmImportAsNew}
+                    className="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 transition-all"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>
+                      {characters.length >= 10
+                        ? 'Лимит героев (10/10)'
+                        : `Создать нового героя (${characters.length}/10)`}
+                    </span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  disabled={importingChar}
+                  onClick={handleConfirmImportReplace}
+                  className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 hover:border-amber-500/40 text-slate-100 font-bold text-xs flex items-center justify-center gap-2 transition-all disabled:opacity-50"
+                >
+                  <Upload className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Заменить текущего героя</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={importingChar}
+                  onClick={() => setPendingImportChar(null)}
+                  className="w-full py-2 px-4 rounded-xl bg-transparent hover:bg-slate-800/60 text-slate-400 hover:text-slate-200 font-semibold text-xs transition-colors"
+                >
+                  Отмена
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {charToDelete && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -1461,15 +1735,39 @@ export default function CharacterSheetTab({
           </div>
 
           <div className="flex-1 flex flex-col gap-1.5 w-full min-w-0">
-            <input
-              type="text"
-              placeholder="Имя персонажа"
-              aria-label="Имя персонажа"
-              title="Имя персонажа"
-              value={activeChar.name || ''}
-              onChange={(e) => onUpdateChar({ name: e.target.value })}
-              className="w-full px-2 py-1 rounded-lg bg-transparent border-0 text-lg sm:text-xl font-bold text-amber-300 placeholder:text-amber-200/85 placeholder:font-semibold drop-shadow focus:outline-none focus:bg-slate-950/25 transition-colors"
-            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <input
+                type="text"
+                placeholder="Имя персонажа"
+                aria-label="Имя персонажа"
+                title="Имя персонажа"
+                value={activeChar.name || ''}
+                onChange={(e) => onUpdateChar({ name: e.target.value })}
+                className="flex-1 min-w-[160px] px-2 py-1 rounded-lg bg-transparent border-0 text-lg sm:text-xl font-bold text-amber-300 placeholder:text-amber-200/85 placeholder:font-semibold drop-shadow focus:outline-none focus:bg-slate-950/25 transition-colors"
+              />
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleExportCharacterJson}
+                  title="Сохранить резервную копию персонажа в файл JSON"
+                  className="px-2.5 py-1.5 rounded-xl bg-slate-950/60 hover:bg-slate-900/90 border border-slate-700/70 hover:border-amber-500/50 text-slate-200 hover:text-amber-300 text-[11px] font-serif font-semibold flex items-center gap-1.5 backdrop-blur-sm transition-all"
+                >
+                  <Download className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>Экспорт JSON</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => importFileInputRef.current?.click()}
+                  title="Загрузить персонажа из файла JSON"
+                  className="px-2.5 py-1.5 rounded-xl bg-slate-950/60 hover:bg-slate-900/90 border border-slate-700/70 hover:border-amber-500/50 text-slate-200 hover:text-amber-300 text-[11px] font-serif font-semibold flex items-center gap-1.5 backdrop-blur-sm transition-all"
+                >
+                  <Upload className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span>Импорт JSON</span>
+                </button>
+              </div>
+            </div>
 
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-1 w-full">
               <input
@@ -3456,6 +3754,9 @@ export default function CharacterSheetTab({
               attacks={activeChar.attacks || []}
               stats={activeChar.stats}
               profBonus={profBonus}
+              level={charLevel}
+              combatModifiers={activeChar.combatModifiers || {}}
+              onUpdateCombatModifiers={(nextMods) => onUpdateChar({ combatModifiers: nextMods })}
               onUpdateAttacks={(nextAttacks) => onUpdateChar({ attacks: nextAttacks })}
               onRoll={onRoll}
               showToast={showToast}

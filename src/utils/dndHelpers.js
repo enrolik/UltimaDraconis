@@ -195,3 +195,205 @@ export const splitTextWithDiceFormulas = (text) => {
 
   return parts;
 };
+
+// Бонус урона Ярости варвара D&D 5e по уровню персонажа
+export const getRageDamageBonus = (level) => {
+  const lvl = Math.max(1, Math.min(20, Number(level) || 1));
+  if (lvl >= 16) return 4;
+  if (lvl >= 9) return 3;
+  return 2;
+};
+
+// Кости Скрытой атаки плута D&D 5e по уровню персонажа
+export const getSneakAttackDice = (level) => {
+  const lvl = Math.max(1, Math.min(20, Number(level) || 1));
+  return `${Math.ceil(lvl / 2)}d6`;
+};
+
+// Удваивает количество кубиков в формуле (для критического удара D&D 5e), оставляя модификаторы без изменений
+export const doubleDiceInFormula = (formulaStr) => {
+  const clean = normalizeDiceFormula(formulaStr);
+  if (!clean) return clean;
+  return clean.replace(/(\d*)d(\d+)/g, (_, cnt, sides) => {
+    const baseCount = cnt ? parseInt(cnt, 10) : 1;
+    const doubled = Math.min(100, Math.max(1, baseCount) * 2);
+    return `${doubled}d${sides}`;
+  });
+};
+
+// Разбирает и бросает либо формулу с кубиками (1d8+3), либо плоский модификатор (+2, +10, -5)
+export const rollFlatOrDiceTerm = (formulaStr) => {
+  const clean = normalizeDiceFormula(formulaStr);
+  if (!clean) return null;
+  if (/^[+-]?\d+$/.test(clean)) {
+    const val = parseInt(clean, 10);
+    return {
+      formula: formatMod(val),
+      count: 0,
+      sides: 0,
+      rolls: [],
+      modifier: val,
+      total: val
+    };
+  }
+  return rollDiceFormula(clean);
+};
+
+// Выполняет бросок по сегментам (например: Рубящий 1d8+4, Огонь 1d6, Ярость +2) с подробной разбивкой для журнала
+export const rollSegmentedDamage = (segments, options = {}) => {
+  if (!Array.isArray(segments) || segments.length === 0) return null;
+
+  const damageBreakdown = [];
+  const allRolls = [];
+  const formulaParts = [];
+  let totalModifier = 0;
+  let grandTotal = 0;
+  let totalDiceCount = 0;
+
+  for (const seg of segments) {
+    if (!seg) continue;
+    let rolled = null;
+    if (Array.isArray(seg.rollsOverride)) {
+      const mod = Number(seg.modifierOverride) || 0;
+      const tot =
+        typeof seg.totalOverride === 'number'
+          ? seg.totalOverride
+          : seg.rollsOverride.reduce((acc, v) => acc + v, 0) + mod;
+      rolled = {
+        formula: String(seg.formula || ''),
+        count: seg.rollsOverride.length,
+        sides: Number(seg.sidesOverride) || 0,
+        rolls: seg.rollsOverride,
+        modifier: mod,
+        total: tot
+      };
+    } else {
+      rolled = rollFlatOrDiceTerm(seg.formula);
+    }
+
+    if (!rolled) continue;
+
+    damageBreakdown.push({
+      label: String(seg.label || 'Урон'),
+      category: String(seg.category || 'primary'),
+      formula: String(seg.displayFormula || rolled.formula || ''),
+      rolls: Array.isArray(rolled.rolls) ? rolled.rolls : [],
+      modifier: Number(rolled.modifier) || 0,
+      total: Number(rolled.total) || 0
+    });
+
+    allRolls.push(...(rolled.rolls || []));
+    totalModifier += Number(rolled.modifier) || 0;
+    grandTotal += Number(rolled.total) || 0;
+    totalDiceCount += Number(rolled.count) || 0;
+    formulaParts.push(String(seg.displayFormula || rolled.formula || ''));
+  }
+
+  if (damageBreakdown.length === 0) return null;
+
+  return {
+    formula: formulaParts.filter(Boolean).join(' + '),
+    count: totalDiceCount,
+    sides: typeof options.sides === 'number' ? options.sides : 0,
+    rolls: allRolls,
+    modifier: totalModifier,
+    total: grandTotal,
+    isCrit: typeof options.isCrit === 'boolean' ? options.isCrit : undefined,
+    isFumble: typeof options.isFumble === 'boolean' ? options.isFumble : undefined,
+    damageBreakdown
+  };
+};
+
+// Цветовое оформление строк разбивки урона/бонусов в журнале бросков
+export const getBreakdownSegmentStyle = (label = '', category = '') => {
+  const lower = String(label || '').toLowerCase();
+  if (lower.includes('огонь') || lower.includes('огнен')) {
+    return {
+      badge: 'bg-orange-500/15 border-orange-400/45 text-orange-300',
+      total: 'text-orange-300'
+    };
+  }
+  if (lower.includes('холод') || lower.includes('лед')) {
+    return {
+      badge: 'bg-sky-500/15 border-sky-400/45 text-sky-300',
+      total: 'text-sky-300'
+    };
+  }
+  if (lower.includes('электр') || lower.includes('молн')) {
+    return {
+      badge: 'bg-blue-500/15 border-blue-400/45 text-blue-300',
+      total: 'text-blue-300'
+    };
+  }
+  if (lower.includes('кислот')) {
+    return {
+      badge: 'bg-lime-500/15 border-lime-400/45 text-lime-300',
+      total: 'text-lime-300'
+    };
+  }
+  if (lower.includes('яд')) {
+    return {
+      badge: 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300',
+      total: 'text-emerald-300'
+    };
+  }
+  if (lower.includes('некрот') || lower.includes('проклят') || lower.includes('метка')) {
+    return {
+      badge: 'bg-purple-500/15 border-purple-400/45 text-purple-300',
+      total: 'text-purple-300'
+    };
+  }
+  if (lower.includes('излуч') || lower.includes('кара')) {
+    return {
+      badge: 'bg-yellow-500/15 border-yellow-400/45 text-yellow-200',
+      total: 'text-yellow-300'
+    };
+  }
+  if (lower.includes('психич')) {
+    return {
+      badge: 'bg-fuchsia-500/15 border-fuchsia-400/45 text-fuchsia-300',
+      total: 'text-fuchsia-300'
+    };
+  }
+  if (lower.includes('силов')) {
+    return {
+      badge: 'bg-indigo-500/15 border-indigo-400/45 text-indigo-300',
+      total: 'text-indigo-300'
+    };
+  }
+  if (lower.includes('звук')) {
+    return {
+      badge: 'bg-teal-500/15 border-teal-400/45 text-teal-300',
+      total: 'text-teal-300'
+    };
+  }
+  if (lower.includes('ярость') || category === 'rage') {
+    return {
+      badge: 'bg-red-500/20 border-red-400/50 text-red-200',
+      total: 'text-red-300'
+    };
+  }
+  if (lower.includes('скрыт') || category === 'sneak') {
+    return {
+      badge: 'bg-emerald-500/15 border-emerald-400/45 text-emerald-200',
+      total: 'text-emerald-300'
+    };
+  }
+  if (lower.includes('благосл') || category === 'hit') {
+    return {
+      badge: 'bg-amber-500/15 border-amber-400/45 text-amber-200',
+      total: 'text-amber-300'
+    };
+  }
+  if (category === 'bonus') {
+    return {
+      badge: 'bg-amber-500/15 border-amber-400/40 text-amber-300',
+      total: 'text-amber-300'
+    };
+  }
+  return {
+    badge: 'bg-rose-500/15 border-rose-400/40 text-rose-200',
+    total: 'text-rose-200'
+  };
+};
+

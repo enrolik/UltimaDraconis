@@ -18,7 +18,7 @@ import {
   TOKEN_FRAMES,
   WEATHER_PRESETS
 } from '../constants/dnd.js';
-import { compressImageFile, formatMod, getModifier, generateCode, createUniqueId, getNowTimestamp, rollSingleDie } from '../utils/dndHelpers.js';
+import { compressImageFile, formatMod, getModifier, generateCode, createUniqueId, getNowTimestamp, rollSingleDie, getBreakdownSegmentStyle } from '../utils/dndHelpers.js';
 import VttWeatherGpuOverlay from './VttWeatherGpuOverlay.jsx';
 import TokenFrameVisual from './TokenFrameVisual.jsx';
 
@@ -4375,6 +4375,7 @@ export default function VttBattleTab({
                       }
 
                       const hasRolls = Array.isArray(log.rolls) && log.rolls.length > 0;
+                      const hasBreakdown = Array.isArray(log.damageBreakdown) && log.damageBreakdown.length > 0;
                       const hasTotal = log.total !== null && log.total !== undefined;
 
                       return (
@@ -4422,45 +4423,102 @@ export default function VttBattleTab({
                                 </div>
                               )}
 
-                              {(log.formula || hasRolls || (log.modifier !== undefined && log.modifier !== 0)) && (
-                                <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                                  {log.formula && (
-                                    <span className="text-[10px] font-mono text-slate-400 mr-0.5">
-                                      {log.formula}
-                                    </span>
-                                  )}
-                                  {hasRolls &&
-                                    log.rolls.slice(0, 8).map((val, rollIdx) => (
+                              {hasBreakdown ? (
+                                <div className="space-y-1 pt-0.5">
+                                  {log.damageBreakdown.map((seg, segIdx) => {
+                                    const segStyle = getBreakdownSegmentStyle(seg.label, seg.category);
+                                    const segRolls = Array.isArray(seg.rolls) ? seg.rolls : [];
+                                    return (
+                                      <div
+                                        key={`${log.id}_seg_${segIdx}`}
+                                        className="flex items-center justify-between gap-1.5 rounded-lg bg-slate-950/65 border border-slate-800/80 px-1.5 py-1"
+                                      >
+                                        <div className="flex flex-wrap items-center gap-1 min-w-0">
+                                          <span
+                                            className={`px-1.5 py-0.5 rounded border text-[9px] font-serif font-bold leading-none shrink-0 ${segStyle.badge}`}
+                                          >
+                                            {seg.label}
+                                          </span>
+                                          {seg.formula && (
+                                            <span className="text-[9px] font-mono text-slate-400">
+                                              {seg.formula}
+                                            </span>
+                                          )}
+                                          {segRolls.slice(0, 6).map((val, rollIdx) => (
+                                            <span
+                                              key={`${log.id}_${segIdx}_${rollIdx}`}
+                                              className="px-1 py-0.5 rounded bg-slate-900 border border-slate-700/80 font-mono tabular-nums text-[10px] font-bold leading-none text-slate-100"
+                                            >
+                                              {val}
+                                            </span>
+                                          ))}
+                                          {segRolls.length > 6 && (
+                                            <span className="text-[9px] font-mono text-slate-400">
+                                              +{segRolls.length - 6}
+                                            </span>
+                                          )}
+                                          {seg.modifier !== 0 && segRolls.length > 0 && (
+                                            <span
+                                              className={`text-[10px] font-mono tabular-nums font-bold ${
+                                                seg.modifier > 0
+                                                  ? 'text-emerald-300/90'
+                                                  : 'text-rose-300/90'
+                                              }`}
+                                            >
+                                              {formatMod(seg.modifier)}
+                                            </span>
+                                          )}
+                                        </div>
+                                        <span
+                                          className={`text-[11px] font-mono tabular-nums font-extrabold shrink-0 ${segStyle.total}`}
+                                        >
+                                          = {seg.total}
+                                        </span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              ) : (
+                                (log.formula || hasRolls || (log.modifier !== undefined && log.modifier !== 0)) && (
+                                  <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                                    {log.formula && (
+                                      <span className="text-[10px] font-mono text-slate-400 mr-0.5">
+                                        {log.formula}
+                                      </span>
+                                    )}
+                                    {hasRolls &&
+                                      log.rolls.slice(0, 8).map((val, rollIdx) => (
+                                        <span
+                                          key={`${log.id}_${rollIdx}`}
+                                          className={`px-1.5 py-0.5 rounded-md border font-mono tabular-nums text-[10px] font-bold leading-none ${
+                                            log.isCrit && val === 20
+                                              ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
+                                              : log.isFumble && val === 1
+                                              ? 'bg-rose-500/20 border-rose-400/50 text-rose-200'
+                                              : 'bg-slate-950/85 border-slate-700/80 text-slate-200'
+                                          }`}
+                                        >
+                                          {val}
+                                        </span>
+                                      ))}
+                                    {hasRolls && log.rolls.length > 8 && (
+                                      <span className="text-[10px] font-mono text-slate-400">
+                                        +{log.rolls.length - 8}
+                                      </span>
+                                    )}
+                                    {typeof log.modifier === 'number' && log.modifier !== 0 && (
                                       <span
-                                        key={`${log.id}_${rollIdx}`}
-                                        className={`px-1.5 py-0.5 rounded-md border font-mono tabular-nums text-[10px] font-bold leading-none ${
-                                          log.isCrit && val === 20
-                                            ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
-                                            : log.isFumble && val === 1
-                                            ? 'bg-rose-500/20 border-rose-400/50 text-rose-200'
-                                            : 'bg-slate-950/85 border-slate-700/80 text-slate-200'
+                                        className={`text-[10px] font-mono tabular-nums font-bold px-1 ${
+                                          log.modifier > 0
+                                            ? 'text-emerald-300/90'
+                                            : 'text-rose-300/90'
                                         }`}
                                       >
-                                        {val}
+                                        {formatMod(log.modifier)}
                                       </span>
-                                    ))}
-                                  {hasRolls && log.rolls.length > 8 && (
-                                    <span className="text-[10px] font-mono text-slate-400">
-                                      +{log.rolls.length - 8}
-                                    </span>
-                                  )}
-                                  {typeof log.modifier === 'number' && log.modifier !== 0 && (
-                                    <span
-                                      className={`text-[10px] font-mono tabular-nums font-bold px-1 ${
-                                        log.modifier > 0
-                                          ? 'text-emerald-300/90'
-                                          : 'text-rose-300/90'
-                                      }`}
-                                    >
-                                      {formatMod(log.modifier)}
-                                    </span>
-                                  )}
-                                </div>
+                                    )}
+                                  </div>
+                                )
                               )}
                             </div>
 

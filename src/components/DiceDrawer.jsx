@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronsDown, ChevronsUp, Minus, Plus, RotateCcw, Trash2, X } from 'lucide-react';
-import { formatMod } from '../utils/dndHelpers.js';
+import { formatMod, getBreakdownSegmentStyle } from '../utils/dndHelpers.js';
 
 function DieVectorIcon({ sides = 20, className = 'w-5 h-5' }) {
   if (sides === 4) {
@@ -228,6 +228,7 @@ export default function DiceDrawer({
             {localRolls.map((r, idx) => {
               const isLatest = idx === 0;
               const hasRolls = Array.isArray(r.rolls) && r.rolls.length > 0;
+              const hasBreakdown = Array.isArray(r.damageBreakdown) && r.damageBreakdown.length > 0;
               const timeStr = r.timestamp
                 ? new Date(r.timestamp).toLocaleTimeString('ru-RU', {
                     hour: '2-digit',
@@ -274,44 +275,101 @@ export default function DiceDrawer({
                         )}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-1">
-                        {r.formula && (
-                          <span className="text-[10px] font-mono text-slate-400 mr-0.5">
-                            {r.formula}
-                          </span>
-                        )}
-                        {hasRolls &&
-                          r.rolls.slice(0, 8).map((val, rollIdx) => (
+                      {hasBreakdown ? (
+                        <div className="space-y-1">
+                          {r.damageBreakdown.map((seg, segIdx) => {
+                            const segStyle = getBreakdownSegmentStyle(seg.label, seg.category);
+                            const segRolls = Array.isArray(seg.rolls) ? seg.rolls : [];
+                            return (
+                              <div
+                                key={`${r.id}_seg_${segIdx}`}
+                                className="flex items-center justify-between gap-1.5 rounded-lg bg-slate-950/65 border border-slate-800/80 px-1.5 py-1"
+                              >
+                                <div className="flex flex-wrap items-center gap-1 min-w-0">
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded border text-[9px] font-serif font-bold leading-none shrink-0 ${segStyle.badge}`}
+                                  >
+                                    {seg.label}
+                                  </span>
+                                  {seg.formula && (
+                                    <span className="text-[9px] font-mono text-slate-400">
+                                      {seg.formula}
+                                    </span>
+                                  )}
+                                  {segRolls.slice(0, 6).map((val, rollIdx) => (
+                                    <span
+                                      key={`${r.id}_${segIdx}_${rollIdx}`}
+                                      className="px-1 py-0.5 rounded bg-slate-900 border border-slate-700/80 font-mono tabular-nums text-[10px] font-bold leading-none text-slate-100"
+                                    >
+                                      {val}
+                                    </span>
+                                  ))}
+                                  {segRolls.length > 6 && (
+                                    <span className="text-[9px] font-mono text-slate-400">
+                                      +{segRolls.length - 6}
+                                    </span>
+                                  )}
+                                  {seg.modifier !== 0 && segRolls.length > 0 && (
+                                    <span
+                                      className={`text-[10px] font-mono tabular-nums font-bold ${
+                                        seg.modifier > 0
+                                          ? 'text-emerald-300/90'
+                                          : 'text-rose-300/90'
+                                      }`}
+                                    >
+                                      {formatMod(seg.modifier)}
+                                    </span>
+                                  )}
+                                </div>
+                                <span
+                                  className={`text-[11px] font-mono tabular-nums font-extrabold shrink-0 ${segStyle.total}`}
+                                >
+                                  = {seg.total}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-1">
+                          {r.formula && (
+                            <span className="text-[10px] font-mono text-slate-400 mr-0.5">
+                              {r.formula}
+                            </span>
+                          )}
+                          {hasRolls &&
+                            r.rolls.slice(0, 8).map((val, rollIdx) => (
+                              <span
+                                key={`${r.id}_${rollIdx}`}
+                                className={`px-1.5 py-0.5 rounded-md border font-mono tabular-nums text-[10px] font-bold leading-none ${
+                                  r.isCrit && val === 20
+                                    ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
+                                    : r.isFumble && val === 1
+                                    ? 'bg-rose-500/20 border-rose-400/50 text-rose-200'
+                                    : 'bg-slate-950/85 border-slate-700/80 text-slate-200'
+                                }`}
+                              >
+                                {val}
+                              </span>
+                            ))}
+                          {hasRolls && r.rolls.length > 8 && (
+                            <span className="text-[10px] font-mono text-slate-400">
+                              +{r.rolls.length - 8}
+                            </span>
+                          )}
+                          {r.modifier !== 0 && (
                             <span
-                              key={`${r.id}_${rollIdx}`}
-                              className={`px-1.5 py-0.5 rounded-md border font-mono tabular-nums text-[10px] font-bold leading-none ${
-                                r.isCrit && val === 20
-                                  ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
-                                  : r.isFumble && val === 1
-                                  ? 'bg-rose-500/20 border-rose-400/50 text-rose-200'
-                                  : 'bg-slate-950/85 border-slate-700/80 text-slate-200'
+                              className={`text-[10px] font-mono tabular-nums font-bold px-1 ${
+                                r.modifier > 0
+                                  ? 'text-emerald-300/90'
+                                  : 'text-rose-300/90'
                               }`}
                             >
-                              {val}
+                              {formatMod(r.modifier)}
                             </span>
-                          ))}
-                        {hasRolls && r.rolls.length > 8 && (
-                          <span className="text-[10px] font-mono text-slate-400">
-                            +{r.rolls.length - 8}
-                          </span>
-                        )}
-                        {r.modifier !== 0 && (
-                          <span
-                            className={`text-[10px] font-mono tabular-nums font-bold px-1 ${
-                              r.modifier > 0
-                                ? 'text-emerald-300/90'
-                                : 'text-rose-300/90'
-                            }`}
-                          >
-                            {formatMod(r.modifier)}
-                          </span>
-                        )}
-                      </div>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <div
