@@ -2389,6 +2389,12 @@ export default function VttBattleTab({
     const canEdit = !isPreview && tool === 'move' && (isRoomDM || isOwnedByActor(d.ownerId));
     const isSelected = !isPreview && selectedDrawingId === d.id && canEdit;
 
+    const isActivelyResizing =
+      !isPreview &&
+      editingDrawingAction?.id === d.id &&
+      editingDrawingAction?.mode === 'resize';
+    const showSizeLabel = isPreview || isActivelyResizing;
+
     let handleX = ex;
     let handleY = ey;
     if (d.type === 'freehand' && Array.isArray(d.points) && d.points.length > 0) {
@@ -2406,31 +2412,73 @@ export default function VttBattleTab({
             y1={sy}
             x2={handleX}
             y2={handleY}
-            stroke="#ffffff"
+            stroke="#fbbf24"
             strokeWidth="1.5"
-            strokeDasharray="4 3"
-            opacity="0.7"
+            strokeDasharray="5 4"
+            strokeOpacity="0.65"
           />
           <g
             transform={`translate(${sx}, ${sy})`}
             onMouseDown={(e) => handlePointerDownDrawing(e, d, 'move')}
             onTouchStart={(e) => handlePointerDownDrawing(e, d, 'move')}
-            className="cursor-move"
+            className="cursor-move group/handle"
           >
-            <circle r="10" fill="#0f172a" stroke="#f59e0b" strokeWidth="2.5" />
-            <circle r="3.5" fill="#f59e0b" />
+            <circle r="15" fill="#f59e0b" fillOpacity="0.14" />
+            <circle
+              r="11"
+              fill="#020617"
+              fillOpacity="0.92"
+              stroke="#fbbf24"
+              strokeWidth="1.8"
+            />
+            <circle
+              r="8.5"
+              fill="none"
+              stroke="#fde68a"
+              strokeOpacity="0.28"
+              strokeWidth="0.75"
+            />
+            <path
+              d="M0 -5.2 L0 5.2 M-5.2 0 L5.2 0 M-1.8 -3.4 L0 -5.2 L1.8 -3.4 M-1.8 3.4 L0 5.2 L1.8 3.4 M-3.4 -1.8 L-5.2 0 L-3.4 1.8 M3.4 -1.8 L5.2 0 L3.4 1.8"
+              fill="none"
+              stroke="#fcd34d"
+              strokeWidth="1.45"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           </g>
           <g
             transform={`translate(${handleX}, ${handleY})`}
             onMouseDown={(e) => handlePointerDownDrawing(e, d, 'resize')}
             onTouchStart={(e) => handlePointerDownDrawing(e, d, 'resize')}
-            className="cursor-nwse-resize"
+            className="cursor-nwse-resize group/handle"
           >
-            <circle r="10" fill="#0f172a" stroke="#38bdf8" strokeWidth="2.5" />
-            <circle r="3.5" fill="#38bdf8" />
+            <circle r="15" fill="#38bdf8" fillOpacity="0.14" />
+            <circle
+              r="11"
+              fill="#020617"
+              fillOpacity="0.92"
+              stroke="#38bdf8"
+              strokeWidth="1.8"
+            />
+            <circle
+              r="8.5"
+              fill="none"
+              stroke="#bae6fd"
+              strokeOpacity="0.28"
+              strokeWidth="0.75"
+            />
+            <path
+              d="M-3.8 -3.8 L3.8 3.8 M-3.8 -0.6 L-3.8 -3.8 L-0.6 -3.8 M0.6 3.8 L3.8 3.8 L3.8 0.6"
+              fill="none"
+              stroke="#7dd3fc"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           </g>
           <g
-            transform={`translate(${sx + 22}, ${sy - 22})`}
+            transform={`translate(${sx + 23}, ${sy - 23})`}
             onMouseDown={(e) => {
               e.stopPropagation();
               handleDeleteSingleDrawing(d.id);
@@ -2441,10 +2489,21 @@ export default function VttBattleTab({
             }}
             className="cursor-pointer"
           >
-            <circle r="10" fill="#9f1239" stroke="#fda4af" strokeWidth="1.5" />
-            <text x="0" y="4" textAnchor="middle" fill="#ffffff" fontSize="12" fontWeight="bold">
-              ×
-            </text>
+            <circle r="13" fill="#f43f5e" fillOpacity="0.12" />
+            <circle
+              r="9.5"
+              fill="#1f0710"
+              fillOpacity="0.94"
+              stroke="#fb7185"
+              strokeWidth="1.6"
+            />
+            <path
+              d="M-3 -3 L3 3 M3 -3 L-3 3"
+              fill="none"
+              stroke="#ffe4e6"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+            />
           </g>
         </g>
       );
@@ -2530,7 +2589,7 @@ export default function VttBattleTab({
             />
           )}
           <circle cx={snappedSx} cy={snappedSy} r="4" fill={color} />
-          {steppedFeet > 0 && (
+          {showSizeLabel && steppedFeet > 0 && (
             <g transform={`translate(${snappedSx}, ${snappedSy - rCells * gs - 12})`} className="pointer-events-none">
               <rect x="-46" y="-11" width="92" height="20" rx="5" fill="#0f172a" stroke={color} />
               <text x="0" y="3" textAnchor="middle" fill="#f8fafc" fontSize="11" fontWeight="bold" fontFamily="monospace">
@@ -2625,7 +2684,7 @@ export default function VttBattleTab({
             strokeDasharray="4 4"
           />
           <circle cx={sx} cy={sy} r="4" fill={color} />
-          {steppedFeet > 0 && (
+          {showSizeLabel && steppedFeet > 0 && (
             <g transform={`translate(${ex}, ${ey - 14})`} className="pointer-events-none">
               <rect x="-38" y="-11" width="76" height="20" rx="5" fill="#0f172a" stroke={color} />
               <text x="0" y="3" textAnchor="middle" fill="#f8fafc" fontSize="11" fontWeight="bold" fontFamily="monospace">
@@ -2665,7 +2724,7 @@ export default function VttBattleTab({
             strokeWidth={isSelected ? '3' : '2.5'}
             strokeDasharray={isPreview ? '6 4' : undefined}
           />
-          {distFeet > 0 && (
+          {showSizeLabel && distFeet > 0 && (
             <g transform={`translate(${(sx + ex) / 2}, ${(sy + ey) / 2 - 14})`} className="pointer-events-none">
               <rect x="-36" y="-11" width="72" height="20" rx="5" fill="#0f172a" stroke={color} />
               <text x="0" y="3" textAnchor="middle" fill="#f8fafc" fontSize="11" fontWeight="bold" fontFamily="monospace">
@@ -2731,7 +2790,7 @@ export default function VttBattleTab({
                 strokeWidth="1"
               />
             ))}
-          {(wFeet > 0 || hFeet > 0) && (
+          {showSizeLabel && (wFeet > 0 || hFeet > 0) && (
             <g transform={`translate(${rx + rw / 2}, ${ry - 12})`} className="pointer-events-none">
               <rect x="-42" y="-11" width="84" height="20" rx="5" fill="#0f172a" stroke={color} />
               <text x="0" y="3" textAnchor="middle" fill="#f8fafc" fontSize="11" fontWeight="bold" fontFamily="monospace">

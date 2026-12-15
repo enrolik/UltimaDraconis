@@ -218,10 +218,11 @@ export default function RichCharacterTextBlock({
     const el = editorRef.current;
     if (!el) return;
 
-    const justEnteredEdit = !mountedEditorRef.current;
+    const justEnteredEdit = !mountedEditorRef.current || el.dataset.richInit !== '1';
     mountedEditorRef.current = true;
 
     if (justEnteredEdit) {
+      el.dataset.richInit = '1';
       const initialHtml = dirtyRef.current ? draftHtmlRef.current : normalizeHtml(value);
       if (el.innerHTML !== initialHtml) {
         el.innerHTML = initialHtml;
@@ -339,6 +340,7 @@ export default function RichCharacterTextBlock({
 
       {interactiveReadMode && !isEditing ? (
         <div
+          key="readonly"
           role="textbox"
           tabIndex={0}
           onClick={(e) => {
@@ -367,6 +369,7 @@ export default function RichCharacterTextBlock({
         </div>
       ) : (
         <div
+          key="editable"
           ref={editorRef}
           contentEditable
           suppressContentEditableWarning
