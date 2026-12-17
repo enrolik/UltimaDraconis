@@ -18,7 +18,6 @@ import {
   Link2,
   MapPin,
   Mountain,
-  Plus,
   RotateCcw,
   Scroll,
   Shield,
@@ -710,95 +709,14 @@ export default function LoreWorldMap({
               </div>
             </div>
 
-            {/* Кнопка редактирования (только карандаш) в левом верхнем углу — только для Мастера */}
-            {canEditMap && (
-              <div
-                data-map-overlay="true"
-                onPointerDown={(e) => e.stopPropagation()}
-                onMouseDown={(e) => e.stopPropagation()}
-                onTouchStart={(e) => e.stopPropagation()}
-                onClick={(e) => e.stopPropagation()}
-                className="absolute top-3 left-3 z-30 flex flex-wrap items-center gap-1.5 max-w-[calc(100%-1.5rem)]"
-              >
-                <button
-                  type="button"
-                  onClick={handleToggleEditMode}
-                  title={isEditingMap ? 'Завершить редактирование карты' : 'Редактировать карту'}
-                  aria-label="Редактировать карту"
-                  className={`w-8 h-8 rounded-xl border flex items-center justify-center shadow-lg transition-all ${
-                    isEditingMap
-                      ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-amber-500/15'
-                      : 'bg-slate-900/95 hover:bg-slate-800 border-slate-700/90 text-amber-400 hover:text-amber-300'
-                  }`}
-                >
-                  <Edit3 className="w-4 h-4" />
-                </button>
-
-                {isEditingMap && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={savingMap}
-                      onClick={() => fileInputRef.current?.click()}
-                      className="px-2.5 py-1.5 rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-slate-700/90 text-xs font-semibold text-amber-300 flex items-center gap-1.5 shadow-lg transition-colors disabled:opacity-50"
-                    >
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>Сменить карту</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingPinForm(null);
-                        setPlacingPinMode((prev) => !prev);
-                      }}
-                      className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 shadow-lg transition-all ${
-                        placingPinMode
-                          ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-amber-500/15'
-                          : 'bg-slate-900/95 hover:bg-slate-800 border-slate-700/90 text-amber-300'
-                      }`}
-                    >
-                      {placingPinMode ? (
-                        <>
-                          <X className="w-3.5 h-3.5" />
-                          <span>Отмена</span>
-                        </>
-                      ) : (
-                        <>
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>Поставить метку</span>
-                        </>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={savingMap}
-                      onClick={handleRemoveMap}
-                      title="Удалить изображение карты"
-                      className="p-2 rounded-xl bg-slate-900/95 hover:bg-rose-950/90 border border-slate-700/90 hover:border-rose-500/40 text-rose-300 shadow-lg transition-colors"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-
-                    {placingPinMode && (
-                      <span className="px-2.5 py-1 rounded-xl bg-slate-900/95 border border-amber-500/40 text-[11px] text-amber-300 font-semibold shadow-lg">
-                        Нажмите на карту, чтобы поставить метку
-                      </span>
-                    )}
-                  </>
-                )}
-              </div>
-            )}
-
-            {/* Панель зума в левом нижнем углу (в стиле боевого стола) */}
+            {/* Панель зума и выплывающее редактирование карты в левом нижнем углу */}
             <div
               data-map-overlay="true"
               onPointerDown={(e) => e.stopPropagation()}
               onMouseDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
               onClick={(e) => e.stopPropagation()}
-              className="absolute bottom-3 left-3 z-20 flex items-center gap-1 bg-slate-900/95 border border-slate-700/90 p-1 rounded-xl shadow-lg"
+              className="absolute bottom-3 left-3 z-30 flex items-center gap-1 bg-slate-900/95 border border-slate-700/90 p-1 rounded-xl shadow-lg"
             >
               <button
                 type="button"
@@ -828,6 +746,74 @@ export default function LoreWorldMap({
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
+
+              {canEditMap && (
+                <>
+                  <div className="w-px h-4 bg-slate-800 mx-0.5" />
+                  <div className="relative flex items-center">
+                    <button
+                      type="button"
+                      onClick={handleToggleEditMode}
+                      title={isEditingMap ? 'Завершить редактирование карты' : 'Редактировать карту'}
+                      aria-label="Редактировать карту"
+                      className={`p-1.5 rounded-lg transition-colors ${
+                        isEditingMap
+                          ? 'bg-amber-500/20 text-amber-300'
+                          : 'hover:bg-slate-800 text-amber-400 hover:text-amber-300'
+                      }`}
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                    </button>
+
+                    {isEditingMap && (
+                      <div className="absolute bottom-full mb-2 right-0 flex items-center gap-1 bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 p-1 rounded-xl shadow-2xl z-40">
+                        <button
+                          type="button"
+                          disabled={savingMap}
+                          onClick={() => fileInputRef.current?.click()}
+                          title="Сменить карту"
+                          aria-label="Сменить карту"
+                          className="p-1.5 rounded-lg hover:bg-slate-800 text-amber-300 transition-colors disabled:opacity-50"
+                        >
+                          <Upload className="w-3.5 h-3.5" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingPinForm(null);
+                            setPlacingPinMode((prev) => !prev);
+                          }}
+                          title={placingPinMode ? 'Отменить постановку метки' : 'Поставить метку'}
+                          aria-label={placingPinMode ? 'Отменить постановку метки' : 'Поставить метку'}
+                          className={`p-1.5 rounded-lg transition-colors ${
+                            placingPinMode
+                              ? 'bg-amber-500/25 text-amber-200 ring-1 ring-amber-400/60'
+                              : 'hover:bg-slate-800 text-amber-300'
+                          }`}
+                        >
+                          {placingPinMode ? (
+                            <X className="w-3.5 h-3.5" />
+                          ) : (
+                            <MapPin className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={savingMap}
+                          onClick={handleRemoveMap}
+                          title="Удалить изображение карты"
+                          aria-label="Удалить изображение карты"
+                          className="p-1.5 rounded-lg hover:bg-rose-950/90 text-rose-300 transition-colors disabled:opacity-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           </div>
 

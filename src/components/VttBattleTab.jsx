@@ -4,7 +4,7 @@ import {
   collection, doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc, addDoc
 } from 'firebase/firestore';
 import {
-  LogOut, DoorOpen, Image as ImageIcon, CloudRain, Volume2, VolumeX, X,
+  LogOut, DoorOpen, Image as ImageIcon, CloudRain, CloudSun, Volume2, VolumeX, X,
   BookOpen, Skull, Sword, Crown, Check, Trash2, Upload, Eye,
   Users, Copy, EyeOff, Move, Ruler, Pencil, Circle, Triangle, Minus,
   Square, Grid, ZoomOut, ZoomIn, RotateCcw, SkipForward, MessageSquare, Settings, Crosshair,
@@ -15,11 +15,17 @@ import {
   AOE_COLORS,
   TOKEN_BORDER_COLORS,
   TOKEN_CONDITIONS,
-  TOKEN_FRAMES,
-  WEATHER_PRESETS
+  TOKEN_FRAMES
 } from '../constants/dnd.js';
+import {
+  DEFAULT_WEATHER_CONFIG,
+  normalizeWeatherConfig,
+  hasAnyWeatherEnabled,
+  clearAllWeatherConfig
+} from '../constants/weather.js';
 import { compressImageFile, formatMod, getModifier, generateCode, createUniqueId, getNowTimestamp, rollSingleDie, getBreakdownSegmentStyle } from '../utils/dndHelpers.js';
 import VttWeatherGpuOverlay from './VttWeatherGpuOverlay.jsx';
+import VttWeatherControls from './VttWeatherControls.jsx';
 import TokenFrameVisual from './TokenFrameVisual.jsx';
 
 function WispToolIcon({ className = 'w-3.5 h-3.5' }) {
@@ -97,9 +103,23 @@ export default function VttBattleTab({
   const activeGridOffsetY = Number(viewedMapObj?.gridOffsetY ?? roomData?.gridOffsetY) || 0;
   const activeGridColor = viewedMapObj?.gridColor || roomData?.gridColor || '#f59e0b';
   const activeGridOpacity = viewedMapObj?.gridOpacity ?? roomData?.gridOpacity ?? 0.35;
-  const activeWeatherType = viewedMapObj?.weatherType ?? roomData?.weatherType ?? 'none';
-  const activeWeatherIntensity =
+  const legacyWeatherType = viewedMapObj?.weatherType ?? roomData?.weatherType ?? 'none';
+  const legacyWeatherIntensity =
     viewedMapObj?.weatherIntensity ?? roomData?.weatherIntensity ?? 0.65;
+  const remoteWeatherConfig = normalizeWeatherConfig(
+    viewedMapObj?.weatherConfig ?? roomData?.weatherConfig,
+    legacyWeatherType,
+    legacyWeatherIntensity
+  );
+  const weatherScopeKey = `${roomCode || ''}::${viewedMapId || 'root'}`;
+  const [weatherDraft, setWeatherDraft] = useState(null);
+  const weatherSyncTimerRef = useRef(null);
+
+  const activeWeatherConfig =
+    weatherDraft && weatherDraft.key === weatherScopeKey
+      ? weatherDraft.config
+      : remoteWeatherConfig;
+  const isAnyWeatherActive = hasAnyWeatherEnabled(activeWeatherConfig);
 
   const mapScopedTokens = tokens.filter((t) => {
     if (t.type === 'player') {
@@ -112,10 +132,14 @@ export default function VttBattleTab({
   const weatherAudioRef = useRef({
     ctx: null,
     masterGain: null,
+    thunderBus: null,
     noiseBuffer: null,
-    activeMode: 'none',
-    nodes: [],
-    timers: []
+    thunderBuffers: null,
+    channels: null,
+    timers: [],
+    nightOn: false,
+    nightIntensity: 0.55,
+    soundOn: false
   });
 
   const stopWeatherAudioNodes = () => {
@@ -125,14 +149,15 @@ export default function VttBattleTab({
       clearTimeout(id);
     });
     wa.timers = [];
-    wa.nodes.forEach((node) => {
-      try {
-        if (typeof node.stop === 'function') node.stop();
-        if (typeof node.disconnect === 'function') node.disconnect();
-      } catch {}
-    });
-    wa.nodes = [];
-    wa.activeMode = 'none';
+    if (wa.channels) {
+      wa.channels.nodes.forEach((node) => {
+        try {
+          if (typeof node.stop === 'function') node.stop();
+          if (typeof node.disconnect === 'function') node.disconnect();
+        } catch {}
+      });
+      wa.channels = null;
+    }
   };
 
   const ensureWeatherAudioContext = () => {
@@ -145,8 +170,16 @@ export default function VttBattleTab({
       masterGain.gain.value = 0.0001;
       masterGain.connect(ctx.destination);
 
+      const thunderBus = ctx.createDynamicsCompressor();
+      thunderBus.threshold.value = -12;
+      thunderBus.knee.value = 10;
+      thunderBus.ratio.value = 5;
+      thunderBus.attack.value = 0.002;
+      thunderBus.release.value = 0.28;
+      thunderBus.connect(masterGain);
+
       const sampleRate = ctx.sampleRate;
-      const length = sampleRate * 3;
+      const length = sampleRate * 4;
       const noiseBuffer = ctx.createBuffer(1, length, sampleRate);
       const data = noiseBuffer.getChannelData(0);
       let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
@@ -162,326 +195,368 @@ export default function VttBattleTab({
         b6 = white * 0.115926;
       }
 
+      // Физическое моделирование 3 стерео-буферов грома (импульсы сегментов молнии + атмосферное затухание)
+      const buildThunderBuffer = () => {
+        const durSec = 6.2;
+        const nSamples = Math.floor(sampleRate * durSec);
+        const buf = ctx.createBuffer(2, nSamples, sampleRate);
+        const L = buf.getChannelData(0);
+        const R = buf.getChannelData(1);
+
+        // Огибающая прихода волн от 48 ломаных сегментов канала молнии
+        const envL = new Float32Array(nSamples);
+        const envR = new Float32Array(nSamples);
+
+        // 1) Первые острые разряды лидера (треск воздуха 0..0.18с)
+        for (let k = 0; k < 10; k++) {
+          const tSec = Math.random() * 0.16;
+          const idx = Math.floor(tSec * sampleRate);
+          const len = Math.floor((0.015 + Math.random() * 0.04) * sampleRate);
+          const amp = 0.55 + Math.random() * 0.75;
+          const pan = 0.35 + Math.random() * 0.3;
+          const rDelay = Math.floor((Math.random() - 0.5) * 0.008 * sampleRate);
+          for (let j = 0; j < len && idx + j < nSamples; j++) {
+            const p = j / len;
+            const e = amp * Math.pow(1 - p, 2.2) * (j < 60 ? j / 60 : 1);
+            envL[idx + j] += e * (1.2 - pan);
+            const ri = idx + j + rDelay;
+            if (ri >= 0 && ri < nSamples) envR[ri] += e * (0.4 + pan);
+          }
+        }
+
+        // 2) Основная ударная волна + неровные раскаты от ветвей и облаков (0.06..5.0с)
+        for (let k = 0; k < 44; k++) {
+          const isMain = k < 14;
+          const tSec = isMain
+            ? 0.05 + Math.pow(Math.random(), 1.35) * 0.85
+            : 0.75 + Math.pow(Math.random(), 1.1) * 4.1;
+          const idx = Math.floor(tSec * sampleRate);
+          const decaySec = isMain ? 0.22 + Math.random() * 0.38 : 0.45 + Math.random() * 0.85;
+          const len = Math.floor(decaySec * sampleRate);
+          const distAtten = Math.exp(-tSec * 0.36);
+          const amp = (isMain ? 0.85 + Math.random() * 0.8 : 0.4 + Math.random() * 0.75) * distAtten;
+          const pan = Math.random();
+          const haas = Math.floor((Math.random() - 0.5) * 0.018 * sampleRate);
+          for (let j = 0; j < len && idx + j < nSamples; j++) {
+            const p = j / len;
+            const attack = j < 240 ? j / 240 : 1;
+            const e = amp * attack * Math.exp(-p * 3.4);
+            envL[idx + j] += e * (1.15 - pan * 0.65);
+            const ri = idx + j + haas;
+            if (ri >= 0 && ri < nSamples) envR[ri] += e * (0.5 + pan * 0.65);
+          }
+        }
+
+        // Заполняем хаотичным широкополосным давлением + 2-каскадное атмосферное поглощение ВЧ по дистанции
+        let l1 = 0, l2 = 0, r1 = 0, r2 = 0;
+        let modL = 0, modR = 0;
+        let peak = 0.001;
+        for (let i = 0; i < nSamples; i++) {
+          const t = i / sampleRate;
+          // Медленная воздушная турбулентность для живой текстуры раската
+          modL = 0.9994 * modL + (Math.random() * 2 - 1) * 0.04;
+          modR = 0.9994 * modR + (Math.random() * 2 - 1) * 0.04;
+
+          const nL = (Math.random() * 2 - 1) * envL[i] * (0.75 + Math.abs(modL) * 4.5);
+          const nR = (Math.random() * 2 - 1) * envR[i] * (0.75 + Math.abs(modR) * 4.5);
+
+          // Частота среза воздуха падает с временем прихода волны (от 4500 Гц у вспышки до 70 Гц вдали)
+          const cutoff = 68 + 4200 * Math.exp(-t * 2.15);
+          const alpha = Math.min(0.92, (2 * Math.PI * cutoff) / (sampleRate + 2 * Math.PI * cutoff));
+
+          l1 += alpha * (nL - l1);
+          l2 += alpha * (l1 - l2);
+          r1 += alpha * (nR - r1);
+          r2 += alpha * (r1 - r2);
+
+          // Добавим лёгкую асимметрию давления (реальная N-волна)
+          const sL = Math.tanh(l2 * 2.2);
+          const sR = Math.tanh(r2 * 2.2);
+          L[i] = sL;
+          R[i] = sR;
+          if (Math.abs(sL) > peak) peak = Math.abs(sL);
+          if (Math.abs(sR) > peak) peak = Math.abs(sR);
+        }
+
+        const norm = 0.94 / peak;
+        for (let i = 0; i < nSamples; i++) {
+          L[i] *= norm;
+          R[i] *= norm;
+        }
+        return buf;
+      };
+
+      const thunderBuffers = [
+        buildThunderBuffer(),
+        buildThunderBuffer(),
+        buildThunderBuffer()
+      ];
+
       wa.ctx = ctx;
       wa.masterGain = masterGain;
+      wa.thunderBus = thunderBus;
       wa.noiseBuffer = noiseBuffer;
+      wa.thunderBuffers = thunderBuffers;
     }
+
     if (wa.ctx.state === 'suspended') {
       wa.ctx.resume().catch(() => {});
     }
+
+    if (!wa.channels && wa.ctx && wa.masterGain && wa.noiseBuffer) {
+      const { ctx, masterGain, noiseBuffer } = wa;
+      const nodes = [];
+
+      // 1. Канал дождя
+      const rainSrc = ctx.createBufferSource();
+      rainSrc.buffer = noiseBuffer;
+      rainSrc.loop = true;
+      const rainHp = ctx.createBiquadFilter();
+      rainHp.type = 'highpass';
+      rainHp.frequency.value = 600;
+      const rainLp = ctx.createBiquadFilter();
+      rainLp.type = 'lowpass';
+      rainLp.frequency.value = 3800;
+      const rainGain = ctx.createGain();
+      rainGain.gain.value = 0.0001;
+      rainSrc.connect(rainHp);
+      rainHp.connect(rainLp);
+      rainLp.connect(rainGain);
+      rainGain.connect(masterGain);
+      rainSrc.start();
+      nodes.push(rainSrc, rainHp, rainLp, rainGain);
+
+      // 2. Канал ветра (с плавными порывами LFO)
+      const windSrc = ctx.createBufferSource();
+      windSrc.buffer = noiseBuffer;
+      windSrc.loop = true;
+      const windBp = ctx.createBiquadFilter();
+      windBp.type = 'bandpass';
+      windBp.frequency.value = 320;
+      windBp.Q.value = 2.0;
+      const windLfo = ctx.createOscillator();
+      windLfo.type = 'sine';
+      windLfo.frequency.value = 0.22;
+      const windLfoGain = ctx.createGain();
+      windLfoGain.gain.value = 140;
+      const windGain = ctx.createGain();
+      windGain.gain.value = 0.0001;
+      windLfo.connect(windLfoGain);
+      windLfoGain.connect(windBp.frequency);
+      windSrc.connect(windBp);
+      windBp.connect(windGain);
+      windGain.connect(masterGain);
+      windSrc.start();
+      windLfo.start();
+      nodes.push(windSrc, windBp, windLfo, windLfoGain, windGain);
+
+      // 3. Канал снега (мягкий зимний шелест)
+      const snowSrc = ctx.createBufferSource();
+      snowSrc.buffer = noiseBuffer;
+      snowSrc.loop = true;
+      const snowBp = ctx.createBiquadFilter();
+      snowBp.type = 'bandpass';
+      snowBp.frequency.value = 540;
+      snowBp.Q.value = 2.8;
+      const snowGain = ctx.createGain();
+      snowGain.gain.value = 0.0001;
+      snowSrc.connect(snowBp);
+      snowBp.connect(snowGain);
+      snowGain.connect(masterGain);
+      snowSrc.start();
+      nodes.push(snowSrc, snowBp, snowGain);
+
+      // 4. Канал тумана (глубокий низинный гул)
+      const fogSrc = ctx.createBufferSource();
+      fogSrc.buffer = noiseBuffer;
+      fogSrc.loop = true;
+      const fogBp = ctx.createBiquadFilter();
+      fogBp.type = 'bandpass';
+      fogBp.frequency.value = 210;
+      fogBp.Q.value = 3.2;
+      const fogGain = ctx.createGain();
+      fogGain.gain.value = 0.0001;
+      fogSrc.connect(fogBp);
+      fogBp.connect(fogGain);
+      fogGain.connect(masterGain);
+      fogSrc.start();
+      nodes.push(fogSrc, fogBp, fogGain);
+
+      // 5. Канал ночи (тихий ночной бриз + сверчки)
+      const nightSrc = ctx.createBufferSource();
+      nightSrc.buffer = noiseBuffer;
+      nightSrc.loop = true;
+      const nightLp = ctx.createBiquadFilter();
+      nightLp.type = 'lowpass';
+      nightLp.frequency.value = 280;
+      const nightGain = ctx.createGain();
+      nightGain.gain.value = 0.0001;
+      nightSrc.connect(nightLp);
+      nightLp.connect(nightGain);
+      nightGain.connect(masterGain);
+      nightSrc.start();
+      nodes.push(nightSrc, nightLp, nightGain);
+
+      const cricketTimer = setInterval(() => {
+        if (!wa.ctx || !wa.soundOn || !wa.nightOn) return;
+        if (Math.random() > 0.7) return;
+        const now = wa.ctx.currentTime;
+        const chirpLevel = 0.012 + (1 - Math.abs(wa.nightIntensity - 0.5)) * 0.015;
+        for (let i = 0; i < 3; i++) {
+          const startAt = now + i * 0.095;
+          const chirp = wa.ctx.createOscillator();
+          chirp.type = 'sine';
+          chirp.frequency.setValueAtTime(3900 + Math.random() * 250, startAt);
+
+          const cGain = wa.ctx.createGain();
+          cGain.gain.setValueAtTime(0.0001, startAt);
+          cGain.gain.linearRampToValueAtTime(chirpLevel, startAt + 0.016);
+          cGain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.065);
+
+          chirp.connect(cGain);
+          cGain.connect(masterGain);
+          chirp.start(startAt);
+          chirp.stop(startAt + 0.075);
+        }
+      }, 3600);
+      wa.timers.push(cricketTimer);
+
+      wa.channels = {
+        nodes,
+        rainGain,
+        rainLp,
+        windGain,
+        windBp,
+        windLfoGain,
+        snowGain,
+        fogGain,
+        nightGain
+      };
+    }
+
     return wa;
   };
 
+  const handleLightningAudioStrike = useCallback((lightningStrength = 0.5) => {
+    const wa = weatherAudioRef.current;
+    if (!wa.ctx || !wa.thunderBus || !wa.thunderBuffers?.length || !wa.soundOn) return;
+    try {
+      const ctx = wa.ctx;
+      const bus = wa.thunderBus;
+      const power = Math.max(0.3, Math.min(1.0, lightningStrength));
+      const isClose = Math.random() < 0.62 || power > 0.65;
+      const buf = wa.thunderBuffers[Math.floor(Math.random() * wa.thunderBuffers.length)];
+
+      const t0 = ctx.currentTime + (isClose ? 0.02 + Math.random() * 0.05 : 0.22 + Math.random() * 0.28);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = 0.88 + Math.random() * 0.24;
+
+      const airFilter = ctx.createBiquadFilter();
+      airFilter.type = 'lowpass';
+      airFilter.frequency.setValueAtTime(isClose ? 5200 : 720, t0);
+      airFilter.frequency.exponentialRampToValueAtTime(isClose ? 150 : 95, t0 + 4.8);
+
+      const tGain = ctx.createGain();
+      const peak = (isClose ? 0.96 : 0.62) * (0.45 + power * 0.55);
+      tGain.gain.setValueAtTime(0.0001, t0);
+      tGain.gain.linearRampToValueAtTime(peak, t0 + (isClose ? 0.015 : 0.14));
+      tGain.gain.setValueAtTime(peak, t0 + 3.6);
+      tGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 6.0);
+
+      src.connect(airFilter);
+      airFilter.connect(tGain);
+      tGain.connect(bus);
+
+      src.start(t0, isClose ? 0 : 0.18 + Math.random() * 0.25);
+      src.stop(t0 + 6.15);
+    } catch {}
+  }, []);
+
   useEffect(() => {
-    const mode = activeWeatherType || 'none';
-    const intensity = Math.max(0.1, Math.min(1, activeWeatherIntensity ?? 0.65));
     const shouldPlay =
       Boolean(roomCode) &&
       hasRoomData &&
       localWeatherEnabled &&
       weatherSoundEnabled &&
-      mode !== 'none';
+      isAnyWeatherActive;
+
+    const wa = weatherAudioRef.current;
+    wa.soundOn = shouldPlay;
+    wa.nightOn = Boolean(activeWeatherConfig.night.enabled);
+    wa.nightIntensity = activeWeatherConfig.night.intensity;
 
     if (!shouldPlay) {
-      const wa = weatherAudioRef.current;
       if (wa.ctx && wa.masterGain) {
         try {
-          wa.masterGain.gain.setTargetAtTime(0.0001, wa.ctx.currentTime, 0.08);
+          const now = wa.ctx.currentTime;
+          wa.masterGain.gain.setTargetAtTime(0.0001, now, 0.26);
+          if (wa.channels) {
+            wa.channels.rainGain.gain.setTargetAtTime(0.0001, now, 0.25);
+            wa.channels.windGain.gain.setTargetAtTime(0.0001, now, 0.25);
+            wa.channels.snowGain.gain.setTargetAtTime(0.0001, now, 0.25);
+            wa.channels.fogGain.gain.setTargetAtTime(0.0001, now, 0.25);
+            wa.channels.nightGain.gain.setTargetAtTime(0.0001, now, 0.25);
+          }
         } catch {}
       }
-      stopWeatherAudioNodes();
       return;
     }
 
-    const wa = ensureWeatherAudioContext();
-    if (!wa || !wa.ctx || !wa.masterGain) return;
-    const { ctx, masterGain, noiseBuffer } = wa;
+    const ensured = ensureWeatherAudioContext();
+    if (!ensured || !ensured.ctx || !ensured.masterGain || !ensured.channels) return;
+    const { ctx, masterGain, channels } = ensured;
+    const now = ctx.currentTime;
+    const tau = 0.28; // плавная кривая переходов всех слоёв
 
-    if (wa.activeMode !== mode) {
-      stopWeatherAudioNodes();
-      wa.activeMode = mode;
-
-      if (mode === 'rain' || mode === 'storm') {
-        const isStorm = mode === 'storm';
-        const src = ctx.createBufferSource();
-        src.buffer = noiseBuffer;
-        src.loop = true;
-
-        const hp = ctx.createBiquadFilter();
-        hp.type = 'highpass';
-        hp.frequency.value = isStorm ? 550 : 750;
-
-        const lp = ctx.createBiquadFilter();
-        lp.type = 'lowpass';
-        lp.frequency.value = isStorm ? 4600 : 3400;
-
-        const rainGain = ctx.createGain();
-        rainGain.gain.value = isStorm ? 0.42 : 0.28;
-
-        src.connect(hp);
-        hp.connect(lp);
-        lp.connect(rainGain);
-        rainGain.connect(masterGain);
-        src.start();
-        wa.nodes.push(src, hp, lp, rainGain);
-
-        if (isStorm) {
-          const triggerThunder = () => {
-            if (!wa.ctx || wa.activeMode !== 'storm') return;
-            const now = wa.ctx.currentTime;
-            const thunderSrc = wa.ctx.createBufferSource();
-            thunderSrc.buffer = noiseBuffer;
-            thunderSrc.loop = true;
-
-            const lowFilter = wa.ctx.createBiquadFilter();
-            lowFilter.type = 'lowpass';
-            lowFilter.frequency.setValueAtTime(160, now);
-            lowFilter.frequency.exponentialRampToValueAtTime(52, now + 2.8);
-
-            const tGain = wa.ctx.createGain();
-            tGain.gain.setValueAtTime(0.0001, now);
-            tGain.gain.linearRampToValueAtTime(0.65, now + 0.25);
-            tGain.gain.exponentialRampToValueAtTime(0.0001, now + 3.2);
-
-            thunderSrc.connect(lowFilter);
-            lowFilter.connect(tGain);
-            tGain.connect(masterGain);
-            thunderSrc.start(now);
-            thunderSrc.stop(now + 3.3);
-          };
-
-          triggerThunder();
-          const intervalId = setInterval(triggerThunder, 8500);
-          wa.timers.push(intervalId);
-        }
-      } else if (mode === 'snow') {
-        const src = ctx.createBufferSource();
-        src.buffer = noiseBuffer;
-        src.loop = true;
-
-        const bp = ctx.createBiquadFilter();
-        bp.type = 'bandpass';
-        bp.frequency.value = 420;
-        bp.Q.value = 2.4;
-
-        const lfo = ctx.createOscillator();
-        lfo.type = 'sine';
-        lfo.frequency.value = 0.16;
-
-        const lfoDepth = ctx.createGain();
-        lfoDepth.gain.value = 180;
-
-        const windGain = ctx.createGain();
-        windGain.gain.value = 0.24;
-
-        lfo.connect(lfoDepth);
-        lfoDepth.connect(bp.frequency);
-        src.connect(bp);
-        bp.connect(windGain);
-        windGain.connect(masterGain);
-
-        src.start();
-        lfo.start();
-        wa.nodes.push(src, bp, lfo, lfoDepth, windGain);
-      } else if (mode === 'fog') {
-        // Таинственный влажный ветер в низине + редкое далёкое эхо
-        const mistWind = ctx.createBufferSource();
-        mistWind.buffer = noiseBuffer;
-        mistWind.loop = true;
-
-        const bp1 = ctx.createBiquadFilter();
-        bp1.type = 'bandpass';
-        bp1.frequency.value = 260;
-        bp1.Q.value = 3.2;
-
-        const lfo = ctx.createOscillator();
-        lfo.type = 'sine';
-        lfo.frequency.value = 0.09;
-
-        const lfoGain = ctx.createGain();
-        lfoGain.gain.value = 85;
-
-        const fogGain = ctx.createGain();
-        fogGain.gain.value = 0.34;
-
-        lfo.connect(lfoGain);
-        lfoGain.connect(bp1.frequency);
-        mistWind.connect(bp1);
-        bp1.connect(fogGain);
-        fogGain.connect(masterGain);
-
-        mistWind.start();
-        lfo.start();
-        wa.nodes.push(mistWind, bp1, lfo, lfoGain, fogGain);
-
-        const echoTimer = setInterval(() => {
-          if (!wa.ctx || wa.activeMode !== 'fog') return;
-          const now = wa.ctx.currentTime;
-          const baseFreq = 310 + Math.random() * 140;
-          const call = wa.ctx.createOscillator();
-          call.type = 'sine';
-          call.frequency.setValueAtTime(baseFreq, now);
-          call.frequency.exponentialRampToValueAtTime(baseFreq * 0.72, now + 0.9);
-
-          const callFilter = wa.ctx.createBiquadFilter();
-          callFilter.type = 'lowpass';
-          callFilter.frequency.value = 520;
-
-          const cGain = wa.ctx.createGain();
-          cGain.gain.setValueAtTime(0.0001, now);
-          cGain.gain.linearRampToValueAtTime(0.022, now + 0.25);
-          cGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
-
-          call.connect(callFilter);
-          callFilter.connect(cGain);
-          cGain.connect(masterGain);
-          call.start(now);
-          call.stop(now + 1.2);
-        }, 5200);
-        wa.timers.push(echoTimer);
-      } else if (mode === 'embers') {
-        // Мягкий, тёплый звук очага и тлеющих углей (без резких высоких частот)
-        const hearthRumble = ctx.createBufferSource();
-        hearthRumble.buffer = noiseBuffer;
-        hearthRumble.loop = true;
-
-        const rumbleLp = ctx.createBiquadFilter();
-        rumbleLp.type = 'lowpass';
-        rumbleLp.frequency.value = 110;
-
-        const rumbleLfo = ctx.createOscillator();
-        rumbleLfo.type = 'sine';
-        rumbleLfo.frequency.value = 0.18;
-
-        const rumbleLfoGain = ctx.createGain();
-        rumbleLfoGain.gain.value = 25;
-
-        const rumbleGain = ctx.createGain();
-        rumbleGain.gain.value = 0.36;
-
-        rumbleLfo.connect(rumbleLfoGain);
-        rumbleLfoGain.connect(rumbleLp.frequency);
-        hearthRumble.connect(rumbleLp);
-        rumbleLp.connect(rumbleGain);
-        rumbleGain.connect(masterGain);
-
-        hearthRumble.start();
-        rumbleLfo.start();
-
-        // Тёплое приглушённое дыхание пламени
-        const warmFlame = ctx.createBufferSource();
-        warmFlame.buffer = noiseBuffer;
-        warmFlame.loop = true;
-
-        const flameLp = ctx.createBiquadFilter();
-        flameLp.type = 'lowpass';
-        flameLp.frequency.value = 240;
-
-        const flameGain = ctx.createGain();
-        flameGain.gain.value = 0.18;
-
-        warmFlame.connect(flameLp);
-        flameLp.connect(flameGain);
-        flameGain.connect(masterGain);
-        warmFlame.start();
-
-        wa.nodes.push(
-          hearthRumble,
-          rumbleLp,
-          rumbleLfo,
-          rumbleLfoGain,
-          rumbleGain,
-          warmFlame,
-          flameLp,
-          flameGain
-        );
-
-        const softEmberTimer = setInterval(() => {
-          if (!wa.ctx || wa.activeMode !== 'embers') return;
-          const now = wa.ctx.currentTime;
-
-          // Редкий, очень мягкий приглушённый треск тлеющего уголька
-          if (Math.random() < 0.45) {
-            const dur = 0.025 + Math.random() * 0.025;
-            const popBuf = wa.ctx.createBuffer(
-              1,
-              Math.ceil(wa.ctx.sampleRate * dur),
-              wa.ctx.sampleRate
-            );
-            const ch = popBuf.getChannelData(0);
-            for (let s = 0; s < ch.length; s++) {
-              const progress = s / ch.length;
-              const env = Math.sin(progress * Math.PI) * Math.pow(1 - progress, 1.8);
-              ch[s] = (Math.random() * 2 - 1) * env;
-            }
-
-            const popSrc = wa.ctx.createBufferSource();
-            popSrc.buffer = popBuf;
-
-            const softLp = wa.ctx.createBiquadFilter();
-            softLp.type = 'lowpass';
-            softLp.frequency.setValueAtTime(340 + Math.random() * 220, now);
-
-            const popGain = wa.ctx.createGain();
-            popGain.gain.setValueAtTime(0.05 + Math.random() * 0.05, now);
-
-            popSrc.connect(softLp);
-            softLp.connect(popGain);
-            popGain.connect(masterGain);
-            popSrc.start(now);
-          }
-        }, 550);
-        wa.timers.push(softEmberTimer);
-      } else if (mode === 'night') {
-        const breezeSrc = ctx.createBufferSource();
-        breezeSrc.buffer = noiseBuffer;
-        breezeSrc.loop = true;
-
-        const nightLp = ctx.createBiquadFilter();
-        nightLp.type = 'lowpass';
-        nightLp.frequency.value = 320;
-
-        const nightGain = ctx.createGain();
-        nightGain.gain.value = 0.14;
-
-        breezeSrc.connect(nightLp);
-        nightLp.connect(nightGain);
-        nightGain.connect(masterGain);
-        breezeSrc.start();
-        wa.nodes.push(breezeSrc, nightLp, nightGain);
-
-        const cricketTimer = setInterval(() => {
-          if (!wa.ctx || wa.activeMode !== 'night') return;
-          const now = wa.ctx.currentTime;
-          for (let i = 0; i < 3; i++) {
-            const startAt = now + i * 0.09;
-            const chirp = wa.ctx.createOscillator();
-            chirp.type = 'sine';
-            chirp.frequency.setValueAtTime(4100, startAt);
-
-            const cGain = wa.ctx.createGain();
-            cGain.gain.setValueAtTime(0.0001, startAt);
-            cGain.gain.linearRampToValueAtTime(0.025, startAt + 0.015);
-            cGain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.065);
-
-            chirp.connect(cGain);
-            cGain.connect(masterGain);
-            chirp.start(startAt);
-            chirp.stop(startAt + 0.07);
-          }
-        }, 3400);
-        wa.timers.push(cricketTimer);
-      }
-    }
+    const rainTarget = activeWeatherConfig.rain.enabled
+      ? 0.03 + activeWeatherConfig.rain.strength * 0.42
+      : 0.0001;
+    const windTarget = activeWeatherConfig.wind.enabled
+      ? 0.04 + activeWeatherConfig.wind.strength * 0.36
+      : 0.0001;
+    const snowTarget = activeWeatherConfig.snow.enabled
+      ? 0.02 +
+        (activeWeatherConfig.snow.strength ?? 0.5) *
+          (0.4 + activeWeatherConfig.snow.count * 0.6) *
+          0.19
+      : 0.0001;
+    const fogTarget = activeWeatherConfig.fog.enabled
+      ? 0.05 + activeWeatherConfig.fog.density * 0.22
+      : 0.0001;
+    const nightTarget = activeWeatherConfig.night.enabled
+      ? 0.04 + activeWeatherConfig.night.intensity * 0.11
+      : 0.0001;
 
     try {
-      masterGain.gain.setTargetAtTime(0.18 + intensity * 0.55, ctx.currentTime, 0.12);
+      masterGain.gain.setTargetAtTime(0.75, now, tau);
+      channels.rainGain.gain.setTargetAtTime(rainTarget, now, tau);
+      channels.rainLp.frequency.setTargetAtTime(
+        2200 + activeWeatherConfig.rain.strength * 2400,
+        now,
+        tau
+      );
+      channels.windGain.gain.setTargetAtTime(windTarget, now, tau);
+      channels.windBp.frequency.setTargetAtTime(
+        240 + activeWeatherConfig.wind.strength * 260,
+        now,
+        tau
+      );
+      channels.windLfoGain.gain.setTargetAtTime(
+        40 + activeWeatherConfig.wind.gusts * 220,
+        now,
+        tau
+      );
+      channels.snowGain.gain.setTargetAtTime(snowTarget, now, tau);
+      channels.fogGain.gain.setTargetAtTime(fogTarget, now, tau);
+      channels.nightGain.gain.setTargetAtTime(nightTarget, now, tau);
     } catch {}
-  }, [roomCode, hasRoomData, activeWeatherType, activeWeatherIntensity, localWeatherEnabled, weatherSoundEnabled]);
+  }, [roomCode, hasRoomData, localWeatherEnabled, weatherSoundEnabled, isAnyWeatherActive, activeWeatherConfig]);
 
   useEffect(() => {
     const wa = weatherAudioRef.current;
     return () => {
+      if (weatherSyncTimerRef.current) clearTimeout(weatherSyncTimerRef.current);
       stopWeatherAudioNodes();
       if (wa.ctx) {
         wa.ctx.close().catch(() => {});
@@ -603,6 +678,13 @@ export default function VttBattleTab({
   const [hoveredTokenId, setHoveredTokenId] = useState(null);
   const [leftDockPanel, setLeftDockPanel] = useState(null);
   const [mapSettingsTab, setMapSettingsTab] = useState('maps');
+  const [weatherSubTab, setWeatherSubTab] = useState(null);
+  const [puddleBrushActive, setPuddleBrushActive] = useState(false);
+  const [puddleBrushErase, setPuddleBrushErase] = useState(false);
+  const [puddleBrushRadius, setPuddleBrushRadius] = useState(75);
+  const [puddleCursorWorld, setPuddleCursorWorld] = useState(null);
+  const isPaintingPuddlesRef = useRef(false);
+  const lastPuddlePaintPointRef = useRef(null);
   const [enemyModalOpen, setEnemyModalOpen] = useState(false);
   const [queuePopoverPos, setQueuePopoverPos] = useState({ bottom: 96, left: 0 });
   const [nowTick, setNowTick] = useState(getNowTimestamp);
@@ -1238,8 +1320,7 @@ export default function VttBattleTab({
       gridOffsetY: 0,
       gridColor: '#f59e0b',
       gridOpacity: 0.35,
-      weatherType: 'none',
-      weatherIntensity: 0.65,
+      weatherConfig: DEFAULT_WEATHER_CONFIG,
       combatActive: false,
       activeTurnIndex: 0,
       round: 1,
@@ -1454,6 +1535,25 @@ export default function VttBattleTab({
     }
   };
 
+  const commitWeatherUpdate = (updater) => {
+    if (!isRoomDM) return;
+    const baseCfg =
+      weatherDraft && weatherDraft.key === weatherScopeKey
+        ? weatherDraft.config
+        : remoteWeatherConfig;
+    const nextConfig =
+      typeof updater === 'function' ? updater(baseCfg) : { ...baseCfg, ...updater };
+    setWeatherDraft({ key: weatherScopeKey, config: nextConfig });
+    if (weatherSyncTimerRef.current) clearTimeout(weatherSyncTimerRef.current);
+    weatherSyncTimerRef.current = setTimeout(() => {
+      updateActiveMapSettings({ weatherConfig: nextConfig });
+    }, 120);
+  };
+
+  const handleClearAllWeather = () => {
+    commitWeatherUpdate((prev) => clearAllWeatherConfig(prev));
+  };
+
   const saveMapToLibrary = async (imageUrl, customTitle = '') => {
     if (!isRoomDM || !imageUrl?.trim()) return;
     const existingMaps = Array.isArray(roomData?.maps) ? roomData.maps : [];
@@ -1469,8 +1569,7 @@ export default function VttBattleTab({
       gridOffsetY: 0,
       gridColor: roomData?.gridColor || '#f59e0b',
       gridOpacity: roomData?.gridOpacity ?? 0.35,
-      weatherType: 'none',
-      weatherIntensity: 0.65
+      weatherConfig: DEFAULT_WEATHER_CONFIG
     };
     const nextMaps = [...existingMaps, newMapItem];
     await updateRoomSettings({
@@ -1518,8 +1617,11 @@ export default function VttBattleTab({
       gridOffsetY: mapItem.gridOffsetY ?? 0,
       gridColor: mapItem.gridColor || roomData?.gridColor || '#f59e0b',
       gridOpacity: mapItem.gridOpacity ?? roomData?.gridOpacity ?? 0.35,
-      weatherType: mapItem.weatherType ?? 'none',
-      weatherIntensity: mapItem.weatherIntensity ?? 0.65
+      weatherConfig: normalizeWeatherConfig(
+        mapItem.weatherConfig,
+        mapItem.weatherType,
+        mapItem.weatherIntensity
+      )
     });
     showToast(`Карта «${mapItem.title}» теперь видна всем игрокам!`);
   };
@@ -1540,8 +1642,11 @@ export default function VttBattleTab({
         patch.gridOffsetY = fallback.gridOffsetY ?? 0;
         patch.gridColor = fallback.gridColor || roomData?.gridColor || '#f59e0b';
         patch.gridOpacity = fallback.gridOpacity ?? roomData?.gridOpacity ?? 0.35;
-        patch.weatherType = fallback.weatherType ?? 'none';
-        patch.weatherIntensity = fallback.weatherIntensity ?? 0.65;
+        patch.weatherConfig = normalizeWeatherConfig(
+          fallback.weatherConfig,
+          fallback.weatherType,
+          fallback.weatherIntensity
+        );
       }
     }
     if (roomData?.dmMapId === mapId) {
@@ -1972,12 +2077,68 @@ export default function VttBattleTab({
     return { x: Math.round(targetPos.x), y: Math.round(targetPos.y) };
   };
 
+  const isPuddleBrushPaintingActive =
+    isDmModeActive &&
+    leftDockPanel === 'weather' &&
+    weatherSubTab === 'rain' &&
+    puddleBrushActive;
+
+  const applyPuddleBrushAt = (wx, wy, forceAdd = false) => {
+    const rx = Math.round(wx);
+    const ry = Math.round(wy);
+    if (puddleBrushErase) {
+      commitWeatherUpdate((prev) => {
+        const list = prev.rain?.puddleZones || [];
+        const filtered = list.filter(
+          (z) => Math.hypot(z.x - rx, z.y - ry) > (z.r + puddleBrushRadius * 0.55)
+        );
+        if (filtered.length === list.length) return prev;
+        return { ...prev, rain: { ...prev.rain, puddleZones: filtered } };
+      });
+      return;
+    }
+
+    const lastPt = lastPuddlePaintPointRef.current;
+    if (!forceAdd && lastPt && Math.hypot(rx - lastPt.x, ry - lastPt.y) < puddleBrushRadius * 0.34) {
+      return;
+    }
+    lastPuddlePaintPointRef.current = { x: rx, y: ry };
+    commitWeatherUpdate((prev) => {
+      const list = prev.rain?.puddleZones || [];
+      if (list.length >= 250) return prev;
+      return {
+        ...prev,
+        rain: {
+          ...prev.rain,
+          puddleZones: [
+            ...list,
+            {
+              id: createUniqueId('pz'),
+              x: rx,
+              y: ry,
+              r: puddleBrushRadius,
+              seed: Number((Math.random() * 1000).toFixed(2))
+            }
+          ]
+        }
+      };
+    });
+  };
+
   const handlePointerDownCanvas = (e) => {
     if (e.button !== 0 && e.type !== 'touchstart') return;
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
     const rawWorld = screenToWorld(clientX, clientY);
     const worldPos = { x: Math.round(rawWorld.x), y: Math.round(rawWorld.y) };
+
+    if (isPuddleBrushPaintingActive) {
+      isPaintingPuddlesRef.current = true;
+      lastPuddlePaintPointRef.current = null;
+      setPuddleCursorWorld(worldPos);
+      applyPuddleBrushAt(rawWorld.x, rawWorld.y, true);
+      return;
+    }
 
     if (tool === 'move' && selectedDrawingId) {
       setSelectedDrawingId(null);
@@ -2139,6 +2300,21 @@ export default function VttBattleTab({
     const rawWorld = screenToWorld(clientX, clientY);
     const worldPos = { x: Math.round(rawWorld.x), y: Math.round(rawWorld.y) };
 
+    if (isPuddleBrushPaintingActive) {
+      const overUi = Boolean(e.target?.closest?.('[data-vtt-ui]'));
+      if (overUi) {
+        if (puddleCursorWorld) setPuddleCursorWorld(null);
+      } else {
+        setPuddleCursorWorld(worldPos);
+        if (isPaintingPuddlesRef.current) {
+          applyPuddleBrushAt(rawWorld.x, rawWorld.y, false);
+        }
+      }
+      if (isPaintingPuddlesRef.current) return;
+    } else if (puddleCursorWorld) {
+      setPuddleCursorWorld(null);
+    }
+
     if (tool === 'wisp' && !e.touches && viewportRef.current) {
       const overUi = Boolean(e.target?.closest?.('[data-vtt-ui]'));
       if (overUi) {
@@ -2289,6 +2465,11 @@ export default function VttBattleTab({
   };
 
   const handlePointerUp = async () => {
+    if (isPaintingPuddlesRef.current) {
+      isPaintingPuddlesRef.current = false;
+      lastPuddlePaintPointRef.current = null;
+      return;
+    }
     if (editingDrawingAction) {
       const finishedEdit = localDrawingOverride;
       setEditingDrawingAction(null);
@@ -3053,13 +3234,16 @@ export default function VttBattleTab({
             onMouseUp={handlePointerUp}
             onMouseLeave={() => {
               setWispCursorPos(null);
+              setPuddleCursorWorld(null);
               handlePointerUp();
             }}
             onTouchStart={handlePointerDownCanvas}
             onTouchMove={handlePointerMove}
             onTouchEnd={handlePointerUp}
             className={`relative w-full flex-1 min-h-[58dvh] md:min-h-0 bg-slate-950 overflow-hidden select-none overscroll-contain touch-none shadow-inner ${
-              tool === 'wisp'
+              isPuddleBrushPaintingActive
+                ? 'cursor-crosshair'
+                : tool === 'wisp'
                 ? wispCursorPos
                   ? 'cursor-none'
                   : 'cursor-crosshair'
@@ -3230,7 +3414,7 @@ export default function VttBattleTab({
                       }`}
                     >
                       {isActiveTurn && (
-                        <div className="absolute -inset-1.5 rounded-full border-2 border-amber-400 animate-ping pointer-events-none" />
+                        <div className="absolute -inset-1.5 rounded-full border-2 border-amber-400 vtt-active-turn-ping pointer-events-none" />
                       )}
 
                       {/* Аура отравления (зелёное свечение) */}
@@ -3617,14 +3801,19 @@ export default function VttBattleTab({
               })()}
             </div>
 
-            {localWeatherEnabled && (
-              <VttWeatherGpuOverlay
-                mode={activeWeatherType || 'none'}
-                intensity={activeWeatherIntensity ?? 0.65}
-                pan={pan}
-                zoom={zoom}
-              />
-            )}
+            <VttWeatherGpuOverlay
+              weatherConfig={activeWeatherConfig}
+              visible={localWeatherEnabled}
+              pan={pan}
+              zoom={zoom}
+              gridSize={activeGridSize}
+              mapBounds={{ width: gridAreaWidth, height: gridAreaHeight }}
+              puddleBrushActive={isPuddleBrushPaintingActive}
+              puddleBrushErase={puddleBrushErase}
+              puddleBrushRadius={puddleBrushRadius}
+              cursorWorldPos={puddleCursorWorld}
+              onLightningStrike={handleLightningAudioStrike}
+            />
 
             {/* Плавное появление следующей карты по квадратам сетки */}
             {mapTransition && (
@@ -3773,6 +3962,7 @@ export default function VttBattleTab({
                     <button
                       key={item.id}
                       onClick={() => {
+                        setPuddleBrushActive(false);
                         setTool(item.id);
                         if (item.id !== 'wisp') setWispCursorPos(null);
                       }}
@@ -3846,15 +4036,15 @@ export default function VttBattleTab({
                 <Grid className="w-3.5 h-3.5" /> Сетка: {snapToGrid ? 'Вкл' : 'Выкл'}
               </button>
 
-              {(activeWeatherType && activeWeatherType !== 'none') && (
+              {isAnyWeatherActive && (
                 <>
                   <button
                     type="button"
                     onClick={() => setLocalWeatherEnabled((prev) => !prev)}
                     title={
                       localWeatherEnabled
-                        ? 'Скрыть GPU-эффект погоды у себя'
-                        : 'Показать GPU-эффект погоды'
+                        ? 'Скрыть эффекты погоды у себя'
+                        : 'Показать эффекты погоды'
                     }
                     className={`px-2.5 py-1 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors ${
                       localWeatherEnabled
@@ -3913,6 +4103,7 @@ export default function VttBattleTab({
                   <button
                     type="button"
                     onClick={() => {
+                      setPuddleBrushActive(false);
                       setLeftDockPanel((prev) =>
                         prev === 'map_settings' ? null : 'map_settings'
                       );
@@ -3930,6 +4121,33 @@ export default function VttBattleTab({
                   <button
                     type="button"
                     onClick={() => {
+                      setLeftDockPanel((prev) => {
+                        if (prev === 'weather') {
+                          setPuddleBrushActive(false);
+                          return null;
+                        }
+                        return 'weather';
+                      });
+                    }}
+                    title="Погода и атмосфера"
+                    className={`relative w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
+                      leftDockPanel === 'weather'
+                        ? 'bg-amber-500/20 border border-amber-400/70 text-amber-300 shadow-sm'
+                        : isAnyWeatherActive
+                        ? 'bg-emerald-950/60 border border-emerald-500/40 text-emerald-300'
+                        : 'text-slate-300 hover:bg-slate-800 hover:text-amber-300 border border-transparent'
+                    }`}
+                  >
+                    <CloudSun className="w-4 h-4" />
+                    {isAnyWeatherActive && (
+                      <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPuddleBrushActive(false);
                       setLeftDockPanel(null);
                       setEnemyImagePanelOpen(false);
                       setEnemyFramePanelOpen(false);
@@ -4635,11 +4853,10 @@ export default function VttBattleTab({
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-1 p-1.5 bg-slate-950/70 border-b border-slate-800 shrink-0">
+                    <div className="grid grid-cols-2 gap-1 p-1.5 bg-slate-950/70 border-b border-slate-800 shrink-0">
                       {[
                         { id: 'maps', label: 'Карта', icon: ImageIcon },
-                        { id: 'grid', label: 'Сетка', icon: Grid },
-                        { id: 'weather', label: 'Погода', icon: CloudRain }
+                        { id: 'grid', label: 'Сетка', icon: Grid }
                       ].map((tabItem) => {
                         const TabIcon = tabItem.icon;
                         const active = mapSettingsTab === tabItem.id;
@@ -5005,54 +5222,36 @@ export default function VttBattleTab({
                           </div>
                         </>
                       )}
-
-                      {mapSettingsTab === 'weather' && (
-                        <div className="space-y-3">
-                          <div className="flex flex-wrap gap-1.5">
-                            {WEATHER_PRESETS.map((preset) => {
-                              const active = (activeWeatherType || 'none') === preset.id;
-                              return (
-                                <button
-                                  key={preset.id}
-                                  type="button"
-                                  onClick={() => updateActiveMapSettings({ weatherType: preset.id })}
-                                  className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
-                                    active
-                                      ? 'bg-sky-500/20 border-sky-400 text-sky-300 font-bold shadow-sm'
-                                      : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
-                                  }`}
-                                >
-                                  {preset.label}
-                                </button>
-                              );
-                            })}
-                          </div>
-
-                          <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
-                            <div className="flex items-center justify-between text-[11px]">
-                              <span className="text-slate-400">Интенсивность эффекта</span>
-                              <span className="font-mono font-bold text-sky-400">
-                                {Math.round((activeWeatherIntensity ?? 0.65) * 100)}%
-                              </span>
-                            </div>
-                            <input
-                              type="range"
-                              min={10}
-                              max={100}
-                              step={5}
-                              value={Math.round((activeWeatherIntensity ?? 0.65) * 100)}
-                              onChange={(e) =>
-                                updateActiveMapSettings({
-                                  weatherIntensity: parseInt(e.target.value, 10) / 100
-                                })
-                              }
-                              className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-sky-500"
-                            />
-                          </div>
-                        </div>
-                      )}
                     </div>
                   </div>
+                )}
+
+                {leftDockPanel === 'weather' && (
+                  <VttWeatherControls
+                    weatherConfig={activeWeatherConfig}
+                    onUpdateWeather={commitWeatherUpdate}
+                    onClearAllWeather={handleClearAllWeather}
+                    activeWeatherTab={weatherSubTab}
+                    setActiveWeatherTab={setWeatherSubTab}
+                    onCloseDock={() => {
+                      setPuddleBrushActive(false);
+                      setLeftDockPanel(null);
+                    }}
+                    weatherSoundEnabled={weatherSoundEnabled}
+                    onToggleWeatherSound={() => {
+                      const next = !weatherSoundEnabled;
+                      setWeatherSoundEnabled(next);
+                      if (next) {
+                        ensureWeatherAudioContext();
+                      }
+                    }}
+                    puddleBrushActive={puddleBrushActive}
+                    setPuddleBrushActive={setPuddleBrushActive}
+                    puddleBrushErase={puddleBrushErase}
+                    setPuddleBrushErase={setPuddleBrushErase}
+                    puddleBrushRadius={puddleBrushRadius}
+                    setPuddleBrushRadius={setPuddleBrushRadius}
+                  />
                 )}
               </>
             )}

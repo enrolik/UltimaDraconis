@@ -20,6 +20,7 @@ import {
   resolveAtlasEdgeColor
 } from '../constants/dnd.js';
 import {
+  ATLAS_ARCHIVE_IMAGE_ICON_ID,
   ATLAS_ENTRY_ICONS,
   getAtlasEntryIconComponent
 } from '../constants/atlasIcons.js';
@@ -953,6 +954,8 @@ export default function LoreAtlasCanvas({
                 isSelected &&
                 canActuallyEdit;
 
+              const showArchiveImage =
+                item.atlasIcon === ATLAS_ARCHIVE_IMAGE_ICON_ID && Boolean(item.image);
               const NodeFallbackIcon = getAtlasEntryIconComponent(
                 item.atlasIcon,
                 item.category
@@ -1109,6 +1112,34 @@ export default function LoreAtlasCanvas({
                               </button>
                             </div>
                             <div className="grid grid-cols-6 gap-1">
+                              <button
+                                type="button"
+                                onClick={async (e) => {
+                                  e.stopPropagation();
+                                  await onUpdateEntryIcon(item.id, ATLAS_ARCHIVE_IMAGE_ICON_ID);
+                                  setOpenIconMenuNodeId('');
+                                }}
+                                title={
+                                  item.image
+                                    ? 'Картинка архива'
+                                    : 'Картинка архива (добавьте фото в запись)'
+                                }
+                                className={`h-8 rounded-xl border flex items-center justify-center overflow-hidden transition-all ${
+                                  item.atlasIcon === ATLAS_ARCHIVE_IMAGE_ICON_ID
+                                    ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                                    : 'bg-slate-950/90 border-slate-800 text-slate-300 hover:border-amber-500/50 hover:text-amber-300'
+                                }`}
+                              >
+                                {item.image ? (
+                                  <img
+                                    src={item.image}
+                                    alt="Картинка архива"
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <ImageIcon className="w-4 h-4" />
+                                )}
+                              </button>
                               {ATLAS_ENTRY_ICONS.map(({ id: iconId, label, Icon }) => {
                                 const active = item.atlasIcon === iconId;
                                 return (
@@ -1234,15 +1265,24 @@ export default function LoreAtlasCanvas({
                             style={{ clipPath: shapeObj.clipPath }}
                             className="w-full h-full bg-slate-900 overflow-hidden flex items-center justify-center"
                           >
-                            <NodeFallbackIcon
-                              className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} ${
-                                isNpc
-                                  ? 'text-sky-400'
-                                  : isEvent
-                                  ? 'text-amber-400'
-                                  : 'text-emerald-400'
-                              }`}
-                            />
+                            {showArchiveImage ? (
+                              <img
+                                src={item.image}
+                                alt={item.name}
+                                draggable={false}
+                                className="w-full h-full object-cover select-none"
+                              />
+                            ) : (
+                              <NodeFallbackIcon
+                                className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} ${
+                                  isNpc
+                                    ? 'text-sky-400'
+                                    : isEvent
+                                    ? 'text-amber-400'
+                                    : 'text-emerald-400'
+                                }`}
+                              />
+                            )}
                           </div>
                           <svg
                             viewBox="0 0 100 100"
@@ -1275,25 +1315,25 @@ export default function LoreAtlasCanvas({
                           style={{ borderRadius: shapeObj.borderRadius }}
                           className={`w-full h-full border-2 bg-slate-900 overflow-hidden flex items-center justify-center shadow-lg ${ringClass}`}
                         >
-                          <NodeFallbackIcon
-                            className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} ${
-                              isNpc
-                                ? 'text-sky-400'
-                                : isEvent
-                                ? 'text-amber-400'
-                                : 'text-emerald-400'
-                            }`}
-                          />
+                          {showArchiveImage ? (
+                            <img
+                              src={item.image}
+                              alt={item.name}
+                              draggable={false}
+                              className="w-full h-full object-cover select-none"
+                            />
+                          ) : (
+                            <NodeFallbackIcon
+                              className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} ${
+                                isNpc
+                                  ? 'text-sky-400'
+                                  : isEvent
+                                  ? 'text-amber-400'
+                                  : 'text-emerald-400'
+                              }`}
+                            />
+                          )}
                         </div>
-                      )}
-
-                      {item.isMain && (
-                        <span
-                          title="Главная запись"
-                          className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-500 text-slate-950 flex items-center justify-center shadow z-10"
-                        >
-                          <Star className="w-3 h-3 fill-slate-950 text-slate-950" />
-                        </span>
                       )}
                     </div>
                   </div>
@@ -1313,51 +1353,13 @@ export default function LoreAtlasCanvas({
           </div>
         </div>
 
-        {entries.length === 0 && (
+        {entries.length === 0 && allEntries.length === 0 && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10 px-4">
             <div className="bg-slate-950/75 backdrop-blur-md border border-amber-500/25 rounded-2xl px-5 py-3 text-center shadow-xl">
               <p className="text-xs sm:text-sm font-semibold text-slate-300">
-                {allEntries.length === 0
-                  ? 'В летописи пока нет записей для отображения на атласе'
-                  : 'По текущему фильтру или запросу записей не найдено'}
+                В летописи пока нет записей для отображения на атласе
               </p>
             </div>
-          </div>
-        )}
-
-        {/* Левый верхний угол: кнопка режима редактирования для Мастера */}
-        {isDM && onToggleEditMode && (
-          <div className="absolute top-3 left-3 z-20 pointer-events-none">
-            <button
-              type="button"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                setBgPopoverOpen(false);
-                setEdgePopoverOpen(false);
-                setOpenShapeMenuNodeId('');
-                setOpenIconMenuNodeId('');
-                if (isEditMode) {
-                  setActiveActionsNodeId('');
-                  setClickLinkSourceId('');
-                  setManualLinkState(null);
-                }
-                onToggleEditMode();
-              }}
-              title={
-                isEditMode
-                  ? 'Завершить редактирование атласа'
-                  : 'Режим редактирования атласа'
-              }
-              aria-label="Режим редактирования атласа"
-              className={`pointer-events-auto w-8 h-8 rounded-xl border flex items-center justify-center shadow-lg transition-all ${
-                isEditMode
-                  ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-amber-500/15'
-                  : 'bg-slate-900/95 hover:bg-slate-800 border-slate-700/90 text-amber-400 hover:text-amber-300'
-              }`}
-            >
-              <Edit3 className="w-4 h-4" />
-            </button>
           </div>
         )}
 
@@ -1479,7 +1481,7 @@ export default function LoreAtlasCanvas({
         {/* Слот инспектора выбранной записи поверх атласа */}
         {fullscreenInspector}
 
-        {/* Панель зума в левом нижнем углу + настройки фона и линий связей (только в режиме редактирования Мастера) */}
+        {/* Панель зума и выплывающее редактирование атласа в левом нижнем углу */}
         <div
           data-atlas-overlay="true"
           onPointerDown={(e) => e.stopPropagation()}
@@ -1521,47 +1523,85 @@ export default function LoreAtlasCanvas({
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
 
-          {canActuallyEdit && (onUpdateAtlasBg || onUpdateAtlasStyle) && (
-            <div className="flex items-center gap-0.5 border-l border-slate-800 ml-0.5 pl-1">
-              {onUpdateAtlasBg && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEdgePopoverOpen(false);
-                    setBgPopoverOpen((prev) => !prev);
-                  }}
-                  className={`p-1.5 rounded-lg transition-colors ${
-                    bgPopoverOpen
-                      ? 'bg-amber-500/20 text-amber-300'
-                      : 'hover:bg-slate-800 text-slate-300 hover:text-amber-400 active:bg-amber-500/20 active:text-amber-300'
-                  }`}
-                  title="Загрузить и настроить фоновую картинку атласа"
-                >
-                  <ImageIcon className="w-3.5 h-3.5" />
-                </button>
-              )}
-              {onUpdateAtlasStyle && (
+          {isDM && onToggleEditMode && (
+            <>
+              <div className="w-px h-4 bg-slate-800 mx-0.5" />
+              <div className="relative flex items-center">
                 <button
                   type="button"
                   onClick={() => {
                     setBgPopoverOpen(false);
-                    setEdgePopoverOpen((prev) => !prev);
+                    setEdgePopoverOpen(false);
+                    setOpenShapeMenuNodeId('');
+                    setOpenIconMenuNodeId('');
+                    if (isEditMode) {
+                      setActiveActionsNodeId('');
+                      setClickLinkSourceId('');
+                      setManualLinkState(null);
+                    }
+                    onToggleEditMode();
                   }}
+                  title={
+                    isEditMode
+                      ? 'Завершить редактирование атласа'
+                      : 'Режим редактирования атласа'
+                  }
+                  aria-label="Режим редактирования атласа"
                   className={`p-1.5 rounded-lg transition-colors ${
-                    edgePopoverOpen
+                    isEditMode
                       ? 'bg-amber-500/20 text-amber-300'
-                      : 'hover:bg-slate-800 text-slate-300 hover:text-amber-400 active:bg-amber-500/20 active:text-amber-300'
+                      : 'hover:bg-slate-800 text-amber-400 hover:text-amber-300'
                   }`}
-                  title="Настроить линии связей (стиль и цвет)"
                 >
-                  <Spline className="w-3.5 h-3.5" />
+                  <Edit3 className="w-3.5 h-3.5" />
                 </button>
-              )}
-            </div>
+
+                {canActuallyEdit && (onUpdateAtlasBg || onUpdateAtlasStyle) && (
+                  <div className="absolute bottom-full mb-2 right-0 flex items-center gap-1 bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 p-1 rounded-xl shadow-2xl z-40">
+                    {onUpdateAtlasBg && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEdgePopoverOpen(false);
+                          setBgPopoverOpen((prev) => !prev);
+                        }}
+                        className={`p-1.5 rounded-lg transition-colors ${
+                          bgPopoverOpen
+                            ? 'bg-amber-500/20 text-amber-300'
+                            : 'hover:bg-slate-800 text-amber-300'
+                        }`}
+                        title="Загрузить и настроить фоновую картинку атласа"
+                        aria-label="Загрузить и настроить фоновую картинку атласа"
+                      >
+                        <ImageIcon className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {onUpdateAtlasStyle && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBgPopoverOpen(false);
+                          setEdgePopoverOpen((prev) => !prev);
+                        }}
+                        className={`p-1.5 rounded-lg transition-colors ${
+                          edgePopoverOpen
+                            ? 'bg-amber-500/20 text-amber-300'
+                            : 'hover:bg-slate-800 text-amber-300'
+                        }`}
+                        title="Настроить линии связей (стиль и цвет)"
+                        aria-label="Настроить линии связей (стиль и цвет)"
+                      >
+                        <Spline className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </>
           )}
 
           {canActuallyEdit && onUpdateAtlasStyle && edgePopoverOpen && (
-            <div className="absolute left-0 bottom-full mb-2 w-72 sm:w-80 max-w-[calc(100vw-2rem)] bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 rounded-2xl p-3.5 shadow-2xl z-50 space-y-3">
+            <div className="absolute left-0 bottom-full mb-14 w-72 sm:w-80 max-w-[calc(100vw-2rem)] bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 rounded-2xl p-3.5 shadow-2xl z-50 space-y-3">
               <div className="flex items-center justify-between pb-2 border-b border-slate-800">
                 <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
                   <Spline className="w-3.5 h-3.5" /> Отображение связей
@@ -1671,7 +1711,7 @@ export default function LoreAtlasCanvas({
           )}
 
           {canActuallyEdit && onUpdateAtlasBg && bgPopoverOpen && (
-            <div className="absolute left-0 bottom-full mb-2 w-72 sm:w-80 max-w-[calc(100vw-2rem)] bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 rounded-2xl p-3.5 shadow-2xl z-50 space-y-3">
+            <div className="absolute left-0 bottom-full mb-14 w-72 sm:w-80 max-w-[calc(100vw-2rem)] bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 rounded-2xl p-3.5 shadow-2xl z-50 space-y-3">
               <div className="flex items-center justify-between pb-2 border-b border-slate-800">
                 <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
                   <ImageIcon className="w-3.5 h-3.5" /> Фон атласа связей

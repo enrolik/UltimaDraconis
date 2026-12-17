@@ -27,6 +27,8 @@ import {
 } from 'lucide-react';
 import MultiMonsterIcon from '../components/MultiMonsterIcon.jsx';
 
+export const ATLAS_ARCHIVE_IMAGE_ICON_ID = 'archive-image';
+
 export const ATLAS_ENTRY_ICONS = [
   { id: 'mountain', label: 'Горы', Icon: Mountain },
   { id: 'castle', label: 'Замок', Icon: Castle },

@@ -41,6 +41,34 @@ function placeCaretAtEnd(el) {
   } catch {}
 }
 
+function placeCaretAtPoint(el, clientX, clientY) {
+  if (!el || typeof window === 'undefined' || typeof document === 'undefined') return false;
+  try {
+    const sel = window.getSelection();
+    if (!sel) return false;
+    let range = null;
+    if (typeof document.caretRangeFromPoint === 'function') {
+      const candidate = document.caretRangeFromPoint(clientX, clientY);
+      if (candidate && el.contains(candidate.startContainer)) {
+        range = candidate;
+      }
+    } else if (typeof document.caretPositionFromPoint === 'function') {
+      const pos = document.caretPositionFromPoint(clientX, clientY);
+      if (pos && el.contains(pos.offsetNode)) {
+        range = document.createRange();
+        range.setStart(pos.offsetNode, pos.offset);
+        range.collapse(true);
+      }
+    }
+    if (range) {
+      sel.removeAllRanges();
+      sel.addRange(range);
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
 function renderDomNode(node, keyPrefix, onRoll, rollLabel) {
   if (node.nodeType === Node.TEXT_NODE) {
     const text = node.textContent;
@@ -66,10 +94,18 @@ function renderDomNode(node, keyPrefix, onRoll, rollLabel) {
   );
 
   if (tag === 'b' || tag === 'strong') {
-    return <strong key={keyPrefix}>{children}</strong>;
+    return (
+      <strong key={keyPrefix} className="font-bold">
+        {children}
+      </strong>
+    );
   }
   if (tag === 'i' || tag === 'em') {
-    return <em key={keyPrefix}>{children}</em>;
+    return (
+      <em key={keyPrefix} className="italic">
+        {children}
+      </em>
+    );
   }
   if (tag === 'u') {
     return <u key={keyPrefix}>{children}</u>;
@@ -97,8 +133,22 @@ function renderDomNode(node, keyPrefix, onRoll, rollLabel) {
   if (tag === 'span' || tag === 'font') {
     const rawColor = (node.style?.color || node.getAttribute('color') || '').trim();
     const safeColor = SAFE_COLOR_RE.test(rawColor) ? rawColor : undefined;
+    const rawWeight = (node.style?.fontWeight || '').trim().toLowerCase();
+    const rawStyle = (node.style?.fontStyle || '').trim().toLowerCase();
+    const rawDeco = (node.style?.textDecoration || node.style?.textDecorationLine || '').trim().toLowerCase();
+    const spanStyle = {};
+    if (safeColor) spanStyle.color = safeColor;
+    if (rawWeight === 'bold' || rawWeight === 'bolder' || Number(rawWeight) >= 600) {
+      spanStyle.fontWeight = 'bold';
+    }
+    if (rawStyle === 'italic' || rawStyle === 'oblique') {
+      spanStyle.fontStyle = 'italic';
+    }
+    if (rawDeco.includes('underline')) {
+      spanStyle.textDecoration = 'underline';
+    }
     return (
-      <span key={keyPrefix} style={safeColor ? { color: safeColor } : undefined}>
+      <span key={keyPrefix} style={Object.keys(spanStyle).length > 0 ? spanStyle : undefined}>
         {children}
       </span>
     );
@@ -153,6 +203,7 @@ export default function RichCharacterTextBlock({
   const dirtyRef = useRef(false);
   const isComposingRef = useRef(false);
   const mountedEditorRef = useRef(false);
+  const pendingClickPointRef = useRef(null);
 
   const [toolbarPos, setToolbarPos] = useState(null);
   const interactiveReadMode = typeof onRoll === 'function';
@@ -228,8 +279,18 @@ export default function RichCharacterTextBlock({
         el.innerHTML = initialHtml;
       }
       if (interactiveReadMode) {
-        el.focus();
-        placeCaretAtEnd(el);
+        const pt = pendingClickPointRef.current;
+        pendingClickPointRef.current = null;
+        const sx = window.scrollX;
+        const sy = window.scrollY;
+        el.focus({ preventScroll: true });
+        const placed = pt ? placeCaretAtPoint(el, pt.clientX, pt.clientY) : false;
+        if (!placed) {
+          placeCaretAtEnd(el);
+        }
+        if (window.scrollX !== sx || window.scrollY !== sy) {
+          window.scrollTo(sx, sy);
+        }
       }
       return;
     }
@@ -277,9 +338,11 @@ export default function RichCharacterTextBlock({
       clearTimeout(blurTimerRef.current);
       blurTimerRef.current = null;
     }
-    el.focus();
+    if (document.activeElement !== el) {
+      el.focus({ preventScroll: true });
+    }
     try {
-      document.execCommand('styleWithCSS', false, true);
+      document.execCommand('styleWithCSS', false, cmd === 'foreColor');
     } catch {}
     document.execCommand(cmd, false, arg);
     commitDraftNow(el.innerHTML);
@@ -290,11 +353,12 @@ export default function RichCharacterTextBlock({
     }, 0);
   };
 
-  const handleEnterEdit = () => {
+  const handleEnterEdit = (clickCoords = null) => {
     if (blurTimerRef.current) {
       clearTimeout(blurTimerRef.current);
       blurTimerRef.current = null;
     }
+    pendingClickPointRef.current = clickCoords;
     setIsEditing(true);
   };
 
@@ -345,12 +409,12 @@ export default function RichCharacterTextBlock({
           tabIndex={0}
           onClick={(e) => {
             if (e.target instanceof Element && e.target.closest('button')) return;
-            handleEnterEdit();
+            handleEnterEdit({ clientX: e.clientX, clientY: e.clientY });
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
-              handleEnterEdit();
+              handleEnterEdit(null);
             }
           }}
           style={{ minHeight: `${minHeight}px` }}
@@ -454,8 +518,9 @@ export default function RichCharacterTextBlock({
           onKeyUp={updateToolbarFromSelection}
           onBlur={(e) => {
             isComposingRef.current = false;
-            if (dirtyRef.current || saveTimerRef.current) {
-              commitDraftNow(e.currentTarget.innerHTML);
+            const currentHtml = e.currentTarget.innerHTML;
+            if (dirtyRef.current || saveTimerRef.current || currentHtml !== draftHtmlRef.current) {
+              commitDraftNow(currentHtml);
             }
             if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
             blurTimerRef.current = setTimeout(() => {
@@ -470,7 +535,7 @@ export default function RichCharacterTextBlock({
             }, 150);
           }}
           style={{ minHeight: `${minHeight}px` }}
-          className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-slate-200 leading-relaxed focus:outline-none focus:border-amber-500 whitespace-pre-wrap break-words empty:before:content-[attr(data-placeholder)] empty:before:text-slate-500 empty:before:pointer-events-none"
+          className="w-full p-3.5 pr-9 rounded-xl bg-slate-950 border border-slate-800 text-sm text-slate-200 leading-relaxed focus:outline-none focus:border-amber-500 whitespace-pre-wrap break-words empty:before:content-[attr(data-placeholder)] empty:before:text-slate-500 empty:before:pointer-events-none"
         />
       )}
     </div>

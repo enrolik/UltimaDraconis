@@ -11,6 +11,7 @@ import {
 import { db, appId } from '../firebase.js';
 import { ABILITIES, ATLAS_NODE_SHAPES } from '../constants/dnd.js';
 import {
+  ATLAS_ARCHIVE_IMAGE_ICON_ID,
   ATLAS_ENTRY_ICONS,
   getAtlasEntryIconComponent
 } from '../constants/atlasIcons.js';
@@ -866,6 +867,8 @@ export default function LoreChronicleTab({
             )}
 
             {canModifyEntry && (() => {
+              const isArchiveImageSelected =
+                selectedEntry.atlasIcon === ATLAS_ARCHIVE_IMAGE_ICON_ID;
               const ActiveIconComp = getAtlasEntryIconComponent(
                 selectedEntry.atlasIcon,
                 selectedEntry.category
@@ -878,7 +881,7 @@ export default function LoreChronicleTab({
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <span
-                        className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${
+                        className={`w-7 h-7 rounded-lg border flex items-center justify-center overflow-hidden shrink-0 ${
                           isNpc
                             ? 'bg-sky-500/10 border-sky-500/30 text-sky-400'
                             : isEvent
@@ -886,14 +889,28 @@ export default function LoreChronicleTab({
                             : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
                         }`}
                       >
-                        <ActiveIconComp className="w-4 h-4" />
+                        {isArchiveImageSelected && selectedEntry.image ? (
+                          <img
+                            src={selectedEntry.image}
+                            alt="Картинка архива"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : isArchiveImageSelected ? (
+                          <ImageIcon className="w-4 h-4" />
+                        ) : (
+                          <ActiveIconComp className="w-4 h-4" />
+                        )}
                       </span>
                       <div className="min-w-0">
                         <div className="text-[10px] uppercase tracking-wider font-bold text-slate-400">
                           Иконка на атласе
                         </div>
                         <div className="text-[11px] font-semibold text-slate-200 truncate">
-                          {activeIconObj ? activeIconObj.label : 'Авто (по категории)'}
+                          {isArchiveImageSelected
+                            ? 'Картинка архива'
+                            : activeIconObj
+                            ? activeIconObj.label
+                            : 'Авто (по категории)'}
                         </div>
                       </div>
                     </div>
@@ -909,6 +926,36 @@ export default function LoreChronicleTab({
                   {inspectorIconPickerOpen && (
                     <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
                       <div className="grid grid-cols-6 gap-1">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await handleUpdateEntryIcon(
+                              selectedEntry.id,
+                              ATLAS_ARCHIVE_IMAGE_ICON_ID
+                            );
+                            setInspectorIconPickerOpen(false);
+                          }}
+                          title={
+                            selectedEntry.image
+                              ? 'Картинка архива'
+                              : 'Картинка архива (добавьте фото в запись)'
+                          }
+                          className={`h-8 rounded-lg border flex items-center justify-center overflow-hidden transition-all ${
+                            isArchiveImageSelected
+                              ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                              : 'bg-slate-900/90 border-slate-800 text-slate-300 hover:border-amber-500/50 hover:text-amber-300'
+                          }`}
+                        >
+                          {selectedEntry.image ? (
+                            <img
+                              src={selectedEntry.image}
+                              alt="Картинка архива"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <ImageIcon className="w-4 h-4" />
+                          )}
+                        </button>
                         {ATLAS_ENTRY_ICONS.map(({ id: iconId, label, Icon }) => {
                           const active = selectedEntry.atlasIcon === iconId;
                           return (
@@ -2034,6 +2081,32 @@ export default function LoreChronicleTab({
                 </button>
               </div>
               <div className="grid grid-cols-7 sm:grid-cols-9 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormState({ ...formState, atlasIcon: ATLAS_ARCHIVE_IMAGE_ICON_ID })
+                  }
+                  title={
+                    formState.image
+                      ? 'Картинка архива'
+                      : 'Картинка архива (добавьте фото в запись)'
+                  }
+                  className={`h-8 rounded-lg border flex items-center justify-center overflow-hidden transition-all ${
+                    formState.atlasIcon === ATLAS_ARCHIVE_IMAGE_ICON_ID
+                      ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                      : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-amber-500/50 hover:text-amber-300'
+                  }`}
+                >
+                  {formState.image ? (
+                    <img
+                      src={formState.image}
+                      alt="Картинка архива"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <ImageIcon className="w-4 h-4" />
+                  )}
+                </button>
                 {ATLAS_ENTRY_ICONS.map(({ id: iconId, label, Icon }) => {
                   const active = formState.atlasIcon === iconId;
                   return (

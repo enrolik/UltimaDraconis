@@ -133,6 +133,18 @@
   animation: vttRoundBanner 2300ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+@keyframes vttActiveTurnPing {
+  75%,
+  100% {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+
+.vtt-active-turn-ping {
+  animation: vttActiveTurnPing 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .vtt-grid-fade-in,
   .vtt-prev-map-fade,
@@ -140,7 +152,8 @@
   .vtt-token-reveal,
   .level-up-arrow,
   .level-up-glow,
-  .vtt-round-banner {
+  .vtt-round-banner,
+  .vtt-active-turn-ping {
     animation-duration: 120ms;
   }
 }

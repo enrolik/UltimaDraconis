@@ -56,6 +56,107 @@ const COIN_TYPES = [
   }
 ];
 
+const CLASS_RESOURCE_BACKGROUNDS = [
+  {
+    keywords: ['второе дыхание'],
+    src: '/assets/aistudio/_______________d3a54926.jpeg'
+  },
+  {
+    keywords: ['ярость'],
+    src: '/assets/aistudio/_______4cdf84b1.jpeg'
+  },
+  {
+    keywords: ['очки ки', 'очки ци', 'ки', 'ци'],
+    src: '/assets/aistudio/________5cb1646c.jpeg'
+  },
+  {
+    keywords: ['всплеск действий'],
+    src: '/assets/aistudio/_________________5638b3b1.jpeg'
+  },
+  {
+    keywords: ['бардовское вдохновение', 'вдохновение барда'],
+    src: '/assets/aistudio/_______________________f0cbf926.jpeg'
+  },
+  {
+    keywords: ['дикий облик'],
+    src: '/assets/aistudio/____________7e350271.jpeg'
+  },
+  {
+    keywords: ['божественный канал'],
+    src: '/assets/aistudio/___________________fe20553e.jpeg'
+  },
+  {
+    keywords: ['единицы чародейства'],
+    src: '/assets/aistudio/____________________10a95c1e.jpeg'
+  },
+  {
+    keywords: ['наложение рук'],
+    src: '/assets/aistudio/Gemini_Generated_Image_f3be6b11.jpeg'
+  }
+];
+
+const getClassResourceBgImage = (resourceName) => {
+  const normalized = String(resourceName || '').trim().toLowerCase().replace(/ё/g, 'е');
+  if (!normalized) return null;
+  for (const entry of CLASS_RESOURCE_BACKGROUNDS) {
+    if (entry.keywords.some((kw) => normalized === kw)) {
+      return entry.src;
+    }
+  }
+  for (const entry of CLASS_RESOURCE_BACKGROUNDS) {
+    if (entry.keywords.some((kw) => kw.length > 3 && normalized.includes(kw))) {
+      return entry.src;
+    }
+  }
+  return null;
+};
+
+const getClassResourceLevelCap = (resourceName, level, charObj) => {
+  const lvl = Math.max(1, Math.min(20, Number(level) || 1));
+  const normalized = String(resourceName || '').trim().toLowerCase().replace(/ё/g, 'е');
+  if (normalized.includes('ярость')) {
+    if (lvl >= 20) return 10;
+    if (lvl >= 17) return 6;
+    if (lvl >= 12) return 5;
+    if (lvl >= 6) return 4;
+    if (lvl >= 3) return 3;
+    return 2;
+  }
+  if (normalized.includes('второе дыхание')) {
+    if (lvl >= 10) return 4;
+    if (lvl >= 4) return 3;
+    return 2;
+  }
+  if (normalized.includes('всплеск действий')) {
+    return lvl >= 17 ? 2 : 1;
+  }
+  if (normalized.includes('очки ки') || normalized.includes('очки ци') || normalized === 'ки' || normalized === 'ци') {
+    return lvl;
+  }
+  if (normalized.includes('единицы чародейства')) {
+    return lvl;
+  }
+  if (normalized.includes('божественный канал')) {
+    if (lvl >= 18) return 3;
+    if (lvl >= 6) return 2;
+    return 1;
+  }
+  if (normalized.includes('дикий облик')) {
+    if (lvl >= 20) return 10;
+    if (lvl >= 17) return 4;
+    return 2;
+  }
+  if (normalized.includes('наложение рук')) {
+    return lvl * 5;
+  }
+  if (normalized.includes('вдохновение барда') || normalized.includes('бардовское вдохновение')) {
+    const chaMod = getModifier(charObj?.stats?.cha ?? 10);
+    const levelProgressionMax = lvl >= 20 ? 6 : lvl >= 4 ? 5 : 3;
+    return Math.max(1, Math.min(6, Math.max(chaMod, levelProgressionMax)));
+  }
+  return lvl;
+};
+
 const LEVEL_UP_ARROWS = [
   { left: '8%', delay: 0, duration: 640, size: 16 },
   { left: '18%', delay: 90, duration: 720, size: 20 },
@@ -690,7 +791,8 @@ export default function CharacterSheetTab({
     e.preventDefault();
     const trimmedName = newResource.name.trim();
     if (!trimmedName) return;
-    const maxVal = Math.max(1, Math.min(999, Number(newResource.max) || 1));
+    const levelCap = getClassResourceLevelCap(trimmedName, charLevel, activeChar);
+    const maxVal = Math.max(1, Math.min(levelCap, Number(newResource.max) || 1));
 
     if (newResource.id) {
       const updated = classResourcesList.map((r) => {
@@ -2017,7 +2119,7 @@ export default function CharacterSheetTab({
                 ? 'Вдохновение активно — даёт преимущество на один бросок атаки, спасбросок или проверку характеристики (нажмите, чтобы снять)'
                 : 'Вдохновение — нажмите, чтобы отметить получение'
             }
-            className={`px-1.5 py-1 bg-transparent border-0 flex items-center gap-1.5 text-xs font-serif font-semibold transition-all hover:scale-105 active:scale-95 ${
+            className={`px-1.5 py-1 bg-transparent border-0 flex items-center gap-1.5 text-xs font-serif font-semibold transition-colors ${
               activeChar.inspiration
                 ? 'text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.75)]'
                 : 'text-slate-400 hover:text-amber-300/90'
@@ -2030,7 +2132,7 @@ export default function CharacterSheetTab({
           <button
             type="button"
             onClick={openShortRestModal}
-            className="px-1.5 py-1 bg-transparent border-0 flex items-center gap-1.5 text-xs font-serif font-semibold text-slate-300 hover:text-orange-300 hover:drop-shadow-[0_0_8px_rgba(251,146,60,0.65)] transition-all hover:scale-105 active:scale-95"
+            className="px-1.5 py-1 bg-transparent border-0 flex items-center gap-1.5 text-xs font-serif font-semibold text-slate-300 hover:text-orange-300 hover:drop-shadow-[0_0_8px_rgba(251,146,60,0.65)] transition-colors"
             title="Выбрать количество костей хитов (к каждой добавляется мод. ТЕЛ) и восстановить ресурсы короткого отдыха"
           >
             <svg
@@ -2053,7 +2155,7 @@ export default function CharacterSheetTab({
           <button
             type="button"
             onClick={handleLongRest}
-            className="px-1.5 py-1 bg-transparent border-0 flex items-center gap-1.5 text-xs font-serif font-semibold text-slate-300 hover:text-indigo-200 hover:drop-shadow-[0_0_8px_rgba(165,180,252,0.65)] transition-all hover:scale-105 active:scale-95"
+            className="px-1.5 py-1 bg-transparent border-0 flex items-center gap-1.5 text-xs font-serif font-semibold text-slate-300 hover:text-indigo-200 hover:drop-shadow-[0_0_8px_rgba(165,180,252,0.65)] transition-colors"
             title="Восстановить все хиты, кости хитов, ячейки заклинаний и ресурсы класса"
           >
             <BedDouble className="w-4 h-4 shrink-0 text-indigo-300" />
@@ -3333,10 +3435,9 @@ export default function CharacterSheetTab({
                   {classResourcesList.map((res) => {
                     const cur = Math.max(0, Number(res.current) || 0);
                     const max = Math.max(1, Number(res.max) || 1);
+                    const levelCap = getClassResourceLevelCap(res.name, charLevel, activeChar);
                     const isShort = res.resetOn === 'short';
                     const isLong = res.resetOn === 'long';
-                    const showPips = max <= 10;
-                    const ratioPct = Math.max(0, Math.min(100, Math.round((cur / max) * 100)));
 
                     const restLabel = isShort
                       ? 'Короткий отдых'
@@ -3348,77 +3449,83 @@ export default function CharacterSheetTab({
                       : isLong
                       ? 'text-indigo-300/90 hover:text-indigo-200'
                       : 'text-slate-400 hover:text-slate-200';
-                    const barColorClass = isShort
-                      ? 'bg-teal-400'
-                      : isLong
-                      ? 'bg-amber-400'
-                      : 'bg-sky-400';
+                    const bgImage = getClassResourceBgImage(res.name);
 
                     return (
                       <div
                         key={res.id}
-                        className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 hover:border-amber-400/60 rounded-xl p-3 space-y-2.5 transition-all"
+                        className={`relative overflow-hidden border border-amber-200/35 hover:border-amber-400/60 rounded-xl p-3 transition-colors ${
+                          bgImage ? 'bg-slate-900' : 'bg-slate-900/5 backdrop-blur-xl'
+                        }`}
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="font-semibold text-sm text-slate-100 truncate">
-                              {res.name}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const order = ['short', 'long', 'manual'];
-                                const nextMode =
-                                  order[(order.indexOf(res.resetOn || 'short') + 1) % order.length];
-                                handleUpdateResource(res.id, { resetOn: nextMode });
-                              }}
-                              title="Нажмите, чтобы сменить условие восстановления на отдыхе"
-                              className={`text-[10px] font-normal transition-colors text-left hover:underline ${restTextClass}`}
-                            >
-                              {restLabel}
-                            </button>
-                          </div>
+                        {bgImage && (
+                          <>
+                            <img
+                              src={bgImage}
+                              alt=""
+                              aria-hidden="true"
+                              className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none"
+                            />
+                            <div
+                              aria-hidden="true"
+                              className="absolute inset-0 bg-gradient-to-r from-slate-950/85 via-slate-950/65 to-slate-950/45 pointer-events-none"
+                            />
+                          </>
+                        )}
 
-                          <div className="flex items-center gap-0.5 shrink-0">
-                            {cur < max && (
+                        <div className="relative z-10 space-y-2.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="font-semibold text-sm text-slate-100 truncate drop-shadow">
+                                {res.name}
+                              </div>
                               <button
                                 type="button"
-                                onClick={() => handleUpdateResource(res.id, { current: max })}
-                                className="p-1 text-slate-500 hover:text-emerald-300 transition-colors"
-                                title="Восстановить заряды полностью"
+                                onClick={() => {
+                                  const order = ['short', 'long', 'manual'];
+                                  const nextMode =
+                                    order[(order.indexOf(res.resetOn || 'short') + 1) % order.length];
+                                  handleUpdateResource(res.id, { resetOn: nextMode });
+                                }}
+                                title="Нажмите, чтобы сменить условие восстановления на отдыхе"
+                                className={`text-[10px] font-normal transition-colors text-left hover:underline drop-shadow ${restTextClass}`}
                               >
-                                <RotateCcw className="w-3.5 h-3.5" />
+                                {restLabel}
                               </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => openEditResourceModal(res)}
-                              className="p-1 text-slate-500 hover:text-amber-400 transition-colors"
-                              title="Редактировать ресурс"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveResource(res.id)}
-                              className="p-1 text-slate-500 hover:text-rose-400 transition-colors"
-                              title="Удалить счётчик ресурса"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            </div>
+
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              {cur < max && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateResource(res.id, { current: max })}
+                                  className="p-1 text-slate-300/80 hover:text-emerald-300 transition-colors"
+                                  title="Восстановить заряды полностью"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => openEditResourceModal(res)}
+                                className="p-1 text-slate-300/80 hover:text-amber-400 transition-colors"
+                                title="Редактировать ресурс"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveResource(res.id)}
+                                className="p-1 text-slate-300/80 hover:text-rose-400 transition-colors"
+                                title="Удалить счётчик ресурса"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
-                        </div>
 
-                        <div className="h-1 w-full rounded-full bg-slate-900 overflow-hidden">
-                          <div
-                            style={{ width: `${ratioPct}%` }}
-                            className={`h-full rounded-full transition-all duration-300 ${barColorClass}`}
-                          />
-                        </div>
-
-                        <div className="flex items-center justify-between gap-2">
-                          {showPips ? (
-                            <div className="flex items-center gap-1.5 flex-wrap">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                               {Array.from({ length: max }).map((_, idx) => {
                                 const filled = idx < cur;
                                 return (
@@ -3434,75 +3541,59 @@ export default function CharacterSheetTab({
                                         ? 'Заряд доступен (нажмите, чтобы потратить)'
                                         : 'Заряд потрачен (нажмите, чтобы восстановить)'
                                     }
-                                    className={`w-4 h-4 rounded-md border transition-all ${
+                                    className={`w-4 h-4 rounded-full border transition-colors ${
                                       filled
                                         ? isShort
                                           ? 'bg-teal-400/90 border-teal-200 shadow-sm shadow-teal-400/35'
                                           : isLong
                                           ? 'bg-amber-400/90 border-amber-200 shadow-sm shadow-amber-400/35'
                                           : 'bg-sky-400/90 border-sky-200 shadow-sm shadow-sky-400/35'
-                                        : 'bg-slate-900 border-slate-700 hover:border-slate-500'
+                                        : 'bg-slate-900/85 border-slate-600/80 hover:border-slate-400'
                                     }`}
                                   />
                                 );
                               })}
                             </div>
-                          ) : (
-                            <div className="flex items-center gap-1">
+
+                            <div className="flex items-center gap-1.5 shrink-0">
                               <button
                                 type="button"
-                                onClick={() => handleUpdateResource(res.id, { current: cur - 5 })}
-                                disabled={cur <= 0}
-                                className="px-1.5 py-0.5 rounded-md bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 text-rose-300 font-mono text-[11px] font-bold disabled:opacity-35"
+                                onClick={() => {
+                                  const nextMax = Math.max(1, max - 1);
+                                  handleUpdateResource(res.id, {
+                                    max: nextMax,
+                                    current: Math.min(cur, nextMax)
+                                  });
+                                }}
+                                disabled={max <= 1}
+                                title="Убрать кружок"
+                                aria-label="Убрать кружок"
+                                className="px-1.5 py-0.5 bg-transparent border-0 text-slate-300 hover:text-amber-300 font-mono text-sm font-bold leading-none drop-shadow transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                               >
-                                −5
+                                −
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handleUpdateResource(res.id, { current: cur - 1 })}
-                                disabled={cur <= 0}
-                                className="px-1.5 py-0.5 rounded-md bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 text-rose-300 font-mono text-[11px] font-bold disabled:opacity-35"
+                                onClick={() => {
+                                  if (max >= levelCap) return;
+                                  const nextMax = Math.min(levelCap, max + 1);
+                                  handleUpdateResource(res.id, {
+                                    max: nextMax,
+                                    current: cur === max ? nextMax : cur
+                                  });
+                                }}
+                                disabled={max >= levelCap}
+                                title={
+                                  max >= levelCap
+                                    ? `Максимум кружков для ${charLevel} ур. по правилам D&D: ${levelCap}`
+                                    : `Добавить кружок (макс. для ${charLevel} ур.: ${levelCap})`
+                                }
+                                aria-label="Добавить кружок"
+                                className="px-1.5 py-0.5 bg-transparent border-0 text-amber-300 hover:text-amber-200 font-mono text-sm font-bold leading-none drop-shadow transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                               >
-                                −1
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleUpdateResource(res.id, { current: cur + 1 })}
-                                disabled={cur >= max}
-                                className="px-1.5 py-0.5 rounded-md bg-emerald-950/60 hover:bg-emerald-900/70 border border-emerald-500/40 text-emerald-300 font-mono text-[11px] font-bold disabled:opacity-35"
-                              >
-                                +1
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleUpdateResource(res.id, { current: cur + 5 })}
-                                disabled={cur >= max}
-                                className="px-1.5 py-0.5 rounded-md bg-emerald-950/60 hover:bg-emerald-900/70 border border-emerald-500/40 text-emerald-300 font-mono text-[11px] font-bold disabled:opacity-35"
-                              >
-                                +5
+                                +
                               </button>
                             </div>
-                          )}
-
-                          <div className="flex items-center gap-1 font-mono text-xs tabular-nums shrink-0">
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              value={cur}
-                              onFocus={(e) => e.target.select()}
-                              onChange={(e) => {
-                                const raw = e.target.value.replace(/\D/g, '');
-                                handleUpdateResource(res.id, {
-                                  current: raw === '' ? 0 : parseInt(raw, 10)
-                                });
-                              }}
-                              className="w-9 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-center font-bold text-amber-300 focus:outline-none focus:border-amber-500"
-                              title="Текущий запас"
-                            />
-                            <span className="text-slate-500">/</span>
-                            <span className="text-slate-300 font-semibold min-w-[1.25rem] text-center">
-                              {max}
-                            </span>
                           </div>
                         </div>
                       </div>
@@ -3564,9 +3655,15 @@ export default function CharacterSheetTab({
                         </div>
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                           {CLASS_RESOURCE_PRESETS.map((preset) => {
+                            const presetCap = getClassResourceLevelCap(
+                              preset.name,
+                              charLevel,
+                              activeChar
+                            );
+                            const presetMax = Math.max(1, Math.min(presetCap, preset.max));
                             const selected =
                               newResource.name === preset.name &&
-                              Number(newResource.max) === preset.max &&
+                              Number(newResource.max) === presetMax &&
                               newResource.resetOn === preset.resetOn;
                             return (
                               <button
@@ -3576,7 +3673,7 @@ export default function CharacterSheetTab({
                                   setNewResource({
                                     ...newResource,
                                     name: preset.name,
-                                    max: preset.max,
+                                    max: presetMax,
                                     resetOn: preset.resetOn
                                   })
                                 }
@@ -3590,7 +3687,7 @@ export default function CharacterSheetTab({
                                   {preset.name}
                                 </div>
                                 <div className="text-[10px] text-slate-400 font-mono tabular-nums mt-0.5">
-                                  {preset.max} зар. ·{' '}
+                                  {presetMax} зар. ·{' '}
                                   {preset.resetOn === 'short' ? 'Кор.' : 'Долг.'}
                                 </div>
                               </button>
@@ -3611,86 +3708,122 @@ export default function CharacterSheetTab({
                           autoFocus
                           placeholder="Напр. Ярость, Очки Ки, Вдохновение барда..."
                           value={newResource.name}
-                          onChange={(e) =>
-                            setNewResource({ ...newResource, name: e.target.value })
-                          }
+                          onChange={(e) => {
+                            const nextName = e.target.value;
+                            const nextCap = getClassResourceLevelCap(
+                              nextName,
+                              charLevel,
+                              activeChar
+                            );
+                            setNewResource({
+                              ...newResource,
+                              name: nextName,
+                              max: newResource.max
+                                ? Math.max(1, Math.min(nextCap, Number(newResource.max) || 1))
+                                : ''
+                            });
+                          }}
                           className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-sm text-slate-100 focus:outline-none focus:border-amber-500"
                         />
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                        <span className="text-[11px] uppercase tracking-wider text-slate-400">
-                          Максимум зарядов
-                        </span>
+                      {(() => {
+                        const modalLevelCap = getClassResourceLevelCap(
+                          newResource.name,
+                          charLevel,
+                          activeChar
+                        );
+                        return (
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <div>
+                              <span className="text-[11px] uppercase tracking-wider text-slate-400 block">
+                                Максимум кружков
+                              </span>
+                              <span className="text-[10px] text-slate-500 font-mono">
+                                Лимит {charLevel} ур.: {modalLevelCap}
+                              </span>
+                            </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setNewResource({
-                                  ...newResource,
-                                  max: Math.max(1, (Number(newResource.max) || 1) - 1)
-                                })
-                              }
-                              disabled={(Number(newResource.max) || 1) <= 1}
-                              className="w-8 h-8 rounded-lg bg-slate-900 border border-slate-700 text-sm font-mono font-bold text-slate-200 hover:border-amber-400 disabled:opacity-35"
-                            >
-                              −
-                            </button>
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              value={newResource.max}
-                              onFocus={(e) => e.target.select()}
-                              onChange={(e) => {
-                                const raw = e.target.value.replace(/\D/g, '');
-                                setNewResource({
-                                  ...newResource,
-                                  max:
-                                    raw === ''
-                                      ? ''
-                                      : Math.max(1, Math.min(999, parseInt(raw, 10)))
-                                });
-                              }}
-                              onBlur={() => {
-                                if (!newResource.max)
-                                  setNewResource({ ...newResource, max: 1 });
-                              }}
-                              className="w-14 h-8 px-2 rounded-lg bg-slate-900 border border-slate-700 text-center font-mono tabular-nums text-sm font-bold text-amber-300 focus:outline-none focus:border-amber-500"
-                            />
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setNewResource({
-                                  ...newResource,
-                                  max: Math.min(999, (Number(newResource.max) || 1) + 1)
-                                })
-                              }
-                              className="w-8 h-8 rounded-lg bg-slate-900 border border-slate-700 text-sm font-mono font-bold text-slate-200 hover:border-amber-400"
-                            >
-                              +
-                            </button>
-                          </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setNewResource({
+                                      ...newResource,
+                                      max: Math.max(1, (Number(newResource.max) || 1) - 1)
+                                    })
+                                  }
+                                  disabled={(Number(newResource.max) || 1) <= 1}
+                                  className="w-8 h-8 rounded-lg bg-slate-900 border border-slate-700 text-sm font-mono font-bold text-slate-200 hover:border-amber-400 disabled:opacity-35"
+                                >
+                                  −
+                                </button>
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  value={newResource.max}
+                                  onFocus={(e) => e.target.select()}
+                                  onChange={(e) => {
+                                    const raw = e.target.value.replace(/\D/g, '');
+                                    setNewResource({
+                                      ...newResource,
+                                      max:
+                                        raw === ''
+                                          ? ''
+                                          : Math.max(1, Math.min(modalLevelCap, parseInt(raw, 10)))
+                                    });
+                                  }}
+                                  onBlur={() => {
+                                    if (!newResource.max)
+                                      setNewResource({ ...newResource, max: 1 });
+                                  }}
+                                  className="w-14 h-8 px-2 rounded-lg bg-slate-900 border border-slate-700 text-center font-mono tabular-nums text-sm font-bold text-amber-300 focus:outline-none focus:border-amber-500"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setNewResource({
+                                      ...newResource,
+                                      max: Math.min(
+                                        modalLevelCap,
+                                        (Number(newResource.max) || 1) + 1
+                                      )
+                                    })
+                                  }
+                                  disabled={(Number(newResource.max) || 1) >= modalLevelCap}
+                                  className="w-8 h-8 rounded-lg bg-slate-900 border border-slate-700 text-sm font-mono font-bold text-slate-200 hover:border-amber-400 disabled:opacity-35"
+                                >
+                                  +
+                                </button>
+                              </div>
 
-                          <div className="flex items-center gap-1">
-                            {[1, 2, 3, 5, 10].map((n) => (
-                              <button
-                                key={n}
-                                type="button"
-                                onClick={() => setNewResource({ ...newResource, max: n })}
-                                className={`px-2 py-1 rounded-lg border font-mono text-[11px] font-bold transition-colors ${
-                                  Number(newResource.max) === n
-                                    ? 'bg-amber-500/20 border-amber-400 text-amber-200'
-                                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
-                                }`}
-                              >
-                                {n}
-                              </button>
-                            ))}
+                              <div className="flex items-center gap-1">
+                                {[1, 2, 3, 5, 10].map((n) => (
+                                  <button
+                                    key={n}
+                                    type="button"
+                                    disabled={n > modalLevelCap}
+                                    onClick={() =>
+                                      setNewResource({
+                                        ...newResource,
+                                        max: Math.min(modalLevelCap, n)
+                                      })
+                                    }
+                                    className={`px-2 py-1 rounded-lg border font-mono text-[11px] font-bold transition-colors disabled:opacity-30 ${
+                                      Number(newResource.max) === n
+                                        ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                                    }`}
+                                  >
+                                    {n}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
                           </div>
-                        </div>
-                      </div>
+                        );
+                      })()}
                     </div>
 
                     <div className="space-y-2 p-3.5 rounded-xl bg-slate-950/75 border border-slate-800">

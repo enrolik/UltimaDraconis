@@ -160,10 +160,12 @@ export const rollDiceFormula = (formulaStr) => {
   };
 };
 
+const VALID_DND_DIE_SIDES = new Set([4, 6, 8, 10, 12, 20, 100]);
+
 const DICE_FORMULA_IN_TEXT_RE =
   /(?<![A-Za-zА-Яа-яЁё0-9_])(\d{0,2}[dдк]\d{1,3}(?:\s*[+-]\s*(?:\d{1,2}[dдк]\d{1,3}|\d{1,3}))*)(?![A-Za-zА-Яа-яЁё0-9_])/gi;
 
-// Разбивает текст на фрагменты обычного текста и распознанные формулы костей
+// Разбивает текст на фрагменты обычного текста и распознанные формулы костей (только стандартные кости D&D)
 export const splitTextWithDiceFormulas = (text) => {
   const source = String(text ?? '');
   if (!source) return [];
@@ -177,6 +179,14 @@ export const splitTextWithDiceFormulas = (text) => {
     const rawMatch = match[1];
     const startIdx = match.index;
     const normalized = normalizeDiceFormula(rawMatch);
+
+    const diceTerms = [...normalized.matchAll(/(?:\d+)?d(\d+)/g)];
+    if (
+      diceTerms.length === 0 ||
+      diceTerms.some((m) => !VALID_DND_DIE_SIDES.has(parseInt(m[1], 10)))
+    ) {
+      continue;
+    }
 
     if (!rollDiceFormula(normalized)) {
       continue;
