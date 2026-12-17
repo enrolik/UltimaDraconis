@@ -35,7 +35,7 @@ export default function DiceFormulaText({
             title={`Нажмите, чтобы бросить ${part.raw}`}
             className={
               buttonClassName ||
-              'inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 rounded-md bg-amber-500/15 hover:bg-amber-500 border border-amber-500/45 text-amber-300 hover:text-slate-950 font-mono text-[0.92em] font-bold leading-none align-baseline transition-colors cursor-pointer'
+              'inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 rounded-md bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/45 hover:border-amber-400 text-amber-300 hover:text-amber-200 font-mono text-[0.92em] font-bold leading-none align-baseline transition-colors cursor-pointer'
             }
           >
             <Dices className="w-3 h-3 shrink-0" />

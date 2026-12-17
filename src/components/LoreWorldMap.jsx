@@ -117,6 +117,11 @@ export default function LoreWorldMap({
     [pinsList, selectedPinId]
   );
 
+  const canEditMap = Boolean(isDM && canEdit);
+  const effectiveEditingMap = canEditMap && isEditingMap;
+  const effectivePlacingPinMode = effectiveEditingMap && placingPinMode;
+  const effectiveEditingPinForm = effectiveEditingMap ? editingPinForm : null;
+
   const activeLinkedEntry = selectedPin?.entryId
     ? entryMap.get(selectedPin.entryId) || null
     : null;
@@ -125,6 +130,9 @@ export default function LoreWorldMap({
     const el = viewportRef.current;
     if (!el) return;
     const onNativeWheel = (e) => {
+      if (e.target instanceof Element && e.target.closest('[data-map-overlay="true"]')) {
+        return;
+      }
       e.preventDefault();
       const step = e.deltaY < 0 ? 0.14 : -0.14;
       setZoom((prev) => Math.max(0.5, Math.min(3.5, Number((prev + step).toFixed(2)))));
@@ -252,8 +260,8 @@ export default function LoreWorldMap({
       ignoreNextSurfaceClickRef.current = false;
       return;
     }
-    if (!isEditingMap || !placingPinMode || !canEdit || !mapSurfaceRef.current || !onUpdateWorldMap) {
-      if (selectedPinId && !editingPinForm) {
+    if (!effectivePlacingPinMode || !mapSurfaceRef.current || !onUpdateWorldMap) {
+      if (selectedPinId && !effectiveEditingPinForm) {
         setSelectedPinId('');
       }
       return;
@@ -360,148 +368,54 @@ export default function LoreWorldMap({
         className="hidden"
       />
 
-      {/* Панель управления картой */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900/75 border border-slate-800 rounded-2xl px-3.5 py-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          {canEdit && (
-            <button
-              type="button"
-              onClick={handleToggleEditMode}
-              className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all ${
-                isEditingMap
-                  ? 'bg-emerald-500 border-emerald-400 text-slate-950 shadow-md shadow-emerald-500/20'
-                  : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-amber-300'
-              }`}
-            >
-              {isEditingMap ? (
-                <>
-                  <Check className="w-3.5 h-3.5" />
-                  <span>Готово</span>
-                </>
-              ) : (
-                <>
-                  <Edit3 className="w-3.5 h-3.5" />
-                  <span>Редактировать</span>
-                </>
-              )}
-            </button>
-          )}
-
-          {canEdit && isEditingMap && (
-            <>
+      {!worldMapImage ? (
+        <div className="relative bg-slate-900/50 border border-dashed border-slate-800 rounded-2xl p-12 text-center space-y-3">
+          {canEditMap && (
+            <div className="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                disabled={savingMap}
-                onClick={() => fileInputRef.current?.click()}
-                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-amber-300 flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                onClick={handleToggleEditMode}
+                title={isEditingMap ? 'Завершить редактирование карты' : 'Редактировать карту'}
+                aria-label="Редактировать карту"
+                className={`w-8 h-8 rounded-xl border flex items-center justify-center shadow-lg transition-all ${
+                  isEditingMap
+                    ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-amber-500/15'
+                    : 'bg-slate-900/95 hover:bg-slate-800 border-slate-700/90 text-amber-400 hover:text-amber-300'
+                }`}
               >
-                <Upload className="w-3.5 h-3.5" />
-                <span>{worldMapImage ? 'Сменить карту' : 'Загрузить карту'}</span>
+                <Edit3 className="w-4 h-4" />
               </button>
-
-              {worldMapImage && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingPinForm(null);
-                    setPlacingPinMode((prev) => !prev);
-                  }}
-                  className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all ${
-                    placingPinMode
-                      ? 'bg-amber-500 border-amber-400 text-slate-950 shadow-md shadow-amber-500/20'
-                      : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/45 text-amber-300'
-                  }`}
-                >
-                  {placingPinMode ? (
-                    <>
-                      <X className="w-3.5 h-3.5" />
-                      <span>Отмена</span>
-                    </>
-                  ) : (
-                    <>
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Поставить метку</span>
-                    </>
-                  )}
-                </button>
-              )}
-
-              {worldMapImage && (
+              {isEditingMap && (
                 <button
                   type="button"
                   disabled={savingMap}
-                  onClick={handleRemoveMap}
-                  title="Удалить изображение карты"
-                  className="p-1.5 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/30 text-rose-300 transition-colors"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="px-3 py-1.5 rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-slate-700/90 text-xs font-semibold text-amber-300 flex items-center gap-1.5 shadow-lg transition-colors disabled:opacity-50"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Загрузить карту</span>
                 </button>
               )}
-            </>
+            </div>
           )}
 
-          {isEditingMap && placingPinMode && (
-            <span className="text-xs text-amber-300 font-semibold animate-pulse">
-              Нажмите на любую точку карты, чтобы поставить метку
-            </span>
-          )}
-        </div>
-
-        {worldMapImage && (
-          <div className="flex items-center gap-1.5 ml-auto">
-            <span className="text-[11px] text-slate-400 mr-1 hidden sm:inline">
-              Меток: <strong className="text-amber-300 font-mono">{pinsList.length}</strong>
-            </span>
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
-              className="p-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 hover:text-amber-300"
-              title="Отдалить"
-            >
-              <ZoomOut className="w-3.5 h-3.5" />
-            </button>
-            <span className="text-[11px] font-mono tabular-nums text-slate-300 w-11 text-center">
-              {Math.round(zoom * 100)}%
-            </span>
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Math.min(3.5, Number((z + 0.25).toFixed(2))))}
-              className="p-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 hover:text-amber-300"
-              title="Приблизить"
-            >
-              <ZoomIn className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={handleResetView}
-              className="p-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 hover:text-amber-300"
-              title="Сбросить масштаб и позицию"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-      </div>
-
-      {!worldMapImage ? (
-        <div className="bg-slate-900/50 border border-dashed border-slate-800 rounded-2xl p-12 text-center space-y-3">
           <ImageIcon className="w-12 h-12 text-slate-600 mx-auto" />
           <div className="space-y-1">
             <p className="text-sm font-semibold text-slate-300">
               Карта мира ещё не загружена
             </p>
             <p className="text-xs text-slate-500 max-w-md mx-auto">
-              {canEdit
-                ? 'Нажмите «Редактировать», чтобы загрузить карту материка, города или региона и расставить метки.'
+              {canEditMap
+                ? 'Нажмите на иконку карандаша в левом верхнем углу, чтобы загрузить карту материка, города или региона и расставить метки.'
                 : 'Мастер ещё не загрузил карту этого мира.'}
             </p>
           </div>
-          {canEdit && isEditingMap && (
+          {canEditMap && isEditingMap && (
             <button
               type="button"
               disabled={savingMap}
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-lg shadow-amber-500/20 transition-all"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-300 font-bold text-xs shadow-lg shadow-amber-500/15 transition-all"
             >
               <Upload className="w-4 h-4" /> Загрузить картинку карты
             </button>
@@ -522,8 +436,8 @@ export default function LoreWorldMap({
                 moved: false
               };
             }}
-            className={`relative w-full h-[460px] sm:h-[600px] overflow-hidden rounded-2xl border border-amber-500/30 bg-slate-950 shadow-2xl flex items-center justify-center select-none ${
-              isEditingMap && placingPinMode
+            className={`relative w-full h-[560px] sm:h-[760px] lg:h-[82dvh] min-h-[580px] overflow-hidden rounded-2xl border border-amber-500/30 bg-slate-950 shadow-2xl flex items-center justify-center select-none ${
+              effectivePlacingPinMode
                 ? 'cursor-crosshair'
                 : 'cursor-grab active:cursor-grabbing'
             }`}
@@ -544,7 +458,7 @@ export default function LoreWorldMap({
                   src={worldMapImage}
                   alt="Карта мира"
                   draggable={false}
-                  className="max-w-[92vw] sm:max-w-[78vw] max-h-[560px] w-auto h-auto object-contain block pointer-events-none select-none rounded-lg shadow-2xl"
+                  className="max-w-[92vw] sm:max-w-[82vw] max-h-[520px] sm:max-h-[720px] lg:max-h-[78dvh] w-auto h-auto object-contain block pointer-events-none select-none rounded-lg shadow-2xl"
                 />
 
                 {pinsList.map((pin) => {
@@ -573,7 +487,7 @@ export default function LoreWorldMap({
                         onPointerDown={(e) => {
                           e.stopPropagation();
                           if (e.button !== 0) return;
-                          if (canEdit && isEditingMap && !placingPinMode) {
+                          if (effectiveEditingMap && !effectivePlacingPinMode) {
                             pinDragRef.current = {
                               pinId: pin.id,
                               startX: e.clientX,
@@ -588,12 +502,12 @@ export default function LoreWorldMap({
                             ignoreNextSurfaceClickRef.current = false;
                             return;
                           }
-                          if (placingPinMode) return;
+                          if (effectivePlacingPinMode) return;
                           setEditingPinForm(null);
                           setSelectedPinId((prev) => (prev === pin.id ? '' : pin.id));
                         }}
                         title={
-                          canEdit && isEditingMap
+                          effectiveEditingMap
                             ? `${pinLabel} (нажмите для настройки, перетащите для перемещения)`
                             : pinLabel
                         }
@@ -620,7 +534,7 @@ export default function LoreWorldMap({
                 })}
 
                 {/* Компактная панелька прямо возле нажатой метки */}
-                {selectedPin && selectedPinDisplayPos && !editingPinForm && (() => {
+                {selectedPin && selectedPinDisplayPos && !effectiveEditingPinForm && (() => {
                   const PinIcon = getPinIconComponent(selectedPin.icon);
                   const cat = activeLinkedEntry?.category;
                   const catLabel =
@@ -643,10 +557,10 @@ export default function LoreWorldMap({
                       className="absolute z-40 pointer-events-none"
                     >
                       <div
+                        data-map-overlay="true"
                         onPointerDown={(e) => e.stopPropagation()}
                         onMouseDown={(e) => e.stopPropagation()}
                         onClick={(e) => e.stopPropagation()}
-                        onWheel={(e) => e.stopPropagation()}
                         style={{
                           ...(openLeft ? { right: '22px' } : { left: '22px' }),
                           ...(alignBottom
@@ -689,7 +603,7 @@ export default function LoreWorldMap({
                           </div>
 
                           <div className="flex items-center gap-1 shrink-0">
-                            {canEdit && isEditingMap && (
+                            {canEditMap && isEditingMap && (
                               <button
                                 type="button"
                                 onClick={() => setEditingPinForm({ ...selectedPin })}
@@ -766,7 +680,7 @@ export default function LoreWorldMap({
                               <button
                                 type="button"
                                 onClick={() => onOpenEntryInTiles?.(activeLinkedEntry.id)}
-                                className="w-full py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-amber-500/20 transition-all"
+                                className="w-full py-2 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-300 font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-amber-500/15 transition-all"
                               >
                                 <span>Ознакомиться</span>
                                 <ArrowRight className="w-3.5 h-3.5" />
@@ -777,7 +691,7 @@ export default function LoreWorldMap({
                               <p className="text-[11px] text-slate-400">
                                 К этой метке ещё не привязана запись из хроники.
                               </p>
-                              {canEdit && isEditingMap && (
+                              {canEditMap && isEditingMap && (
                                 <button
                                   type="button"
                                   onClick={() => setEditingPinForm({ ...selectedPin })}
@@ -795,10 +709,130 @@ export default function LoreWorldMap({
                 })()}
               </div>
             </div>
+
+            {/* Кнопка редактирования (только карандаш) в левом верхнем углу — только для Мастера */}
+            {canEditMap && (
+              <div
+                data-map-overlay="true"
+                onPointerDown={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
+                onTouchStart={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                className="absolute top-3 left-3 z-30 flex flex-wrap items-center gap-1.5 max-w-[calc(100%-1.5rem)]"
+              >
+                <button
+                  type="button"
+                  onClick={handleToggleEditMode}
+                  title={isEditingMap ? 'Завершить редактирование карты' : 'Редактировать карту'}
+                  aria-label="Редактировать карту"
+                  className={`w-8 h-8 rounded-xl border flex items-center justify-center shadow-lg transition-all ${
+                    isEditingMap
+                      ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-amber-500/15'
+                      : 'bg-slate-900/95 hover:bg-slate-800 border-slate-700/90 text-amber-400 hover:text-amber-300'
+                  }`}
+                >
+                  <Edit3 className="w-4 h-4" />
+                </button>
+
+                {isEditingMap && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={savingMap}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="px-2.5 py-1.5 rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-slate-700/90 text-xs font-semibold text-amber-300 flex items-center gap-1.5 shadow-lg transition-colors disabled:opacity-50"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Сменить карту</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingPinForm(null);
+                        setPlacingPinMode((prev) => !prev);
+                      }}
+                      className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 shadow-lg transition-all ${
+                        placingPinMode
+                          ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-amber-500/15'
+                          : 'bg-slate-900/95 hover:bg-slate-800 border-slate-700/90 text-amber-300'
+                      }`}
+                    >
+                      {placingPinMode ? (
+                        <>
+                          <X className="w-3.5 h-3.5" />
+                          <span>Отмена</span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Поставить метку</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={savingMap}
+                      onClick={handleRemoveMap}
+                      title="Удалить изображение карты"
+                      className="p-2 rounded-xl bg-slate-900/95 hover:bg-rose-950/90 border border-slate-700/90 hover:border-rose-500/40 text-rose-300 shadow-lg transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+
+                    {placingPinMode && (
+                      <span className="px-2.5 py-1 rounded-xl bg-slate-900/95 border border-amber-500/40 text-[11px] text-amber-300 font-semibold shadow-lg">
+                        Нажмите на карту, чтобы поставить метку
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Панель зума в левом нижнем углу (в стиле боевого стола) */}
+            <div
+              data-map-overlay="true"
+              onPointerDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onTouchStart={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              className="absolute bottom-3 left-3 z-20 flex items-center gap-1 bg-slate-900/95 border border-slate-700/90 p-1 rounded-xl shadow-lg"
+            >
+              <button
+                type="button"
+                onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.15).toFixed(2))))}
+                className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-amber-400 transition-colors"
+                title="Отдалить карту"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+              <span className="px-1.5 font-mono text-[11px] font-bold text-slate-200 min-w-[44px] text-center tabular-nums">
+                {Math.round(zoom * 100)}%
+              </span>
+              <button
+                type="button"
+                onClick={() => setZoom((z) => Math.min(3.5, Number((z + 0.15).toFixed(2))))}
+                className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-amber-400 transition-colors"
+                title="Приблизить карту"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+              <div className="w-px h-4 bg-slate-800 mx-0.5" />
+              <button
+                type="button"
+                onClick={handleResetView}
+                className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-amber-400 active:bg-amber-500/20 active:text-amber-300 transition-colors"
+                title="Сбросить масштаб и позицию"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
 
-          {/* Панель редактирования метки (открывается только в режиме редактирования) */}
-          {canEdit && isEditingMap && editingPinForm && (
+          {/* Панель редактирования метки (открывается только в режиме редактирования Мастером) */}
+          {canEditMap && isEditingMap && editingPinForm && (
             <div
               onPointerDown={(e) => e.stopPropagation()}
               onMouseDown={(e) => e.stopPropagation()}
@@ -949,7 +983,7 @@ export default function LoreWorldMap({
                   <button
                     type="submit"
                     disabled={savingMap}
-                    className="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-md"
+                    className="px-4 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-300 font-extrabold text-xs flex items-center gap-1.5 shadow-md transition-colors"
                   >
                     <Check className="w-3.5 h-3.5" /> Сохранить
                   </button>

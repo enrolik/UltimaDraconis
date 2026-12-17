@@ -135,10 +135,10 @@ export default function AuthGate({
                 setAuthTab('login');
                 setAuthError('');
               }}
-              className={`py-2 rounded-lg text-xs font-bold transition-all ${
+              className={`py-2 rounded-lg text-xs font-bold border transition-all ${
                 authTab === 'login'
-                  ? 'bg-amber-500 font-serif text-slate-950 shadow-sm'
-                  : 'text-slate-400 font-serif hover:text-slate-200'
+                  ? 'bg-amber-500/20 border-amber-400 font-serif text-amber-300 shadow-sm'
+                  : 'border-transparent text-slate-400 font-serif hover:text-slate-200'
               }`}
             >
               Вход
@@ -149,10 +149,10 @@ export default function AuthGate({
                 setAuthTab('register');
                 setAuthError('');
               }}
-              className={`py-2 rounded-lg text-xs font-bold transition-all ${
+              className={`py-2 rounded-lg text-xs font-bold border transition-all ${
                 authTab === 'register'
-                  ? 'bg-amber-500 font-serif text-slate-950 shadow-sm'
-                  : 'text-slate-400 font-serif hover:text-slate-200'
+                  ? 'bg-amber-500/20 border-amber-400 font-serif text-amber-300 shadow-sm'
+                  : 'border-transparent text-slate-400 font-serif hover:text-slate-200'
               }`}
             >
               Регистрация

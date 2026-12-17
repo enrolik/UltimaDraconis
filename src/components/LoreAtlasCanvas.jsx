@@ -1,22 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Compass,
+  Edit3,
   Image as ImageIcon,
   Link2,
-  Maximize2,
-  Minimize2,
   RotateCcw,
-  Scroll,
-  Sparkles,
+  Search,
+  Spline,
   Star,
   Trash2,
   Upload,
-  Users,
   X,
   ZoomIn,
   ZoomOut
 } from 'lucide-react';
-import { ATLAS_NODE_SHAPES } from '../constants/dnd.js';
+import {
+  ATLAS_EDGE_COLORS,
+  ATLAS_EDGE_STYLES,
+  ATLAS_NODE_SHAPES,
+  resolveAtlasEdgeColor
+} from '../constants/dnd.js';
+import {
+  ATLAS_ENTRY_ICONS,
+  getAtlasEntryIconComponent
+} from '../constants/atlasIcons.js';
 import { compressImageFile } from '../utils/dndHelpers.js';
 
 // Детерминированный псевдослучайный сдвиг по ID записи, чтобы стартовые позиции не скакали
@@ -104,31 +110,46 @@ export default function LoreAtlasCanvas({
   allEntries,
   selectedEntryId,
   onSelectEntry,
+  onClearSelection,
+  searchQuery = '',
+  onSearchChange,
+  categoryFilter = 'all',
+  onCategoryFilterChange,
   canEdit,
+  isDM = false,
+  isEditMode = false,
+  onToggleEditMode,
   onCreateQuickLink,
   onUpdateEntryShape,
+  onUpdateEntryIcon,
   atlasBgImage = '',
   atlasBgSize = 100,
   atlasBgBlur = 0,
   onUpdateAtlasBg,
-  isFullscreen = false,
-  onToggleFullscreen,
+  atlasEdgeStyle = 'solid',
+  atlasEdgeColor = 'amber',
+  onUpdateAtlasStyle,
   showToast,
   fullscreenInspector = null
 }) {
+  const canActuallyEdit = Boolean(isDM && canEdit && isEditMode);
   const containerRef = useRef(null);
   const worldLayerRef = useRef(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [hoveredId, setHoveredId] = useState('');
+  const [frozenNode, setFrozenNode] = useState(null);
 
   // Локальные контролы вокруг выбранного узла на атласе
+  const [activeActionsNodeId, setActiveActionsNodeId] = useState('');
   const [openShapeMenuNodeId, setOpenShapeMenuNodeId] = useState('');
+  const [openIconMenuNodeId, setOpenIconMenuNodeId] = useState('');
   const [manualLinkState, setManualLinkState] = useState(null);
   const manualLinkRef = useRef(null);
   const [clickLinkSourceId, setClickLinkSourceId] = useState('');
 
   const [bgPopoverOpen, setBgPopoverOpen] = useState(false);
+  const [edgePopoverOpen, setEdgePopoverOpen] = useState(false);
   const [bgDraft, setBgDraft] = useState(null);
   const bgCommitTimerRef = useRef(null);
 
@@ -138,6 +159,15 @@ export default function LoreAtlasCanvas({
   const panDragRef = useRef(null);
   const [nodeMapState, setNodeMapState] = useState({});
   const [draggingId, setDraggingId] = useState('');
+
+  const edgeStyleObj = useMemo(
+    () => ATLAS_EDGE_STYLES.find((s) => s.id === atlasEdgeStyle) || ATLAS_EDGE_STYLES[0],
+    [atlasEdgeStyle]
+  );
+  const edgeColorObj = useMemo(
+    () => resolveAtlasEdgeColor(atlasEdgeColor),
+    [atlasEdgeColor]
+  );
 
   const effectiveBgImage = bgDraft?.image !== undefined ? bgDraft.image : atlasBgImage;
   const effectiveBgSize = bgDraft?.size !== undefined ? bgDraft.size : (atlasBgSize ?? 100);
@@ -359,7 +389,7 @@ export default function LoreAtlasCanvas({
     return () => cancelAnimationFrame(rafId);
   }, [entries.length]);
 
-  // Вычисление живых координат с учётом плавания
+  // Вычисление живых координат с учётом плавания (выбранный или перетаскиваемый узел замирает)
   const livePositions = useMemo(() => {
     const result = new Map();
 
@@ -367,10 +397,23 @@ export default function LoreAtlasCanvas({
       const node = nodeMapState[item.id];
       if (!node) return;
       const isDraggingThis = draggingId === item.id;
-      const ampX = isDraggingThis ? 0 : item.isMain ? 5.5 : 8.5;
-      const ampY = isDraggingThis ? 0 : item.isMain ? 4.5 : 7.5;
-      const floatX = Math.sin(timeSec * node.speed + node.phaseX) * ampX;
-      const floatY = Math.cos(timeSec * node.speed * 0.85 + node.phaseY) * ampY;
+      const isSelectedThis = selectedEntryId === item.id;
+      const hasCapturedFreeze = isSelectedThis && frozenNode?.id === item.id;
+      const ampX =
+        isDraggingThis || (isSelectedThis && !hasCapturedFreeze)
+          ? 0
+          : item.isMain
+          ? 5.5
+          : 8.5;
+      const ampY =
+        isDraggingThis || (isSelectedThis && !hasCapturedFreeze)
+          ? 0
+          : item.isMain
+          ? 4.5
+          : 7.5;
+      const effectiveTime = hasCapturedFreeze ? frozenNode.t : timeSec;
+      const floatX = Math.sin(effectiveTime * node.speed + node.phaseX) * ampX;
+      const floatY = Math.cos(effectiveTime * node.speed * 0.85 + node.phaseY) * ampY;
       result.set(item.id, {
         x: node.x + floatX,
         y: node.y + floatY
@@ -378,7 +421,7 @@ export default function LoreAtlasCanvas({
     });
 
     return result;
-  }, [entries, nodeMapState, timeSec, draggingId]);
+  }, [entries, nodeMapState, timeSec, draggingId, selectedEntryId, frozenNode]);
 
   const getWorldCoordsAndHit = (clientX, clientY, excludeId) => {
     const wr = worldLayerRef.current?.getBoundingClientRect();
@@ -418,10 +461,13 @@ export default function LoreAtlasCanvas({
   };
 
   const handleStartManualLink = (e, item, pos) => {
+    if (!canActuallyEdit) return;
     e.stopPropagation();
     e.preventDefault();
     setBgPopoverOpen(false);
+    setEdgePopoverOpen(false);
     setOpenShapeMenuNodeId('');
+    setOpenIconMenuNodeId('');
     setClickLinkSourceId('');
 
     const hit = getWorldCoordsAndHit(e.clientX, e.clientY, item.id);
@@ -444,8 +490,9 @@ export default function LoreAtlasCanvas({
   const handleNodePointerDown = (e, item) => {
     e.stopPropagation();
     setBgPopoverOpen(false);
+    setEdgePopoverOpen(false);
 
-    if (clickLinkSourceId && canEdit) {
+    if (clickLinkSourceId && canActuallyEdit) {
       if (clickLinkSourceId === item.id) {
         setClickLinkSourceId('');
         setManualLinkState(null);
@@ -461,16 +508,19 @@ export default function LoreAtlasCanvas({
     if (openShapeMenuNodeId && openShapeMenuNodeId !== item.id) {
       setOpenShapeMenuNodeId('');
     }
+    if (openIconMenuNodeId && openIconMenuNodeId !== item.id) {
+      setOpenIconMenuNodeId('');
+    }
 
     const node = nodesRef.current.get(item.id);
-    if (!node) return;
-    setDraggingId(item.id);
+    const livePos = livePositions.get(item.id);
     dragRef.current = {
       id: item.id,
+      canDrag: canActuallyEdit && Boolean(node),
       startClientX: e.clientX,
       startClientY: e.clientY,
-      origX: node.x,
-      origY: node.y,
+      origX: livePos?.x ?? node?.x ?? WORLD_WIDTH / 2,
+      origY: livePos?.y ?? node?.y ?? WORLD_HEIGHT / 2,
       moved: false
     };
   };
@@ -478,7 +528,10 @@ export default function LoreAtlasCanvas({
   const handleCanvasPointerDown = (e) => {
     if (e.button !== 0) return;
     setBgPopoverOpen(false);
+    setEdgePopoverOpen(false);
+    setActiveActionsNodeId('');
     setOpenShapeMenuNodeId('');
+    setOpenIconMenuNodeId('');
     if (clickLinkSourceId) {
       setClickLinkSourceId('');
       setManualLinkState(null);
@@ -487,7 +540,8 @@ export default function LoreAtlasCanvas({
       startClientX: e.clientX,
       startClientY: e.clientY,
       origPanX: pan.x,
-      origPanY: pan.y
+      origPanY: pan.y,
+      moved: false
     };
   };
 
@@ -523,17 +577,28 @@ export default function LoreAtlasCanvas({
     }
 
     if (dragRef.current) {
+      const dragId = dragRef.current.id;
+      const distMoved = Math.hypot(
+        e.clientX - dragRef.current.startClientX,
+        e.clientY - dragRef.current.startClientY
+      );
+      if (distMoved > 4) {
+        if (!dragRef.current.moved) {
+          dragRef.current.moved = true;
+          if (dragRef.current.canDrag) {
+            setDraggingId(dragId);
+          }
+        }
+        if (openShapeMenuNodeId) setOpenShapeMenuNodeId('');
+        if (openIconMenuNodeId) setOpenIconMenuNodeId('');
+      }
+      if (!dragRef.current.moved || !dragRef.current.canDrag) return;
       const safeZoom = Math.max(0.05, zoom);
       const rect = containerRef.current?.getBoundingClientRect();
       const scaleX = rect?.width ? WORLD_WIDTH / rect.width : 1;
       const scaleY = rect?.height ? WORLD_HEIGHT / rect.height : 1;
       const dx = ((e.clientX - dragRef.current.startClientX) / safeZoom) * scaleX;
       const dy = ((e.clientY - dragRef.current.startClientY) / safeZoom) * scaleY;
-      if (Math.hypot(e.clientX - dragRef.current.startClientX, e.clientY - dragRef.current.startClientY) > 4) {
-        dragRef.current.moved = true;
-        if (openShapeMenuNodeId) setOpenShapeMenuNodeId('');
-      }
-      const dragId = dragRef.current.id;
       const node = nodesRef.current.get(dragId);
       if (node) {
         node.x = Math.max(60, Math.min(WORLD_WIDTH - 60, dragRef.current.origX + dx));
@@ -548,6 +613,9 @@ export default function LoreAtlasCanvas({
     if (panDragRef.current) {
       const dx = e.clientX - panDragRef.current.startClientX;
       const dy = e.clientY - panDragRef.current.startClientY;
+      if (Math.hypot(dx, dy) > 4) {
+        panDragRef.current.moved = true;
+      }
       setPan({
         x: panDragRef.current.origPanX + dx,
         y: panDragRef.current.origPanY + dy
@@ -584,23 +652,44 @@ export default function LoreAtlasCanvas({
     }
 
     if (dragRef.current) {
-      const { id, moved } = dragRef.current;
+      const { id, moved, canDrag } = dragRef.current;
       dragRef.current = null;
       setDraggingId('');
       if (!moved) {
         if (openShapeMenuNodeId && openShapeMenuNodeId !== id) {
           setOpenShapeMenuNodeId('');
         }
+        if (openIconMenuNodeId && openIconMenuNodeId !== id) {
+          setOpenIconMenuNodeId('');
+        }
+        setFrozenNode({ id, t: timeSec });
+        setActiveActionsNodeId(canActuallyEdit ? id : '');
         onSelectEntry(id);
+      } else if (canDrag) {
+        setFrozenNode({ id, t: timeSec });
+      }
+      return;
+    }
+
+    if (panDragRef.current) {
+      const wasMoved = panDragRef.current.moved;
+      panDragRef.current = null;
+      if (!wasMoved) {
+        setHoveredId('');
+        setFrozenNode(null);
+        setActiveActionsNodeId('');
+        onClearSelection?.();
       }
     }
-    panDragRef.current = null;
   };
 
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     const onNativeWheel = (e) => {
+      if (e.target instanceof Element && e.target.closest('[data-atlas-overlay="true"]')) {
+        return;
+      }
       e.preventDefault();
       const delta = e.deltaY < 0 ? 0.1 : -0.1;
       setZoom((prev) =>
@@ -663,238 +752,7 @@ export default function LoreAtlasCanvas({
     : null;
 
   return (
-    <div
-      className={`bg-slate-950/90 border border-amber-500/30 overflow-hidden shadow-2xl flex flex-col ${
-        isFullscreen
-          ? 'flex-1 min-h-0 w-full rounded-none border-x-0 border-b-0'
-          : 'rounded-2xl'
-      }`}
-    >
-      {/* Панель управления Атласом */}
-      <div className="relative z-30 px-3 sm:px-4 py-2 bg-slate-900/95 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
-          <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block" /> NPC
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block" /> Локация
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block" /> Событие
-          </span>
-          <span className="hidden md:flex items-center gap-1 text-amber-300/80">
-            <Star className="w-3 h-3 fill-amber-400 text-amber-400" /> Крупнее — главные записи
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {/* Настройка фоновой картинки, её размера и блюра */}
-          {canEdit && onUpdateAtlasBg && (
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setBgPopoverOpen((prev) => !prev)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 border transition-all ${
-                  bgPopoverOpen
-                    ? 'bg-amber-500/20 border-amber-400 text-amber-200'
-                    : effectiveBgImage
-                    ? 'bg-slate-950 hover:bg-slate-800 border-amber-500/40 text-amber-300'
-                    : 'bg-slate-950 hover:bg-slate-800 border-slate-700 text-slate-300'
-                }`}
-                title="Загрузить и настроить фоновую картинку атласа"
-              >
-                <ImageIcon className="w-3.5 h-3.5 text-amber-400" />
-                <span>Фон</span>
-              </button>
-
-              {bgPopoverOpen && (
-                <div className="absolute right-0 top-full mt-2 w-72 sm:w-80 bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 rounded-2xl p-3.5 shadow-2xl z-50 space-y-3">
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-                    <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-                      <ImageIcon className="w-3.5 h-3.5" /> Фон атласа связей
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setBgPopoverOpen(false)}
-                      className="text-slate-400 hover:text-white"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <label className="flex-1 px-3 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 hover:border-amber-500/50 text-xs font-semibold text-amber-300 flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>{effectiveBgImage ? 'Сменить картинку' : 'Загрузить картинку'}</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleBgFileUpload}
-                        className="hidden"
-                      />
-                    </label>
-                    {effectiveBgImage && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          commitBgImmediate({ image: '', size: 100, blur: 0 })
-                        }
-                        className="p-2 rounded-xl bg-slate-950 hover:bg-rose-950/70 border border-slate-700 hover:border-rose-500/40 text-slate-400 hover:text-rose-300 transition-colors"
-                        title="Убрать фон"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-
-                  <input
-                    type="text"
-                    placeholder="Или вставьте URL изображения..."
-                    value={effectiveBgImage?.startsWith('data:') ? '' : effectiveBgImage || ''}
-                    onChange={(e) => scheduleBgCommit({ image: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-amber-500"
-                  />
-
-                  {effectiveBgImage && (
-                    <div className="space-y-2.5 pt-1 border-t border-slate-800/80 text-[11px]">
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between">
-                          <span className="text-slate-300 font-semibold">Размер фона</span>
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-amber-300">
-                              {Math.round(effectiveBgSize)}%
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => commitBgImmediate({ size: 100 })}
-                              className="text-[10px] text-slate-400 hover:text-amber-300"
-                            >
-                              100%
-                            </button>
-                          </div>
-                        </div>
-                        <input
-                          type="range"
-                          min={25}
-                          max={250}
-                          step={5}
-                          value={effectiveBgSize}
-                          onChange={(e) =>
-                            scheduleBgCommit({ size: parseInt(e.target.value, 10) })
-                          }
-                          className="w-full h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between">
-                          <span className="text-slate-300 font-semibold">Размытие (блюр)</span>
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-amber-300">
-                              {Math.round(effectiveBgBlur)} px
-                            </span>
-                            {effectiveBgBlur > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => commitBgImmediate({ blur: 0 })}
-                                className="text-[10px] text-slate-400 hover:text-amber-300"
-                              >
-                                0 px
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                        <input
-                          type="range"
-                          min={0}
-                          max={24}
-                          step={1}
-                          value={effectiveBgBlur}
-                          onChange={(e) =>
-                            scheduleBgCommit({ blur: parseInt(e.target.value, 10) })
-                          }
-                          className="w-full h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Зум от 0% до 200% */}
-          <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 gap-0.5">
-            <button
-              type="button"
-              onClick={() =>
-                setZoom((z) => Math.max(MIN_ZOOM, Number((z - 0.1).toFixed(2))))
-              }
-              className="p-1 text-slate-400 hover:text-white"
-              title="Отдалить"
-            >
-              <ZoomOut className="w-3.5 h-3.5" />
-            </button>
-            <input
-              type="range"
-              min={0}
-              max={200}
-              step={5}
-              value={Math.round(zoom * 100)}
-              onChange={(e) => setZoom(Number((parseInt(e.target.value, 10) / 100).toFixed(2)))}
-              aria-label="Масштаб атласа"
-              className="hidden md:block w-20 h-1 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer mx-1"
-            />
-            <span className="px-1.5 text-[11px] font-mono text-slate-300 min-w-[44px] text-center">
-              {Math.round(zoom * 100)}%
-            </span>
-            <button
-              type="button"
-              onClick={() =>
-                setZoom((z) => Math.min(MAX_ZOOM, Number((z + 0.1).toFixed(2))))
-              }
-              className="p-1 text-slate-400 hover:text-white"
-              title="Приблизить"
-            >
-              <ZoomIn className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={handleResetView}
-              className="p-1 text-slate-400 hover:text-amber-300 border-l border-slate-800 ml-0.5 pl-1.5"
-              title="Сбросить масштаб"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          {onToggleFullscreen && (
-            <button
-              type="button"
-              onClick={onToggleFullscreen}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 border transition-all ${
-                isFullscreen
-                  ? 'bg-amber-500 border-amber-400 text-slate-950 shadow-sm'
-                  : 'bg-slate-950 hover:bg-slate-800 border-slate-700 text-amber-300'
-              }`}
-              title={isFullscreen ? 'Свернуть из полноэкранного режима' : 'Развернуть на весь экран'}
-            >
-              {isFullscreen ? (
-                <>
-                  <Minimize2 className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Свернуть</span>
-                </>
-              ) : (
-                <>
-                  <Maximize2 className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">На весь экран</span>
-                </>
-              )}
-            </button>
-          )}
-        </div>
-      </div>
-
+    <div className="bg-slate-950/90 border border-amber-500/30 rounded-2xl overflow-hidden shadow-2xl flex flex-col">
       {/* Интерактивный холст Атласа */}
       <div
         ref={containerRef}
@@ -902,11 +760,11 @@ export default function LoreAtlasCanvas({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerLeave={handlePointerUp}
-        className={`relative w-full overflow-hidden select-none bg-[radial-gradient(circle_at_center,_rgba(245,158,11,0.08)_0%,_rgba(15,23,42,0.96)_62%,_rgba(2,6,23,1)_100%)] ${
+        className={`relative w-full h-[560px] sm:h-[760px] lg:h-[82dvh] min-h-[580px] overflow-hidden select-none bg-[radial-gradient(circle_at_center,_rgba(245,158,11,0.08)_0%,_rgba(15,23,42,0.96)_62%,_rgba(2,6,23,1)_100%)] ${
           manualLinkState
             ? 'cursor-crosshair'
             : 'cursor-grab active:cursor-grabbing'
-        } ${isFullscreen ? 'flex-1 min-h-[58dvh] md:min-h-0' : 'h-[470px] sm:h-[580px]'}`}
+        }`}
       >
         {/* Пользовательский фон с настройкой размера и блюра */}
         {effectiveBgImage && (
@@ -959,24 +817,26 @@ export default function LoreAtlasCanvas({
             </defs>
 
             {edgeGeometries.map((edge) => (
-              <g key={edge.id} style={{ opacity: edge.isDimmed ? 0.28 : 1 }}>
+              <g key={edge.id} style={{ opacity: edge.isDimmed ? 0.35 : 1 }}>
                 {/* Мягкое внешнее свечение линии */}
                 <path
                   d={edge.pathD}
                   fill="none"
-                  stroke={edge.isHighlighted ? '#fde047' : '#f59e0b'}
+                  stroke={edge.isHighlighted ? edgeColorObj.highlight : edgeColorObj.glow}
                   strokeWidth={edge.isHighlighted ? 7.5 : 4.8}
-                  strokeOpacity={edge.isHighlighted ? 0.36 : 0.18}
+                  strokeOpacity={edge.isHighlighted ? 0.38 : 0.18}
+                  strokeDasharray={edgeStyleObj.dashArray}
                   strokeLinecap="round"
                   vectorEffect="non-scaling-stroke"
                 />
-                {/* Сплошная контрастная линия связи */}
+                {/* Настраиваемая линия связи */}
                 <path
                   d={edge.pathD}
                   fill="none"
-                  stroke={edge.isHighlighted ? '#fef08a' : '#fbbf24'}
+                  stroke={edge.isHighlighted ? edgeColorObj.highlight : edgeColorObj.stroke}
                   strokeWidth={edge.isHighlighted ? 3.5 : 2.3}
-                  strokeOpacity={edge.isHighlighted ? 0.98 : 0.8}
+                  strokeOpacity={edge.isHighlighted ? 0.98 : 0.82}
+                  strokeDasharray={edgeStyleObj.dashArray}
                   strokeLinecap="round"
                   vectorEffect="non-scaling-stroke"
                   filter={edge.isHighlighted ? 'url(#atlas-line-glow)' : undefined}
@@ -1059,7 +919,8 @@ export default function LoreAtlasCanvas({
               const isManualLinkSource = manualLinkState?.sourceId === item.id;
               const isManualLinkTarget = manualLinkState?.hoverTargetId === item.id;
               const isNeighbor = focusNeighbors.has(item.id);
-              const isDimmed = Boolean(focusId) && !isNeighbor && !manualLinkState;
+              const isHighlightedNeighbor =
+                Boolean(focusId) && isNeighbor && item.id !== focusId && !manualLinkState;
 
               const shapeObj =
                 ATLAS_NODE_SHAPES.find((s) => s.id === (item.atlasShape || 'circle')) ||
@@ -1069,11 +930,59 @@ export default function LoreAtlasCanvas({
               const leftPct = (pos.x / WORLD_WIDTH) * 100;
               const topPct = (pos.y / WORLD_HEIGHT) * 100;
               const flyoutToLeft = pos.x > WORLD_WIDTH * 0.66;
+              const iconFlyoutBelow = pos.y < 235;
+              const iconFlyoutAlign =
+                pos.x < 200
+                  ? 'left-0'
+                  : pos.x > WORLD_WIDTH - 200
+                  ? 'right-0'
+                  : 'left-1/2 -translate-x-1/2';
               const showNodeActions =
+                activeActionsNodeId === item.id &&
                 isSelected &&
-                canEdit &&
+                canActuallyEdit &&
                 !manualLinkState;
-              const isShapeFlyoutOpen = openShapeMenuNodeId === item.id && isSelected && canEdit;
+              const isShapeFlyoutOpen =
+                openShapeMenuNodeId === item.id &&
+                activeActionsNodeId === item.id &&
+                isSelected &&
+                canActuallyEdit;
+              const isIconFlyoutOpen =
+                openIconMenuNodeId === item.id &&
+                activeActionsNodeId === item.id &&
+                isSelected &&
+                canActuallyEdit;
+
+              const NodeFallbackIcon = getAtlasEntryIconComponent(
+                item.atlasIcon,
+                item.category
+              );
+
+              const glowColor = isManualLinkTarget
+                ? 'rgba(254, 240, 138, 0.42)'
+                : isManualLinkSource || isSelected || isHighlightedNeighbor
+                ? 'rgba(251, 191, 36, 0.36)'
+                : isNpc
+                ? item.isMain
+                  ? 'rgba(56, 189, 248, 0.3)'
+                  : 'rgba(56, 189, 248, 0.22)'
+                : isEvent
+                ? item.isMain
+                  ? 'rgba(251, 191, 36, 0.3)'
+                  : 'rgba(251, 191, 36, 0.22)'
+                : item.isMain
+                ? 'rgba(52, 211, 153, 0.3)'
+                : 'rgba(52, 211, 153, 0.22)';
+
+              const glowMidColor = isManualLinkTarget
+                ? 'rgba(254, 240, 138, 0.16)'
+                : isManualLinkSource || isSelected || isHighlightedNeighbor
+                ? 'rgba(251, 191, 36, 0.13)'
+                : isNpc
+                ? 'rgba(56, 189, 248, 0.08)'
+                : isEvent
+                ? 'rgba(251, 191, 36, 0.08)'
+                : 'rgba(52, 211, 153, 0.08)';
 
               const ringClass = isManualLinkTarget
                 ? 'border-amber-200 ring-4 ring-amber-300/75 shadow-xl shadow-amber-400/50'
@@ -1081,6 +990,8 @@ export default function LoreAtlasCanvas({
                 ? 'border-amber-300 ring-4 ring-amber-400/55 shadow-lg shadow-amber-500/40'
                 : isSelected
                 ? 'border-amber-400 ring-4 ring-amber-500/35 shadow-xl shadow-amber-500/30'
+                : isHighlightedNeighbor
+                ? 'border-amber-300 ring-2 ring-amber-400/55 shadow-lg shadow-amber-500/25'
                 : isNpc
                 ? 'border-sky-400/80 hover:border-sky-300'
                 : isEvent
@@ -1089,7 +1000,7 @@ export default function LoreAtlasCanvas({
 
               const polyStrokeColor = isManualLinkTarget
                 ? '#fef08a'
-                : isManualLinkSource || isSelected
+                : isManualLinkSource || isSelected || isHighlightedNeighbor
                 ? '#fbbf24'
                 : isNpc
                 ? '#38bdf8'
@@ -1107,23 +1018,123 @@ export default function LoreAtlasCanvas({
                     left: `${leftPct}%`,
                     top: `${topPct}%`,
                     transform: 'translate(-50%, -50%)',
-                    opacity: isDimmed ? 0.35 : 1,
-                    zIndex: isShapeFlyoutOpen ? 40 : isSelected || isManualLinkTarget ? 30 : 10
+                    opacity: 1,
+                    zIndex:
+                      isShapeFlyoutOpen || isIconFlyoutOpen
+                        ? 40
+                        : isSelected || isManualLinkTarget || isHighlightedNeighbor
+                        ? 30
+                        : 10
                   }}
-                  className="absolute pointer-events-auto cursor-pointer flex flex-col items-center group transition-opacity duration-200"
+                  className="absolute pointer-events-auto cursor-pointer flex items-center justify-center group transition-opacity duration-200"
                 >
                   <div className="relative flex items-center justify-center">
+                    {/* Лёгкое фоновое свечение за каждой иконкой записи */}
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        width: `${Math.round(sizePx * 1.75)}px`,
+                        height: `${Math.round(sizePx * 1.75)}px`,
+                        background: `radial-gradient(circle, ${glowColor} 0%, ${glowMidColor} 45%, transparent 74%)`
+                      }}
+                      className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none transition-transform duration-200 group-hover:scale-110"
+                    />
+
                     {/* Всплывающая кнопка «Связать» слева от выбранной записи */}
                     {showNodeActions && (
                       <button
                         type="button"
                         onPointerDown={(e) => handleStartManualLink(e, item, pos)}
                         onClick={(e) => e.stopPropagation()}
-                        className="absolute -left-9 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-slate-900/95 hover:bg-amber-500 border border-amber-400/70 text-amber-300 hover:text-slate-950 flex items-center justify-center shadow-lg transition-all hover:scale-110 z-20 cursor-crosshair"
+                        className="absolute -left-9 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-slate-900/95 hover:bg-amber-500/30 border border-amber-400/70 hover:border-amber-400 text-amber-300 hover:text-amber-200 flex items-center justify-center shadow-lg transition-all hover:scale-110 z-20 cursor-crosshair"
                         title="Зажмите и проведите линию к другой записи (или нажмите и выберите цель)"
                       >
                         <Link2 className="w-3.5 h-3.5" />
                       </button>
+                    )}
+
+                    {/* Всплывающая кнопка «Иконка» сверху */}
+                    {showNodeActions && onUpdateEntryIcon && (
+                      <div
+                        className="absolute -top-9 left-1/2 -translate-x-1/2 z-30"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpenShapeMenuNodeId('');
+                            setOpenIconMenuNodeId((prev) =>
+                              prev === item.id ? '' : item.id
+                            );
+                          }}
+                          className={`w-7 h-7 rounded-full border flex items-center justify-center shadow-lg transition-all hover:scale-110 ${
+                            isIconFlyoutOpen
+                              ? 'bg-amber-500/30 border-amber-400 text-amber-200 scale-110'
+                              : 'bg-slate-900/95 hover:bg-amber-500/30 border-amber-400/70 hover:border-amber-400 text-amber-300 hover:text-amber-200'
+                          }`}
+                          title="Выбрать иконку записи"
+                        >
+                          <NodeFallbackIcon className="w-3.5 h-3.5" />
+                        </button>
+
+                        {isIconFlyoutOpen && (
+                          <div
+                            data-atlas-overlay="true"
+                            onPointerDown={(e) => e.stopPropagation()}
+                            className={`absolute ${
+                              iconFlyoutBelow ? 'top-full mt-2' : 'bottom-full mb-2'
+                            } ${iconFlyoutAlign} w-64 bg-slate-900/95 backdrop-blur-xl border border-amber-500/45 rounded-2xl p-2.5 shadow-2xl z-50 space-y-2`}
+                          >
+                            <div className="flex items-center justify-between px-0.5">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300/90">
+                                Иконка записи
+                              </span>
+                              <button
+                                type="button"
+                                onClick={async (e) => {
+                                  e.stopPropagation();
+                                  await onUpdateEntryIcon(item.id, '');
+                                  setOpenIconMenuNodeId('');
+                                }}
+                                className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold border transition-colors ${
+                                  !item.atlasIcon
+                                    ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                                    : 'bg-slate-950/80 border-slate-700 text-slate-300 hover:border-amber-500/40 hover:text-amber-300'
+                                }`}
+                                title="Иконка по категории записи"
+                              >
+                                Авто
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-6 gap-1">
+                              {ATLAS_ENTRY_ICONS.map(({ id: iconId, label, Icon }) => {
+                                const active = item.atlasIcon === iconId;
+                                return (
+                                  <button
+                                    key={iconId}
+                                    type="button"
+                                    onClick={async (e) => {
+                                      e.stopPropagation();
+                                      await onUpdateEntryIcon(item.id, iconId);
+                                      setOpenIconMenuNodeId('');
+                                    }}
+                                    title={label}
+                                    className={`h-8 rounded-xl border flex items-center justify-center transition-all ${
+                                      active
+                                        ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                                        : 'bg-slate-950/90 border-slate-800 text-slate-300 hover:border-amber-500/50 hover:text-amber-300'
+                                    }`}
+                                  >
+                                    <Icon className="w-4 h-4" />
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     )}
 
                     {/* Всплывающая кнопка «Форма» справа от выбранной записи + выплывающий в сторону список форм */}
@@ -1137,14 +1148,15 @@ export default function LoreAtlasCanvas({
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
+                            setOpenIconMenuNodeId('');
                             setOpenShapeMenuNodeId((prev) =>
                               prev === item.id ? '' : item.id
                             );
                           }}
                           className={`w-7 h-7 rounded-full border flex items-center justify-center shadow-lg transition-all hover:scale-110 ${
                             isShapeFlyoutOpen
-                              ? 'bg-amber-500 border-amber-300 text-slate-950 scale-110'
-                              : 'bg-slate-900/95 hover:bg-amber-500 border-amber-400/70 text-amber-300 hover:text-slate-950'
+                              ? 'bg-amber-500/30 border-amber-400 text-amber-200 scale-110'
+                              : 'bg-slate-900/95 hover:bg-amber-500/30 border-amber-400/70 hover:border-amber-400 text-amber-300 hover:text-amber-200'
                           }`}
                           title="Выбрать форму записи на атласе"
                         >
@@ -1156,8 +1168,8 @@ export default function LoreAtlasCanvas({
 
                         {isShapeFlyoutOpen && (
                           <div
+                            data-atlas-overlay="true"
                             onPointerDown={(e) => e.stopPropagation()}
-                            onWheel={(e) => e.stopPropagation()}
                             className={`absolute top-1/2 -translate-y-1/2 ${
                               flyoutToLeft ? 'right-full mr-2' : 'left-full ml-2'
                             } w-52 bg-slate-900/95 backdrop-blur-xl border border-amber-500/45 rounded-2xl p-2 shadow-2xl z-50 space-y-1.5`}
@@ -1212,7 +1224,7 @@ export default function LoreAtlasCanvas({
                             : 'drop-shadow(0 6px 12px rgba(2,6,23,0.7))'
                           : undefined
                       }}
-                      className={`relative transition-transform duration-150 ${
+                      className={`relative z-10 transition-transform duration-150 ${
                         isManualLinkTarget ? 'scale-110' : 'group-hover:scale-105'
                       }`}
                     >
@@ -1222,20 +1234,15 @@ export default function LoreAtlasCanvas({
                             style={{ clipPath: shapeObj.clipPath }}
                             className="w-full h-full bg-slate-900 overflow-hidden flex items-center justify-center"
                           >
-                            {item.image ? (
-                              <img
-                                src={item.image}
-                                alt={item.name}
-                                draggable={false}
-                                className="w-full h-full object-cover pointer-events-none"
-                              />
-                            ) : isNpc ? (
-                              <Users className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} text-sky-400`} />
-                            ) : isEvent ? (
-                              <Scroll className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} text-amber-400`} />
-                            ) : (
-                              <Compass className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} text-emerald-400`} />
-                            )}
+                            <NodeFallbackIcon
+                              className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} ${
+                                isNpc
+                                  ? 'text-sky-400'
+                                  : isEvent
+                                  ? 'text-amber-400'
+                                  : 'text-emerald-400'
+                              }`}
+                            />
                           </div>
                           <svg
                             viewBox="0 0 100 100"
@@ -1268,20 +1275,15 @@ export default function LoreAtlasCanvas({
                           style={{ borderRadius: shapeObj.borderRadius }}
                           className={`w-full h-full border-2 bg-slate-900 overflow-hidden flex items-center justify-center shadow-lg ${ringClass}`}
                         >
-                          {item.image ? (
-                            <img
-                              src={item.image}
-                              alt={item.name}
-                              draggable={false}
-                              className="w-full h-full object-cover pointer-events-none"
-                            />
-                          ) : isNpc ? (
-                            <Users className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} text-sky-400`} />
-                          ) : isEvent ? (
-                            <Scroll className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} text-amber-400`} />
-                          ) : (
-                            <Compass className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} text-emerald-400`} />
-                          )}
+                          <NodeFallbackIcon
+                            className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} ${
+                              isNpc
+                                ? 'text-sky-400'
+                                : isEvent
+                                ? 'text-amber-400'
+                                : 'text-emerald-400'
+                            }`}
+                          />
                         </div>
                       )}
 
@@ -1290,16 +1292,16 @@ export default function LoreAtlasCanvas({
                           title="Главная запись"
                           className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-500 text-slate-950 flex items-center justify-center shadow z-10"
                         >
-                          <Sparkles className="w-3 h-3" />
+                          <Star className="w-3 h-3 fill-slate-950 text-slate-950" />
                         </span>
                       )}
                     </div>
                   </div>
 
                   <div
-                    className={`mt-1.5 px-2 py-0.5 rounded-md text-center max-w-[130px] truncate transition-colors ${
+                    className={`absolute top-full mt-1.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md text-center max-w-[130px] truncate transition-colors pointer-events-none ${
                       isSelected
-                        ? 'bg-amber-500 text-slate-950 font-bold text-[11px] shadow'
+                        ? 'bg-amber-500 text-slate-950 font-bold text-[10px] shadow'
                         : 'bg-slate-950/85 border border-slate-800/80 text-slate-200 font-semibold text-[10px]'
                     }`}
                   >
@@ -1311,20 +1313,483 @@ export default function LoreAtlasCanvas({
           </div>
         </div>
 
-        {/* Слот инспектора выбранной записи в полноэкранном режиме */}
-        {isFullscreen && fullscreenInspector}
+        {entries.length === 0 && (
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10 px-4">
+            <div className="bg-slate-950/75 backdrop-blur-md border border-amber-500/25 rounded-2xl px-5 py-3 text-center shadow-xl">
+              <p className="text-xs sm:text-sm font-semibold text-slate-300">
+                {allEntries.length === 0
+                  ? 'В летописи пока нет записей для отображения на атласе'
+                  : 'По текущему фильтру или запросу записей не найдено'}
+              </p>
+            </div>
+          </div>
+        )}
 
-        {/* Подсказка снизу */}
-        <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between pointer-events-none text-[10px] z-10 text-slate-400/90">
-          <span className="px-2 py-1 rounded-lg border bg-slate-950/80 border-slate-800/80">
-            {manualLinkState
-              ? 'Проведите линию к другой записи и отпустите (или кликните по ней)'
-              : 'Клик — выбрать запись, связать или изменить форму · Тяните для расстановки'}
-          </span>
-          <span className="hidden sm:inline px-2 py-1 rounded-lg border bg-slate-950/80 border-slate-800/80">
-            Связей на атласе: {edges.length}
-          </span>
+        {/* Левый верхний угол: кнопка режима редактирования для Мастера */}
+        {isDM && onToggleEditMode && (
+          <div className="absolute top-3 left-3 z-20 pointer-events-none">
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                setBgPopoverOpen(false);
+                setEdgePopoverOpen(false);
+                setOpenShapeMenuNodeId('');
+                setOpenIconMenuNodeId('');
+                if (isEditMode) {
+                  setActiveActionsNodeId('');
+                  setClickLinkSourceId('');
+                  setManualLinkState(null);
+                }
+                onToggleEditMode();
+              }}
+              title={
+                isEditMode
+                  ? 'Завершить редактирование атласа'
+                  : 'Режим редактирования атласа'
+              }
+              aria-label="Режим редактирования атласа"
+              className={`pointer-events-auto w-8 h-8 rounded-xl border flex items-center justify-center shadow-lg transition-all ${
+                isEditMode
+                  ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-amber-500/15'
+                  : 'bg-slate-900/95 hover:bg-slate-800 border-slate-700/90 text-amber-400 hover:text-amber-300'
+              }`}
+            >
+              <Edit3 className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Верхний центр: закреплённый поиск по хронике с мягким свечением на фоне */}
+        {onSearchChange && (
+          <div
+            data-atlas-overlay="true"
+            onPointerDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            className="absolute top-3 left-1/2 -translate-x-1/2 z-20 w-52 sm:w-72 max-w-[calc(100%-6.5rem)]"
+          >
+            <div
+              aria-hidden="true"
+              className="absolute -inset-2 rounded-2xl bg-amber-400/20 blur-xl opacity-85 pointer-events-none"
+            />
+            <div className="relative flex items-center">
+              <Search className="w-3.5 h-3.5 text-amber-300/80 absolute left-3 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Поиск по хронике..."
+                value={searchQuery}
+                onChange={(e) => onSearchChange(e.target.value)}
+                className="w-full pl-8 pr-8 py-1.5 rounded-xl bg-slate-950/85 backdrop-blur-md border border-amber-500/35 text-xs text-slate-100 placeholder:text-slate-400 shadow-[0_0_24px_rgba(245,158,11,0.18)] focus:outline-none focus:border-amber-400 transition-colors"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => onSearchChange('')}
+                  title="Очистить поиск"
+                  aria-label="Очистить поиск"
+                  className="absolute right-2 p-0.5 rounded-md text-slate-400 hover:text-amber-300 transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Нижний центр: прозрачный кликабельный сортировщик по категориям (совмещён с подсказками) + латинский девиз */}
+        <div
+          data-atlas-overlay="true"
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          className="absolute bottom-14 sm:bottom-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1 max-w-[calc(100%-1.5rem)]"
+        >
+          <div className="flex flex-wrap items-center justify-center gap-x-2.5 sm:gap-x-3.5 gap-y-1">
+            {[
+              {
+                id: 'all',
+                label: 'Все',
+                dotClass: 'bg-gradient-to-br from-sky-400 via-amber-400 to-emerald-400',
+                activeTextClass: 'text-white'
+              },
+              {
+                id: 'npc',
+                label: 'NPC',
+                dotClass: 'bg-sky-400',
+                activeTextClass: 'text-sky-300'
+              },
+              {
+                id: 'event',
+                label: 'События',
+                dotClass: 'bg-amber-400',
+                activeTextClass: 'text-amber-300'
+              },
+              {
+                id: 'location',
+                label: 'Локации',
+                dotClass: 'bg-emerald-400',
+                activeTextClass: 'text-emerald-300'
+              },
+              {
+                id: 'main',
+                label: 'Главные записи',
+                isStar: true,
+                activeTextClass: 'text-amber-300'
+              }
+            ].map((cat) => {
+              const isActive = categoryFilter === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => onCategoryFilterChange?.(cat.id)}
+                  className={`px-1 py-0.5 bg-transparent flex items-center gap-1.5 text-[11px] font-semibold transition-colors drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)] ${
+                    isActive
+                      ? `${cat.activeTextClass} opacity-100`
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {cat.isStar ? (
+                    <Star
+                      className={`w-2.5 h-2.5 fill-amber-400 text-amber-400 shrink-0 ${
+                        isActive ? 'opacity-100' : 'opacity-80'
+                      }`}
+                    />
+                  ) : (
+                    <span
+                      className={`w-2 h-2 rounded-full inline-block shrink-0 shadow-sm ${
+                        cat.dotClass
+                      } ${isActive ? 'ring-1 ring-white/45 opacity-100' : 'opacity-80'}`}
+                    />
+                  )}
+                  <span>{cat.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-xs sm:text-sm font-serif uppercase tracking-wider text-slate-300/80 text-center pointer-events-none select-none drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+            VERBA VOLANT, SCRIPTA MANENT
+          </p>
         </div>
+
+        {/* Слот инспектора выбранной записи поверх атласа */}
+        {fullscreenInspector}
+
+        {/* Панель зума в левом нижнем углу + настройки фона и линий связей (только в режиме редактирования Мастера) */}
+        <div
+          data-atlas-overlay="true"
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          className="absolute bottom-3 left-3 z-30 flex items-center gap-1 bg-slate-900/95 border border-slate-700/90 p-1 rounded-xl shadow-lg"
+        >
+          <button
+            type="button"
+            onClick={() =>
+              setZoom((z) => Math.max(MIN_ZOOM, Number((z - 0.1).toFixed(2))))
+            }
+            className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-amber-400 transition-colors"
+            title="Отдалить"
+          >
+            <ZoomOut className="w-3.5 h-3.5" />
+          </button>
+          <span className="px-1.5 font-mono text-[11px] font-bold text-slate-200 min-w-[44px] text-center tabular-nums">
+            {Math.round(zoom * 100)}%
+          </span>
+          <button
+            type="button"
+            onClick={() =>
+              setZoom((z) => Math.min(MAX_ZOOM, Number((z + 0.1).toFixed(2))))
+            }
+            className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-amber-400 transition-colors"
+            title="Приблизить"
+          >
+            <ZoomIn className="w-3.5 h-3.5" />
+          </button>
+          <div className="w-px h-4 bg-slate-800 mx-0.5" />
+          <button
+            type="button"
+            onClick={handleResetView}
+            className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-amber-400 active:bg-amber-500/20 active:text-amber-300 transition-colors"
+            title="Сбросить масштаб и позицию"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+          </button>
+
+          {canActuallyEdit && (onUpdateAtlasBg || onUpdateAtlasStyle) && (
+            <div className="flex items-center gap-0.5 border-l border-slate-800 ml-0.5 pl-1">
+              {onUpdateAtlasBg && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEdgePopoverOpen(false);
+                    setBgPopoverOpen((prev) => !prev);
+                  }}
+                  className={`p-1.5 rounded-lg transition-colors ${
+                    bgPopoverOpen
+                      ? 'bg-amber-500/20 text-amber-300'
+                      : 'hover:bg-slate-800 text-slate-300 hover:text-amber-400 active:bg-amber-500/20 active:text-amber-300'
+                  }`}
+                  title="Загрузить и настроить фоновую картинку атласа"
+                >
+                  <ImageIcon className="w-3.5 h-3.5" />
+                </button>
+              )}
+              {onUpdateAtlasStyle && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBgPopoverOpen(false);
+                    setEdgePopoverOpen((prev) => !prev);
+                  }}
+                  className={`p-1.5 rounded-lg transition-colors ${
+                    edgePopoverOpen
+                      ? 'bg-amber-500/20 text-amber-300'
+                      : 'hover:bg-slate-800 text-slate-300 hover:text-amber-400 active:bg-amber-500/20 active:text-amber-300'
+                  }`}
+                  title="Настроить линии связей (стиль и цвет)"
+                >
+                  <Spline className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+
+          {canActuallyEdit && onUpdateAtlasStyle && edgePopoverOpen && (
+            <div className="absolute left-0 bottom-full mb-2 w-72 sm:w-80 max-w-[calc(100vw-2rem)] bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 rounded-2xl p-3.5 shadow-2xl z-50 space-y-3">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+                <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                  <Spline className="w-3.5 h-3.5" /> Отображение связей
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setEdgePopoverOpen(false)}
+                  className="text-slate-400 hover:text-white"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-semibold text-slate-300 block">
+                  Вид линии
+                </span>
+                <div className="grid grid-cols-1 gap-1">
+                  {ATLAS_EDGE_STYLES.map((styleOpt) => {
+                    const active = edgeStyleObj.id === styleOpt.id;
+                    return (
+                      <button
+                        key={styleOpt.id}
+                        type="button"
+                        onClick={() =>
+                          onUpdateAtlasStyle({ edgeStyle: styleOpt.id })
+                        }
+                        className={`px-2.5 py-1.5 rounded-xl border flex items-center justify-between gap-3 text-xs font-semibold transition-all ${
+                          active
+                            ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                            : 'bg-slate-950/90 border-slate-800 text-slate-300 hover:border-slate-700'
+                        }`}
+                      >
+                        <span className="truncate">{styleOpt.label}</span>
+                        <svg
+                          viewBox="0 0 80 12"
+                          className="w-20 h-3 shrink-0"
+                          aria-hidden="true"
+                        >
+                          <line
+                            x1="2"
+                            y1="6"
+                            x2="78"
+                            y2="6"
+                            stroke={edgeColorObj.stroke}
+                            strokeWidth="2.5"
+                            strokeDasharray={styleOpt.dashArray}
+                            strokeLinecap="round"
+                          />
+                        </svg>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
+                <span className="text-[11px] font-semibold text-slate-300 block">
+                  Цвет связей
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {ATLAS_EDGE_COLORS.map((cOpt) => {
+                    const active = atlasEdgeColor === cOpt.id || (!atlasEdgeColor && cOpt.id === 'amber');
+                    return (
+                      <button
+                        key={cOpt.id}
+                        type="button"
+                        title={cOpt.label}
+                        onClick={() =>
+                          onUpdateAtlasStyle({ edgeColor: cOpt.id })
+                        }
+                        className={`w-6 h-6 rounded-full border-2 transition-transform ${
+                          active
+                            ? 'border-white scale-110 ring-2 ring-amber-400/50'
+                            : 'border-slate-700 hover:scale-105'
+                        }`}
+                        style={{ backgroundColor: cOpt.stroke }}
+                      />
+                    );
+                  })}
+                  <label
+                    title="Выбрать свой цвет"
+                    className={`w-6 h-6 rounded-full border-2 cursor-pointer flex items-center justify-center overflow-hidden transition-transform ${
+                      typeof atlasEdgeColor === 'string' && atlasEdgeColor.startsWith('#')
+                        ? 'border-white scale-110 ring-2 ring-amber-400/50'
+                        : 'border-slate-600 hover:scale-105'
+                    }`}
+                    style={{
+                      background:
+                        typeof atlasEdgeColor === 'string' && atlasEdgeColor.startsWith('#')
+                          ? atlasEdgeColor
+                          : 'conic-gradient(#fbbf24, #fb7185, #c084fc, #38bdf8, #34d399, #fbbf24)'
+                    }}
+                  >
+                    <input
+                      type="color"
+                      value={edgeColorObj.stroke}
+                      onChange={(e) =>
+                        onUpdateAtlasStyle({ edgeColor: e.target.value })
+                      }
+                      className="opacity-0 w-0 h-0 absolute"
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {canActuallyEdit && onUpdateAtlasBg && bgPopoverOpen && (
+            <div className="absolute left-0 bottom-full mb-2 w-72 sm:w-80 max-w-[calc(100vw-2rem)] bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 rounded-2xl p-3.5 shadow-2xl z-50 space-y-3">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+                <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                  <ImageIcon className="w-3.5 h-3.5" /> Фон атласа связей
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setBgPopoverOpen(false)}
+                  className="text-slate-400 hover:text-white"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <label className="flex-1 px-3 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 hover:border-amber-500/50 text-xs font-semibold text-amber-300 flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{effectiveBgImage ? 'Сменить картинку' : 'Загрузить картинку'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleBgFileUpload}
+                    className="hidden"
+                  />
+                </label>
+                {effectiveBgImage && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      commitBgImmediate({ image: '', size: 100, blur: 0 })
+                    }
+                    className="p-2 rounded-xl bg-slate-950 hover:bg-rose-950/70 border border-slate-700 hover:border-rose-500/40 text-slate-400 hover:text-rose-300 transition-colors"
+                    title="Убрать фон"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <input
+                type="text"
+                placeholder="Или вставьте URL изображения..."
+                value={effectiveBgImage?.startsWith('data:') ? '' : effectiveBgImage || ''}
+                onChange={(e) => scheduleBgCommit({ image: e.target.value })}
+                className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-amber-500"
+              />
+
+              {effectiveBgImage && (
+                <div className="space-y-2.5 pt-1 border-t border-slate-800/80 text-[11px]">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-300 font-semibold">Размер фона</span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-amber-300">
+                          {Math.round(effectiveBgSize)}%
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => commitBgImmediate({ size: 100 })}
+                          className="text-[10px] text-slate-400 hover:text-amber-300"
+                        >
+                          100%
+                        </button>
+                      </div>
+                    </div>
+                    <input
+                      type="range"
+                      min={25}
+                      max={250}
+                      step={5}
+                      value={effectiveBgSize}
+                      onChange={(e) =>
+                        scheduleBgCommit({ size: parseInt(e.target.value, 10) })
+                      }
+                      className="w-full h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-300 font-semibold">Размытие (блюр)</span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-amber-300">
+                          {Math.round(effectiveBgBlur)} px
+                        </span>
+                        {effectiveBgBlur > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => commitBgImmediate({ blur: 0 })}
+                            className="text-[10px] text-slate-400 hover:text-amber-300"
+                          >
+                            0 px
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={24}
+                      step={1}
+                      value={effectiveBgBlur}
+                      onChange={(e) =>
+                        scheduleBgCommit({ blur: parseInt(e.target.value, 10) })
+                      }
+                      className="w-full h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {manualLinkState && (
+          <div className="hidden sm:block absolute bottom-3 right-3 pointer-events-none text-[10px] z-20 px-2.5 py-1 rounded-lg border bg-slate-950/85 border-amber-500/40 text-amber-200">
+            Проведите линию к другой записи и отпустите (или кликните по ней)
+          </div>
+        )}
       </div>
     </div>
   );

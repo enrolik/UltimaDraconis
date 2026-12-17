@@ -392,3 +392,38 @@ export const ATLAS_NODE_SHAPES = [
   }
 ];
 
+export const ATLAS_EDGE_STYLES = [
+  { id: 'solid', label: 'Сплошная', dashArray: undefined },
+  { id: 'dashed', label: 'Штрихованная', dashArray: '10 6' },
+  { id: 'dotted', label: 'Пунктирная', dashArray: '2 6' },
+  { id: 'dashdot', label: 'Штрих-пунктир', dashArray: '12 5 2 5' },
+  { id: 'longdash', label: 'Длинный штрих', dashArray: '18 9' }
+];
+
+export const ATLAS_EDGE_COLORS = [
+  { id: 'amber', label: 'Золотой', stroke: '#fbbf24', glow: '#f59e0b', highlight: '#fef08a' },
+  { id: 'sky', label: 'Небесный', stroke: '#38bdf8', glow: '#0284c7', highlight: '#bae6fd' },
+  { id: 'emerald', label: 'Изумрудный', stroke: '#34d399', glow: '#059669', highlight: '#a7f3d0' },
+  { id: 'rose', label: 'Алый', stroke: '#fb7185', glow: '#e11d48', highlight: '#fecdd3' },
+  { id: 'purple', label: 'Аметистовый', stroke: '#c084fc', glow: '#9333ea', highlight: '#e9d5ff' },
+  { id: 'orange', label: 'Огненный', stroke: '#fb923c', glow: '#ea580c', highlight: '#fed7aa' },
+  { id: 'slate', label: 'Серебряный', stroke: '#e2e8f0', glow: '#94a3b8', highlight: '#ffffff' }
+];
+
+export function resolveAtlasEdgeColor(colorValue) {
+  if (colorValue) {
+    const preset = ATLAS_EDGE_COLORS.find((c) => c.id === colorValue);
+    if (preset) return preset;
+    if (typeof colorValue === 'string' && colorValue.startsWith('#')) {
+      return {
+        id: colorValue,
+        label: 'Свой цвет',
+        stroke: colorValue,
+        glow: colorValue,
+        highlight: colorValue
+      };
+    }
+  }
+  return ATLAS_EDGE_COLORS[0];
+}
+

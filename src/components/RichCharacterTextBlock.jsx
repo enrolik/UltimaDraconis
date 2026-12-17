@@ -395,6 +395,61 @@ export default function RichCharacterTextBlock({
               scheduleDraftCommit(html);
             }
           }}
+          onPaste={(e) => {
+            e.preventDefault();
+            const clipboard = e.clipboardData;
+            let plainText = clipboard?.getData('text/plain') || '';
+            if (!plainText) {
+              const htmlData = clipboard?.getData('text/html') || '';
+              if (htmlData && typeof DOMParser !== 'undefined') {
+                const parsedDoc = new DOMParser().parseFromString(htmlData, 'text/html');
+                plainText = parsedDoc.body?.textContent || '';
+              }
+            }
+            const cleanText = String(plainText).replace(/\r\n?/g, '\n');
+            if (!cleanText) return;
+
+            const el = e.currentTarget;
+            let inserted = false;
+            try {
+              inserted = document.execCommand('insertText', false, cleanText);
+            } catch {}
+
+            if (!inserted) {
+              const sel = window.getSelection();
+              if (sel && sel.rangeCount > 0) {
+                const range = sel.getRangeAt(0);
+                if (el.contains(range.commonAncestorContainer)) {
+                  range.deleteContents();
+                  const frag = document.createDocumentFragment();
+                  const lines = cleanText.split('\n');
+                  let lastNode = null;
+                  lines.forEach((line, idx) => {
+                    if (idx > 0) {
+                      const br = document.createElement('br');
+                      frag.appendChild(br);
+                      lastNode = br;
+                    }
+                    if (line.length > 0) {
+                      const txt = document.createTextNode(line);
+                      frag.appendChild(txt);
+                      lastNode = txt;
+                    }
+                  });
+                  range.insertNode(frag);
+                  if (lastNode) {
+                    const nextRange = document.createRange();
+                    nextRange.setStartAfter(lastNode);
+                    nextRange.collapse(true);
+                    sel.removeAllRanges();
+                    sel.addRange(nextRange);
+                  }
+                }
+              }
+            }
+
+            scheduleDraftCommit(el.innerHTML);
+          }}
           onMouseUp={updateToolbarFromSelection}
           onKeyUp={updateToolbarFromSelection}
           onBlur={(e) => {

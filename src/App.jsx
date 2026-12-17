@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
@@ -37,10 +37,72 @@ import { createUniqueId, getNowTimestamp, rollDiceFormula } from './utils/dndHel
 import AuthGate, { AuthLoadingScreen } from './components/AuthGate.jsx';
 import DiceDrawer from './components/DiceDrawer.jsx';
 
-const CharacterSheetTab = lazy(() => import('./components/CharacterSheetTab.jsx'));
-const LoreChronicleTab = lazy(() => import('./components/LoreChronicleTab.jsx'));
-const BestiaryTab = lazy(() => import('./components/BestiaryTab.jsx'));
-const VttBattleTab = lazy(() => import('./components/VttBattleTab.jsx'));
+function lazyWithRetry(importer) {
+  return lazy(async () => {
+    const delays = [350, 900];
+    for (let attempt = 0; attempt <= delays.length; attempt++) {
+      try {
+        return await importer();
+      } catch (err) {
+        if (attempt >= delays.length) {
+          throw err;
+        }
+        await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
+      }
+    }
+    return importer();
+  });
+}
+
+class TabErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-[40vh] flex flex-col items-center justify-center gap-3 text-center px-4">
+          <div className="bg-slate-900/90 border border-amber-500/35 rounded-2xl p-6 max-w-md w-full space-y-3 shadow-xl">
+            <p className="text-sm font-bold text-amber-300">
+              Не удалось загрузить раздел
+            </p>
+            <p className="text-xs text-slate-400">
+              Соединение с сервером прервалось или приложение обновилось. Попробуйте загрузить раздел снова.
+            </p>
+            <div className="flex items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => this.setState({ hasError: false })}
+                className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-300 font-bold text-xs transition-colors"
+              >
+                Повторить
+              </button>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs border border-slate-700 transition-colors"
+              >
+                Обновить страницу
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const CharacterSheetTab = lazyWithRetry(() => import('./components/CharacterSheetTab.jsx'));
+const LoreChronicleTab = lazyWithRetry(() => import('./components/LoreChronicleTab.jsx'));
+const BestiaryTab = lazyWithRetry(() => import('./components/BestiaryTab.jsx'));
+const VttBattleTab = lazyWithRetry(() => import('./components/VttBattleTab.jsx'));
 
 function TabFallback() {
   return (
@@ -1124,7 +1186,11 @@ export default function App() {
           : 'min-h-screen font-serif bg-gradient-to-t from-slate-950 to-slate-900 text-slate-100 flex flex-col'
       }
     >
-      <header className="sticky top-0 z-40 bg-slate-950/90 backdrop-blur-md border-b border-amber-500/20 shadow-md shadow-slate-950/50">
+      <header
+        className={`${
+          activeTab === 'lore' ? 'relative' : 'sticky top-0'
+        } z-40 bg-slate-950/90 backdrop-blur-md border-b border-amber-500/20 shadow-md shadow-slate-950/50`}
+      >
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-1 flex flex-wrap md:flex-nowrap md:justify-between lg:grid lg:grid-cols-[1fr_auto_1fr] items-center justify-between gap-2 md:gap-3 lg:gap-4">
           <div className="flex items-center gap-2.5 shrink-0 lg:justify-self-start">
             <div className="w-16 h-16 rounded-xl bg-slate-900/5 overflow-hidden flex items-center justify-center shrink-0">
@@ -1151,10 +1217,10 @@ export default function App() {
                     if (tab.id !== 'lore') setAtlasFullscreen(false);
                     setActiveTab(tab.id);
                   }}
-                  className={`min-w-0 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-1 sm:px-2.5 py-1.5 sm:py-1 rounded-lg text-[10px] sm:text-xs font-semibold transition-all whitespace-nowrap ${
+                  className={`min-w-0 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-1 sm:px-2.5 py-1.5 sm:py-1 rounded-lg text-[10px] sm:text-xs font-semibold border transition-all whitespace-nowrap ${
                     active
-                      ? 'bg-amber-500 text-slate-950 shadow-sm shadow-amber-500/30'
-                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                      ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-sm shadow-amber-500/15'
+                      : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -1203,10 +1269,10 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => updateProfile({ role: 'player' })}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all ${
                         profile.role !== 'dm'
-                          ? 'bg-sky-500 text-slate-950 shadow-sm'
-                          : 'text-slate-400 hover:text-white'
+                          ? 'bg-sky-500/20 border-sky-400 text-sky-300 shadow-sm'
+                          : 'border-transparent text-slate-400 hover:text-white'
                       }`}
                     >
                       <User className="w-3.5 h-3.5" /> Игрок
@@ -1214,10 +1280,10 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => updateProfile({ role: 'dm' })}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all ${
                         profile.role === 'dm'
-                          ? 'bg-purple-500 text-white shadow-sm'
-                          : 'text-slate-400 hover:text-white'
+                          ? 'bg-purple-500/20 border-purple-400 text-purple-200 shadow-sm'
+                          : 'border-transparent text-slate-400 hover:text-white'
                       }`}
                     >
                       <Crown className="w-3.5 h-3.5" /> Мастер
@@ -1292,7 +1358,8 @@ export default function App() {
             : 'flex-1 max-w-7xl w-full mx-auto px-2 sm:px-6 pt-3 sm:pt-4 pb-6'
         }
       >
-        <Suspense fallback={<TabFallback />}>
+        <TabErrorBoundary key={activeTab}>
+          <Suspense fallback={<TabFallback />}>
               {activeTab === 'character' && (
                 <CharacterSheetTab
                   characters={characters}
@@ -1359,6 +1426,7 @@ export default function App() {
                 />
               )}
             </Suspense>
+        </TabErrorBoundary>
       </main>
 
       <DiceDrawer

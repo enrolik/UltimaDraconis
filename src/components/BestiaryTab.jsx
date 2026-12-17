@@ -177,7 +177,7 @@ export default function BestiaryTab({
 
           <button
             onClick={openCreateForm}
-            className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md shadow-amber-500/20 transition-all"
+            className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-300 font-bold text-xs flex items-center gap-1.5 shadow-md shadow-amber-500/15 transition-all"
           >
             <Plus className="w-4 h-4" /> Добавить
           </button>
@@ -584,7 +584,7 @@ export default function BestiaryTab({
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs"
+                className="px-5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-300 font-bold text-xs transition-colors"
               >
                 Сохранить существо
               </button>
@@ -762,7 +762,7 @@ export default function BestiaryTab({
                             onClick={() =>
                               onRoll(`${selectedMonster.name}: ${act.name} (Попадание)`, `1d20${act.bonus}`)
                             }
-                            className="px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500 hover:text-slate-950 font-mono text-xs font-bold transition-colors"
+                            className="px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 hover:border-amber-400 hover:text-amber-200 font-mono text-xs font-bold transition-colors"
                           >
                             Попадание {act.bonus}
                           </button>
@@ -772,7 +772,7 @@ export default function BestiaryTab({
                             onClick={() =>
                               onRoll(`${selectedMonster.name}: ${act.name} (Урон)`, act.damage)
                             }
-                            className="px-3 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 hover:bg-rose-500 hover:text-white font-mono text-xs font-bold transition-colors"
+                            className="px-3 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 hover:bg-rose-500/30 hover:border-rose-400 hover:text-rose-200 font-mono text-xs font-bold transition-colors"
                           >
                             Урон {act.damage}
                           </button>

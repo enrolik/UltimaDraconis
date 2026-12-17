@@ -116,7 +116,7 @@ export default function HeroSelectorModal({
               onClose();
             }}
             disabled={characters.length >= 10}
-            className="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-amber-500/20 transition-all"
+            className="w-full py-2.5 px-4 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 disabled:opacity-50 disabled:cursor-not-allowed text-amber-300 font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-amber-500/15 transition-all"
           >
             <Plus className="w-4 h-4" />
             <span>Новый герой ({characters.length}/10)</span>

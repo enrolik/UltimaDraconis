@@ -6,10 +6,14 @@ import {
 import {
   Image as ImageIcon, X, Shield, BookOpen, Edit3, Plus, Trash2,
   Upload, Scroll, Users, Compass, Search, Copy, EyeOff,
-  Link2, LayoutGrid, Network, Sparkles, ArrowRight, Maximize2, MapPin
+  Link2, LayoutGrid, Network, Star, ArrowRight, Maximize2, MapPin
 } from 'lucide-react';
 import { db, appId } from '../firebase.js';
 import { ABILITIES, ATLAS_NODE_SHAPES } from '../constants/dnd.js';
+import {
+  ATLAS_ENTRY_ICONS,
+  getAtlasEntryIconComponent
+} from '../constants/atlasIcons.js';
 import {
   compressImageFile, getModifier, formatMod, getProficiencyBonus, generateCode, getNowTimestamp
 } from '../utils/dndHelpers.js';
@@ -27,7 +31,6 @@ export default function LoreChronicleTab({
   activeWorldId,
   setActiveWorldId,
   loreEntries,
-  atlasFullscreen = false,
   setAtlasFullscreen,
   onRoll,
   showToast
@@ -58,6 +61,8 @@ export default function LoreChronicleTab({
   const [fullscreenInspectorOpen, setFullscreenInspectorOpen] = useState(false);
   const [tileDetailOpen, setTileDetailOpen] = useState(false);
   const [lightboxImage, setLightboxImage] = useState(null);
+  const [inspectorIconPickerOpen, setInspectorIconPickerOpen] = useState(false);
+  const [atlasEditMode, setAtlasEditMode] = useState(false);
 
   const [formState, setFormState] = useState({
     category: 'npc',
@@ -71,6 +76,7 @@ export default function LoreChronicleTab({
     dmSecret: '',
     isMain: false,
     atlasShape: 'circle',
+    atlasIcon: '',
     links: []
   });
 
@@ -159,7 +165,11 @@ export default function LoreChronicleTab({
   const filteredEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return loreEntries.filter((item) => {
-      if (categoryFilter !== 'all' && item.category !== categoryFilter) return false;
+      if (categoryFilter === 'main') {
+        if (!item.isMain) return false;
+      } else if (categoryFilter !== 'all' && item.category !== categoryFilter) {
+        return false;
+      }
       if (statusFilter !== 'all' && item.category === 'npc' && item.status !== statusFilter) return false;
       if (q) {
         const matchName = item.name?.toLowerCase().includes(q);
@@ -173,9 +183,7 @@ export default function LoreChronicleTab({
   }, [loreEntries, categoryFilter, statusFilter, searchQuery]);
 
   const selectedEntry =
-    filteredEntries.find((item) => item.id === selectedEntryId) ||
-    filteredEntries[0] ||
-    null;
+    filteredEntries.find((item) => item.id === selectedEntryId) || null;
 
   // Двунаправленные связи для выбранной записи (исходящие + входящие из других записей)
   const entryMap = useMemo(
@@ -236,7 +244,7 @@ export default function LoreChronicleTab({
   };
 
   const handleCreateQuickLink = async (sourceId, targetId, customLabel = '') => {
-    if (!user || !activeWorld || !sourceId || !targetId || sourceId === targetId) return;
+    if (!user || !activeWorld || !isDM || !sourceId || !targetId || sourceId === targetId) return;
     const sourceEntry = entryMap.get(sourceId);
     const targetEntry = entryMap.get(targetId);
     if (!sourceEntry || !targetEntry) return;
@@ -265,7 +273,7 @@ export default function LoreChronicleTab({
   };
 
   const handleRemoveLinkBetween = async (entryAId, entryBId) => {
-    if (!user || !activeWorld) return;
+    if (!user || !activeWorld || !isDM) return;
     const worldKey = activeWorld.code || activeWorld.id;
     const loreCol = collection(db, 'artifacts', appId, 'public', 'data', `lore_${worldKey}`);
     const entryA = entryMap.get(entryAId);
@@ -287,7 +295,7 @@ export default function LoreChronicleTab({
   };
 
   const handleToggleMainEntry = async (entry) => {
-    if (!user || !activeWorld || !entry) return;
+    if (!user || !activeWorld || !isDM || !entry) return;
     const worldKey = activeWorld.code || activeWorld.id;
     const loreCol = collection(db, 'artifacts', appId, 'public', 'data', `lore_${worldKey}`);
     await updateDoc(doc(loreCol, entry.id), {
@@ -298,7 +306,7 @@ export default function LoreChronicleTab({
   };
 
   const handleUpdateEntryShape = async (entryId, shapeId) => {
-    if (!user || !activeWorld || !entryId) return;
+    if (!user || !activeWorld || !isDM || !entryId) return;
     const worldKey = activeWorld.code || activeWorld.id;
     const loreCol = collection(db, 'artifacts', appId, 'public', 'data', `lore_${worldKey}`);
     await updateDoc(doc(loreCol, entryId), {
@@ -307,19 +315,31 @@ export default function LoreChronicleTab({
     });
   };
 
+  const handleUpdateEntryIcon = async (entryId, iconId) => {
+    if (!user || !activeWorld || !isDM || !entryId) return;
+    const worldKey = activeWorld.code || activeWorld.id;
+    const loreCol = collection(db, 'artifacts', appId, 'public', 'data', `lore_${worldKey}`);
+    await updateDoc(doc(loreCol, entryId), {
+      atlasIcon: iconId || '',
+      updatedAt: getNowTimestamp()
+    });
+  };
+
   const handleUpdateAtlasBg = async (patch) => {
-    if (!user || !activeWorld) return;
+    if (!user || !activeWorld || !isDM) return;
     const worldRef = doc(db, 'artifacts', appId, 'public', 'data', 'lore_worlds', activeWorld.id);
     const updates = {};
     if (patch.image !== undefined) updates.atlasBgImage = patch.image;
     if (patch.size !== undefined) updates.atlasBgSize = patch.size;
     if (patch.blur !== undefined) updates.atlasBgBlur = patch.blur;
+    if (patch.edgeStyle !== undefined) updates.atlasEdgeStyle = patch.edgeStyle;
+    if (patch.edgeColor !== undefined) updates.atlasEdgeColor = patch.edgeColor;
     if (Object.keys(updates).length === 0) return;
     await updateDoc(worldRef, updates);
   };
 
   const handleUpdateWorldMap = async (patch) => {
-    if (!user || !activeWorld) return;
+    if (!user || !activeWorld || !isDM) return;
     const worldRef = doc(db, 'artifacts', appId, 'public', 'data', 'lore_worlds', activeWorld.id);
     const updates = {};
     if (patch.worldMapImage !== undefined) updates.worldMapImage = patch.worldMapImage;
@@ -329,11 +349,12 @@ export default function LoreChronicleTab({
   };
 
   const openCreateModal = () => {
+    if (!isDM) return;
     setEditingEntry(null);
     setModalLinkTargetId('');
     setModalLinkLabel('');
     setFormState({
-      category: categoryFilter === 'all' ? 'npc' : categoryFilter,
+      category: categoryFilter === 'all' || categoryFilter === 'main' ? 'npc' : categoryFilter,
       name: '',
       image: '',
       origin: '',
@@ -342,14 +363,16 @@ export default function LoreChronicleTab({
       eraDate: '',
       description: '',
       dmSecret: '',
-      isMain: false,
+      isMain: categoryFilter === 'main',
       atlasShape: 'circle',
+      atlasIcon: '',
       links: []
     });
     setIsModalOpen(true);
   };
 
   const openEditModal = (entry) => {
+    if (!isDM) return;
     setEditingEntry(entry);
     setModalLinkTargetId('');
     setModalLinkLabel('');
@@ -365,6 +388,7 @@ export default function LoreChronicleTab({
       dmSecret: entry.dmSecret || '',
       isMain: Boolean(entry.isMain),
       atlasShape: entry.atlasShape || 'circle',
+      atlasIcon: entry.atlasIcon || '',
       links: Array.isArray(entry.links) ? entry.links : []
     });
     setIsModalOpen(true);
@@ -384,7 +408,7 @@ export default function LoreChronicleTab({
 
   const handleSaveEntry = async (e) => {
     e.preventDefault();
-    if (!user || !activeWorld || !formState.name.trim()) return;
+    if (!user || !activeWorld || !isDM || !formState.name.trim()) return;
     const worldKey = activeWorld.code || activeWorld.id;
     const loreCol = collection(db, 'artifacts', appId, 'public', 'data', `lore_${worldKey}`);
 
@@ -409,14 +433,14 @@ export default function LoreChronicleTab({
   };
 
   const handleDeleteEntry = async (id) => {
-    if (!user || !activeWorld) return;
+    if (!user || !activeWorld || !isDM) return;
     const worldKey = activeWorld.code || activeWorld.id;
     await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', `lore_${worldKey}`, id));
     if (selectedEntryId === id) {
       setSelectedEntryId('');
       setTileDetailOpen(false);
+      setFullscreenInspectorOpen(false);
     }
-    if (loreEntries.length <= 1) setAtlasFullscreen?.(false);
     showToast('Запись удалена из хроники');
   };
 
@@ -502,7 +526,7 @@ export default function LoreChronicleTab({
   }, [partyRosterOpen, isDM, activeWorldIdValue, activeWorldMemberCount, loadPartyPlayerSheets]);
 
   useEffect(() => {
-    if (!atlasFullscreen && !lightboxImage && !tileDetailOpen) return;
+    if (!fullscreenInspectorOpen && !lightboxImage && !tileDetailOpen) return;
     const onKeyDown = (e) => {
       if (e.key !== 'Escape') return;
       if (lightboxImage) {
@@ -513,13 +537,13 @@ export default function LoreChronicleTab({
         setTileDetailOpen(false);
         return;
       }
-      if (atlasFullscreen && !isModalOpen && !partyRosterOpen) {
-        setAtlasFullscreen?.(false);
+      if (fullscreenInspectorOpen && !isModalOpen && !partyRosterOpen) {
+        setFullscreenInspectorOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [atlasFullscreen, lightboxImage, tileDetailOpen, isModalOpen, partyRosterOpen, setAtlasFullscreen]);
+  }, [fullscreenInspectorOpen, lightboxImage, tileDetailOpen, isModalOpen, partyRosterOpen]);
 
   const inspectedChar =
     partyCharactersList.find((c) => c.id === inspectedCharId) || partyCharactersList[0] || null;
@@ -542,7 +566,7 @@ export default function LoreChronicleTab({
           {isDM ? (
             <button
               onClick={() => setIsCreatingWorld(!isCreatingWorld)}
-              className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-md shadow-amber-500/20"
+              className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-300 font-bold text-xs shadow-md shadow-amber-500/15 transition-colors"
             >
               <Plus className="w-4 h-4" /> Создать мир
             </button>
@@ -558,7 +582,7 @@ export default function LoreChronicleTab({
               />
               <button
                 type="submit"
-                className="px-3.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs"
+                className="px-3.5 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400 text-sky-300 font-bold text-xs transition-colors"
               >
                 Войти по коду
               </button>
@@ -599,7 +623,7 @@ export default function LoreChronicleTab({
               </button>
               <button
                 type="submit"
-                className="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs"
+                className="px-4 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-300 font-bold text-xs transition-colors"
               >
                 Создать мир
               </button>
@@ -680,7 +704,7 @@ export default function LoreChronicleTab({
                 <button
                   type="button"
                   onClick={handleConfirmDeleteWorld}
-                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white"
+                  className="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400 text-xs font-bold text-rose-200 transition-colors"
                 >
                   Удалить мир
                 </button>
@@ -692,167 +716,424 @@ export default function LoreChronicleTab({
     );
   }
 
-  const isAtlasFullscreenActive = viewMode === 'atlas' && atlasFullscreen && filteredEntries.length > 0;
-  const isEntryAuthor = (entry) =>
-    Boolean(entry?.authorId && (entry.authorId === actorUid || entry.authorId === user?.uid));
-  const canEditAtlas = isDM || loreEntries.some((item) => isEntryAuthor(item));
-  const canEditWorldMap = isDM || activeWorld.hostId === actorUid || canEditAtlas;
+  const isAtlasViewMode = viewMode === 'atlas';
+  const canEditAtlas = Boolean(isDM);
+  const isAtlasEditActive = Boolean(isDM && atlasEditMode);
+  const canEditWorldMap = Boolean(isDM);
 
-  const fullscreenInspectorNode =
-    isAtlasFullscreenActive && selectedEntry && fullscreenInspectorOpen ? (
-      <div
-        onPointerDown={(e) => e.stopPropagation()}
-        onMouseDown={(e) => e.stopPropagation()}
-        onWheel={(e) => e.stopPropagation()}
-        className="absolute top-3 right-3 bottom-12 w-80 sm:w-96 max-w-[calc(100%-1.5rem)] z-20 bg-slate-950/35 backdrop-blur-md border border-amber-500/35 rounded-2xl shadow-2xl flex flex-col overflow-hidden pointer-events-auto"
-      >
-        <div className="px-4 py-3 border-b border-slate-700/40 flex items-center justify-between gap-2 bg-slate-950/35">
-          <div className="min-w-0">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
-              {selectedEntry.category === 'npc'
-                ? 'Персонаж (NPC)'
-                : selectedEntry.category === 'event'
-                ? 'Событие'
-                : 'Локация'}
+  const atlasInspectorNode =
+    isAtlasViewMode && selectedEntry && fullscreenInspectorOpen ? (() => {
+      const isNpc = selectedEntry.category === 'npc';
+      const isEvent = selectedEntry.category === 'event';
+      const canModifyEntry = Boolean(isDM && atlasEditMode);
+      const availableLinkTargets = loreEntries.filter(
+        (item) => item.id !== selectedEntry.id && !connectedIdsSet.has(item.id)
+      );
+
+      return (
+        <div
+          data-atlas-overlay="true"
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          className="absolute top-3 right-3 bottom-3 w-80 sm:w-96 max-w-[calc(100%-1.5rem)] z-30 bg-slate-950/75 backdrop-blur-xl border border-amber-500/40 rounded-2xl shadow-2xl flex flex-col overflow-hidden pointer-events-auto"
+        >
+          <div className="px-4 py-3 border-b border-slate-700/50 flex items-start justify-between gap-2 bg-slate-950/55">
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider ${
+                    isNpc
+                      ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
+                      : isEvent
+                      ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                      : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                  }`}
+                >
+                  {isNpc ? 'Персонаж (NPC)' : isEvent ? 'Событие' : 'Локация'}
+                </span>
+
+                {selectedEntry.isMain && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[10px] font-semibold flex items-center gap-0.5">
+                    <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" /> Главная
+                  </span>
+                )}
+
+                {isNpc && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${
+                      selectedEntry.status === 'alive'
+                        ? 'bg-emerald-950/80 text-emerald-400 border border-emerald-500/30'
+                        : selectedEntry.status === 'dead'
+                        ? 'bg-rose-950/80 text-rose-400 border border-rose-500/30'
+                        : 'bg-slate-800 text-slate-400'
+                    }`}
+                  >
+                    {selectedEntry.status === 'alive'
+                      ? '● Жив'
+                      : selectedEntry.status === 'dead'
+                      ? '✝ Мертв'
+                      : '? Неизвестно'}
+                  </span>
+                )}
+
+                {selectedEntry.eraDate && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-slate-900 border border-slate-800 text-[10px] font-mono text-amber-300">
+                    {selectedEntry.eraDate}
+                  </span>
+                )}
+              </div>
+              <h4 className="text-sm sm:text-base font-extrabold text-slate-100 leading-snug break-words">
+                {selectedEntry.name}
+              </h4>
             </div>
-            <h4 className="text-sm font-extrabold text-slate-100 truncate">{selectedEntry.name}</h4>
-          </div>
-          <div className="flex items-center gap-1 shrink-0">
-            {(isDM || isEntryAuthor(selectedEntry)) && (
+
+            <div className="flex items-center gap-1 shrink-0">
+              {canModifyEntry && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleMainEntry(selectedEntry)}
+                    className={`p-1.5 rounded-lg border transition-colors ${
+                      selectedEntry.isMain
+                        ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                        : 'bg-slate-900/70 hover:bg-slate-800 border-slate-700/60 text-slate-400 hover:text-amber-300'
+                    }`}
+                    title={
+                      selectedEntry.isMain
+                        ? 'Убрать из главных записей'
+                        : 'Отметить как главную запись'
+                    }
+                  >
+                    <Star
+                      className={`w-3.5 h-3.5 ${
+                        selectedEntry.isMain ? 'fill-amber-400 text-amber-400' : ''
+                      }`}
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(selectedEntry)}
+                    className="p-1.5 rounded-lg bg-slate-900/70 hover:bg-slate-800 border border-slate-700/60 text-amber-300"
+                    title="Редактировать запись"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteEntry(selectedEntry.id)}
+                    className="p-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/35 text-rose-300"
+                    title="Удалить запись"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
               <button
                 type="button"
-                onClick={() => openEditModal(selectedEntry)}
-                className="p-1.5 rounded-lg bg-slate-900/60 hover:bg-slate-800/80 border border-slate-700/50 text-amber-300"
-                title="Редактировать запись"
+                onClick={() => setFullscreenInspectorOpen(false)}
+                className="p-1.5 rounded-lg bg-slate-900/70 hover:bg-slate-800 border border-slate-700/60 text-slate-300 hover:text-white"
+                title="Скрыть карточку"
               >
-                <Edit3 className="w-3.5 h-3.5" />
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-4 space-y-3.5 text-xs">
+            {selectedEntry.image && (
+              <button
+                type="button"
+                onClick={() =>
+                  setLightboxImage({
+                    src: selectedEntry.image,
+                    title: selectedEntry.name
+                  })
+                }
+                className="relative group w-full max-h-48 rounded-xl overflow-hidden border border-slate-700/60 bg-slate-950/60 block cursor-zoom-in"
+                title="Открыть картинку на весь экран"
+              >
+                <img
+                  src={selectedEntry.image}
+                  alt={selectedEntry.name}
+                  className="w-full h-full max-h-48 object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+                />
+                <span className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-slate-950/75 border border-amber-500/40 text-amber-300 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <Maximize2 className="w-3.5 h-3.5" />
+                </span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setFullscreenInspectorOpen(false)}
-              className="p-1.5 rounded-lg bg-slate-900/60 hover:bg-slate-800/80 border border-slate-700/50 text-slate-300 hover:text-white"
-              title="Скрыть карточку"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+
+            {canModifyEntry && (() => {
+              const ActiveIconComp = getAtlasEntryIconComponent(
+                selectedEntry.atlasIcon,
+                selectedEntry.category
+              );
+              const activeIconObj = ATLAS_ENTRY_ICONS.find(
+                (opt) => opt.id === selectedEntry.atlasIcon
+              );
+              return (
+                <div className="p-2.5 rounded-xl bg-slate-950/55 border border-slate-800/80 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${
+                          isNpc
+                            ? 'bg-sky-500/10 border-sky-500/30 text-sky-400'
+                            : isEvent
+                            ? 'bg-amber-500/10 border-amber-500/30 text-amber-400'
+                            : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                        }`}
+                      >
+                        <ActiveIconComp className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-[10px] uppercase tracking-wider font-bold text-slate-400">
+                          Иконка на атласе
+                        </div>
+                        <div className="text-[11px] font-semibold text-slate-200 truncate">
+                          {activeIconObj ? activeIconObj.label : 'Авто (по категории)'}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setInspectorIconPickerOpen((prev) => !prev)}
+                      className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-amber-500/45 text-[11px] font-semibold text-amber-300 transition-colors shrink-0"
+                    >
+                      {inspectorIconPickerOpen ? 'Скрыть' : 'Выбрать'}
+                    </button>
+                  </div>
+
+                  {inspectorIconPickerOpen && (
+                    <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+                      <div className="grid grid-cols-6 gap-1">
+                        {ATLAS_ENTRY_ICONS.map(({ id: iconId, label, Icon }) => {
+                          const active = selectedEntry.atlasIcon === iconId;
+                          return (
+                            <button
+                              key={iconId}
+                              type="button"
+                              onClick={async () => {
+                                await handleUpdateEntryIcon(selectedEntry.id, iconId);
+                                setInspectorIconPickerOpen(false);
+                              }}
+                              title={label}
+                              className={`h-8 rounded-lg border flex items-center justify-center transition-all ${
+                                active
+                                  ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                                  : 'bg-slate-900/90 border-slate-800 text-slate-300 hover:border-amber-500/50 hover:text-amber-300'
+                              }`}
+                            >
+                              <Icon className="w-4 h-4" />
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {selectedEntry.atlasIcon && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await handleUpdateEntryIcon(selectedEntry.id, '');
+                            setInspectorIconPickerOpen(false);
+                          }}
+                          className="w-full py-1 rounded-lg bg-slate-900/80 hover:bg-slate-800 border border-slate-800 text-[10px] font-semibold text-slate-400 hover:text-amber-300 transition-colors"
+                        >
+                          Сбросить на иконку по умолчанию
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            {(selectedEntry.origin || selectedEntry.faction) && (
+              <div className="flex flex-wrap gap-2.5 text-[11px] text-amber-300/90">
+                {selectedEntry.origin && (
+                  <span className="flex items-center gap-1">
+                    <Compass className="w-3 h-3" /> Откуда: {selectedEntry.origin}
+                  </span>
+                )}
+                {selectedEntry.faction && (
+                  <span className="flex items-center gap-1">
+                    <Shield className="w-3 h-3" /> Фракция: {selectedEntry.faction}
+                  </span>
+                )}
+              </div>
+            )}
+
+            <p className="text-slate-100 leading-relaxed whitespace-pre-line drop-shadow-sm">
+              {selectedEntry.description ? (
+                <DiceFormulaText
+                  text={selectedEntry.description}
+                  onRoll={onRoll}
+                  rollLabel={selectedEntry.name}
+                />
+              ) : (
+                'Подробное описание пока не добавлено.'
+              )}
+            </p>
+
+            <div className="p-3 rounded-xl bg-slate-950/50 border border-slate-800/70 space-y-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                <Link2 className="w-3 h-3" /> Связи в хронике ({selectedConnections.length})
+              </span>
+
+              {selectedConnections.length > 0 ? (
+                <div className="space-y-1.5">
+                  {selectedConnections.map(({ target, label }) => {
+                    const tNpc = target.category === 'npc';
+                    const tEvent = target.category === 'event';
+                    const TargetFallbackIcon = getAtlasEntryIconComponent(
+                      target.atlasIcon,
+                      target.category
+                    );
+                    return (
+                      <div
+                        key={target.id}
+                        className="flex items-center gap-1.5 p-1.5 rounded-xl bg-slate-900/55 border border-slate-800/80 hover:border-amber-500/45 transition-colors group"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleJumpToEntry(target.id);
+                            setFullscreenInspectorOpen(true);
+                          }}
+                          className="flex-1 min-w-0 flex items-center gap-2 text-left"
+                        >
+                          <div className="w-7 h-7 rounded-full bg-slate-950 border border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
+                            {target.image ? (
+                              <img
+                                src={target.image}
+                                alt={target.name}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <TargetFallbackIcon
+                                className={`w-3.5 h-3.5 ${
+                                  tNpc
+                                    ? 'text-sky-400'
+                                    : tEvent
+                                    ? 'text-amber-400'
+                                    : 'text-emerald-400'
+                                }`}
+                              />
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="font-semibold text-slate-100 group-hover:text-amber-300 truncate">
+                              {target.name}
+                            </div>
+                            <div className="text-[10px] text-slate-400 truncate">
+                              <span
+                                className={
+                                  tNpc
+                                    ? 'text-sky-400'
+                                    : tEvent
+                                    ? 'text-amber-400'
+                                    : 'text-emerald-400'
+                                }
+                              >
+                                {tNpc ? 'NPC' : tEvent ? 'Событие' : 'Локация'}
+                              </span>
+                              {label && <span className="text-amber-300/90"> · {label}</span>}
+                            </div>
+                          </div>
+                        </button>
+
+                        {canModifyEntry && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveLinkBetween(selectedEntry.id, target.id)}
+                            className="p-1 text-slate-500 hover:text-rose-400 shrink-0"
+                            title="Убрать связь"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-[11px] text-slate-500">
+                  Пока нет привязанных NPC, локаций или событий.
+                </p>
+              )}
+
+              {canModifyEntry && availableLinkTargets.length > 0 && (
+                <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+                  <select
+                    value={quickLinkTargetId}
+                    onChange={(e) => setQuickLinkTargetId(e.target.value)}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                  >
+                    <option value="">Привязать запись...</option>
+                    {availableLinkTargets.map((cand) => (
+                      <option key={cand.id} value={cand.id}>
+                        {cand.name} (
+                        {cand.category === 'npc'
+                          ? 'NPC'
+                          : cand.category === 'event'
+                          ? 'Событие'
+                          : 'Локация'}
+                        )
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      maxLength={28}
+                      placeholder="Роль (Хозяин, Квест...)"
+                      value={quickLinkLabel}
+                      onChange={(e) => setQuickLinkLabel(e.target.value)}
+                      className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                    />
+                    <button
+                      type="button"
+                      disabled={!quickLinkTargetId}
+                      onClick={async () => {
+                        await handleCreateQuickLink(
+                          selectedEntry.id,
+                          quickLinkTargetId,
+                          quickLinkLabel
+                        );
+                        setQuickLinkTargetId('');
+                        setQuickLinkLabel('');
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 disabled:bg-slate-800 disabled:border-slate-700 disabled:text-slate-500 text-amber-300 font-bold text-xs flex items-center gap-1 shrink-0 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Связать
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {selectedEntry.dmSecret && canModifyEntry && (
+              <div className="p-2.5 rounded-xl bg-purple-950/45 border border-purple-500/35 space-y-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-purple-300 flex items-center gap-1">
+                  <EyeOff className="w-3 h-3" /> Тайна Мастера
+                </span>
+                <p className="text-[11px] text-purple-100/90 whitespace-pre-line">
+                  {selectedEntry.dmSecret}
+                </p>
+              </div>
+            )}
+
+            <div className="pt-2 border-t border-slate-800/70 text-[11px] text-slate-400">
+              Летописец: {selectedEntry.authorName || 'Мастер'}
+            </div>
           </div>
         </div>
-
-        <div className="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
-          {selectedEntry.image && (
-            <button
-              type="button"
-              onClick={() =>
-                setLightboxImage({
-                  src: selectedEntry.image,
-                  title: selectedEntry.name
-                })
-              }
-              className="relative group w-full max-h-44 rounded-xl overflow-hidden border border-slate-700/60 bg-slate-950/50 block cursor-zoom-in"
-              title="Открыть картинку на весь экран"
-            >
-              <img
-                src={selectedEntry.image}
-                alt={selectedEntry.name}
-                className="w-full h-full max-h-44 object-cover transition-transform duration-200 group-hover:scale-[1.03]"
-              />
-              <span className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-slate-950/75 border border-amber-500/40 text-amber-300 opacity-0 group-hover:opacity-100 transition-opacity">
-                <Maximize2 className="w-3.5 h-3.5" />
-              </span>
-            </button>
-          )}
-
-          {(selectedEntry.origin || selectedEntry.faction) && (
-            <div className="flex flex-wrap gap-2 text-[11px] text-amber-300/90">
-              {selectedEntry.origin && <span>Откуда: {selectedEntry.origin}</span>}
-              {selectedEntry.faction && <span>• Фракция: {selectedEntry.faction}</span>}
-            </div>
-          )}
-
-          <p className="text-slate-100 leading-relaxed whitespace-pre-line drop-shadow-sm">
-            {selectedEntry.description ? (
-              <DiceFormulaText
-                text={selectedEntry.description}
-                onRoll={onRoll}
-                rollLabel={selectedEntry.name}
-              />
-            ) : (
-              'Подробное описание пока не добавлено.'
-            )}
-          </p>
-
-          {selectedConnections.length > 0 && (
-            <div className="pt-2 border-t border-slate-700/50 space-y-1.5">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 block">
-                Связи ({selectedConnections.length})
-              </span>
-              <div className="space-y-1">
-                {selectedConnections.map(({ target, label }) => (
-                  <button
-                    key={target.id}
-                    type="button"
-                    onClick={() => {
-                      handleJumpToEntry(target.id);
-                      setFullscreenInspectorOpen(true);
-                    }}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950/45 hover:bg-slate-900/65 border border-slate-700/50 hover:border-amber-500/40 text-left flex items-center justify-between gap-2 transition-colors"
-                  >
-                    <span className="font-semibold text-slate-100 truncate">{target.name}</span>
-                    {label && <span className="text-[10px] text-amber-300 shrink-0">{label}</span>}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {selectedEntry.dmSecret && (isDM || isEntryAuthor(selectedEntry)) && (
-            <div className="p-2.5 rounded-xl bg-purple-950/40 border border-purple-500/35 space-y-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-purple-300 flex items-center gap-1">
-                <EyeOff className="w-3 h-3" /> Тайна Мастера
-              </span>
-              <p className="text-[11px] text-purple-100/90 whitespace-pre-line">
-                {selectedEntry.dmSecret}
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
-    ) : null;
+      );
+    })() : null;
 
   return (
-    <div className={isAtlasFullscreenActive ? 'flex-1 flex flex-col min-h-0 w-full' : 'space-y-6'}>
-      {isAtlasFullscreenActive ? (
-        <div className="flex-1 flex flex-col min-h-0 w-full">
-          <LoreAtlasCanvas
-            entries={filteredEntries}
-            allEntries={loreEntries}
-            selectedEntryId={selectedEntry?.id || ''}
-            selectedEntry={selectedEntry}
-            onSelectEntry={(id) => {
-              setSelectedEntryId(id);
-              setQuickLinkTargetId('');
-              setQuickLinkLabel('');
-              setFullscreenInspectorOpen(true);
-            }}
-            canEdit={canEditAtlas}
-            onCreateQuickLink={(srcId, tgtId) => handleCreateQuickLink(srcId, tgtId)}
-            onUpdateEntryShape={handleUpdateEntryShape}
-            atlasBgImage={activeWorld.atlasBgImage || ''}
-            atlasBgSize={activeWorld.atlasBgSize ?? 100}
-            atlasBgBlur={activeWorld.atlasBgBlur ?? 0}
-            onUpdateAtlasBg={handleUpdateAtlasBg}
-            isFullscreen={true}
-            onToggleFullscreen={() => {
-              setFullscreenInspectorOpen(false);
-              setAtlasFullscreen?.(false);
-            }}
-            showToast={showToast}
-            fullscreenInspector={fullscreenInspectorNode}
-          />
-        </div>
-      ) : (
-        <>
+    <div className="space-y-6">
       <div className="relative overflow-hidden bg-slate-900 border border-amber-500/30 rounded-2xl p-4 sm:p-5 shadow-xl">
         {/* Основной фон панели и плавное размытие левой стороны */}
         <img
@@ -898,13 +1179,15 @@ export default function LoreChronicleTab({
                   <Users className="w-4 h-4 text-purple-300" /> Листы игроков
                 </button>
               )}
-              <button
-                type="button"
-                onClick={openCreateModal}
-                className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md shadow-amber-500/20"
-              >
-                <Plus className="w-4 h-4" /> Добавить запись
-              </button>
+              {isDM && (
+                <button
+                  type="button"
+                  onClick={openCreateModal}
+                  className="px-3.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-300 font-bold text-xs flex items-center gap-1.5 shadow-md shadow-amber-500/15 transition-colors"
+                >
+                  <Plus className="w-4 h-4" /> Добавить запись
+                </button>
+              )}
               <span className="px-2.5 py-1 rounded-xl bg-slate-950/80 backdrop-blur-sm border border-amber-500/35 font-mono text-xs text-amber-300 flex items-center gap-1.5">
                 Код: {activeWorld.code || activeWorld.id}
                 <button
@@ -922,6 +1205,7 @@ export default function LoreChronicleTab({
               <button
                 type="button"
                 onClick={() => {
+                  setFullscreenInspectorOpen(false);
                   setAtlasFullscreen?.(false);
                   setActiveWorldId('');
                 }}
@@ -932,89 +1216,58 @@ export default function LoreChronicleTab({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {[
-                { id: 'all', label: 'Все' },
-                { id: 'npc', label: 'NPC' },
-                { id: 'event', label: 'События' },
-                { id: 'location', label: 'Локации' }
-              ].map((cat) => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setCategoryFilter(cat.id)}
-                  className={`px-3 py-1 rounded-xl text-xs font-semibold border transition-all backdrop-blur-sm ${
-                    categoryFilter === cat.id
-                      ? 'bg-amber-500 border-amber-400 text-slate-950'
-                      : 'bg-slate-950/80 border-slate-700/80 text-slate-300 hover:text-white'
-                  }`}
-                >
-                  {cat.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
-              <div className="inline-flex items-center bg-slate-950/80 backdrop-blur-sm p-0.5 rounded-xl border border-slate-700/80">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAtlasFullscreen?.(false);
-                    setTileDetailOpen(false);
-                    setViewMode('map');
-                  }}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
-                    viewMode === 'map'
-                      ? 'bg-amber-500 text-slate-950 shadow-sm'
-                      : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  <MapPin className="w-3.5 h-3.5" />
-                  <span>Карта</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAtlasFullscreen?.(false);
-                    setViewMode('list');
-                  }}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
-                    viewMode === 'list'
-                      ? 'bg-amber-500 text-slate-950 shadow-sm'
-                      : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  <LayoutGrid className="w-3.5 h-3.5" />
-                  <span>Плитка</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTileDetailOpen(false);
-                    setViewMode('atlas');
-                  }}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
-                    viewMode === 'atlas'
-                      ? 'bg-amber-500 text-slate-950 shadow-sm'
-                      : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  <Network className="w-3.5 h-3.5" />
-                  <span>Атлас связей</span>
-                </button>
-              </div>
-
-              <div className="relative flex-1 sm:w-56">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="Поиск по хронике..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
-                />
-              </div>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <div className="inline-flex items-center bg-slate-950/80 backdrop-blur-sm p-0.5 rounded-xl border border-slate-700/80">
+              <button
+                type="button"
+                onClick={() => {
+                  setAtlasFullscreen?.(false);
+                  setFullscreenInspectorOpen(false);
+                  setTileDetailOpen(false);
+                  setViewMode('map');
+                }}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition-all ${
+                  viewMode === 'map'
+                    ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-sm'
+                    : 'border-transparent text-slate-300 hover:text-white'
+                }`}
+              >
+                <MapPin className="w-3.5 h-3.5" />
+                <span>Карта</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAtlasFullscreen?.(false);
+                  setFullscreenInspectorOpen(false);
+                  setViewMode('list');
+                }}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition-all ${
+                  viewMode === 'list'
+                    ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-sm'
+                    : 'border-transparent text-slate-300 hover:text-white'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>Все записи</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTileDetailOpen(false);
+                  setFullscreenInspectorOpen(false);
+                  setAtlasFullscreen?.(false);
+                  setViewMode('atlas');
+                }}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition-all ${
+                  viewMode === 'atlas'
+                    ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-sm'
+                    : 'border-transparent text-slate-300 hover:text-white'
+                }`}
+              >
+                <Network className="w-3.5 h-3.5" />
+                <span>Атлас связей</span>
+              </button>
             </div>
           </div>
         </div>
@@ -1038,22 +1291,61 @@ export default function LoreChronicleTab({
           }}
           showToast={showToast}
         />
-      ) : filteredEntries.length === 0 ? (
-        <div className="bg-slate-900/50 border border-dashed border-slate-800 rounded-2xl p-12 text-center space-y-2">
-          <Scroll className="w-10 h-10 text-slate-600 mx-auto" />
-          <p className="text-sm font-semibold text-slate-400">В летописи пока нет подходящих записей</p>
-          <p className="text-xs text-slate-500">
-            Нажмите «Добавить запись», чтобы сохранить первого NPC, город или важное событие кампании.
-          </p>
-        </div>
       ) : viewMode === 'list' ? (
         <>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { id: 'all', label: 'Все' },
+                { id: 'npc', label: 'NPC' },
+                { id: 'event', label: 'События' },
+                { id: 'location', label: 'Локации' },
+                { id: 'main', label: 'Главные записи' }
+              ].map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setCategoryFilter(cat.id)}
+                  className={`px-3 py-1 rounded-xl text-xs font-semibold border transition-all ${
+                    categoryFilter === cat.id
+                      ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                      : 'bg-slate-900/80 border-slate-700/80 text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative flex-1 sm:flex-none sm:w-64">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Поиск по хронике..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-900/85 border border-slate-700/80 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+              />
+            </div>
+          </div>
+
+          {filteredEntries.length === 0 ? (
+            <div className="bg-slate-900/50 border border-dashed border-slate-800 rounded-2xl p-12 text-center space-y-2">
+              <Scroll className="w-10 h-10 text-slate-600 mx-auto" />
+              <p className="text-sm font-semibold text-slate-400">В летописи пока нет подходящих записей</p>
+              <p className="text-xs text-slate-500">
+                Нажмите «Добавить запись», чтобы сохранить первого NPC, город или важное событие кампании.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
             {filteredEntries.map((item) => {
               const isNpc = item.category === 'npc';
               const isEvent = item.category === 'event';
               const isSelected = selectedEntry?.id === item.id && tileDetailOpen;
               const typeLabel = isNpc ? 'Персонаж' : isEvent ? 'Событие' : 'Локация';
+              const CardFallbackIcon = getAtlasEntryIconComponent(item.atlasIcon, item.category);
 
               return (
                 <button
@@ -1087,13 +1379,15 @@ export default function LoreChronicleTab({
                           : 'bg-gradient-to-br from-slate-900 via-emerald-950/55 to-slate-950'
                       }`}
                     >
-                      {isNpc ? (
-                        <Users className="w-14 h-14 text-sky-400/30 transition-transform duration-300 group-hover:scale-110" />
-                      ) : isEvent ? (
-                        <Scroll className="w-14 h-14 text-amber-400/30 transition-transform duration-300 group-hover:scale-110" />
-                      ) : (
-                        <Compass className="w-14 h-14 text-emerald-400/30 transition-transform duration-300 group-hover:scale-110" />
-                      )}
+                      <CardFallbackIcon
+                        className={`w-14 h-14 transition-transform duration-300 group-hover:scale-110 ${
+                          isNpc
+                            ? 'text-sky-400/35'
+                            : isEvent
+                            ? 'text-amber-400/35'
+                            : 'text-emerald-400/35'
+                        }`}
+                      />
                     </div>
                   )}
 
@@ -1108,8 +1402,8 @@ export default function LoreChronicleTab({
                         {item.name}
                       </h3>
                       {item.isMain && (
-                        <Sparkles
-                          className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5 drop-shadow"
+                        <Star
+                          className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0 mt-0.5 drop-shadow"
                           title="Главная запись"
                         />
                       )}
@@ -1158,7 +1452,7 @@ export default function LoreChronicleTab({
               (() => {
                 const isNpc = selectedEntry.category === 'npc';
                 const isEvent = selectedEntry.category === 'event';
-                const canModifyEntry = isDM || isEntryAuthor(selectedEntry);
+                const canModifyEntry = Boolean(isDM);
                 const availableLinkTargets = loreEntries.filter(
                   (item) => item.id !== selectedEntry.id && !connectedIdsSet.has(item.id)
                 );
@@ -1222,7 +1516,7 @@ export default function LoreChronicleTab({
 
                               {selectedEntry.isMain && (
                                 <span className="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-semibold flex items-center gap-1">
-                                  <Sparkles className="w-3 h-3" /> Главная
+                                  <Star className="w-3 h-3 fill-amber-400 text-amber-400" /> Главная
                                 </span>
                               )}
 
@@ -1284,10 +1578,14 @@ export default function LoreChronicleTab({
                                 title={
                                   selectedEntry.isMain
                                     ? 'Убрать из главных записей'
-                                    : 'Отметить как главную запись (крупнее на атласе)'
+                                    : 'Отметить как главную запись'
                                 }
                               >
-                                <Sparkles className="w-4 h-4" />
+                                <Star
+                                  className={`w-4 h-4 ${
+                                    selectedEntry.isMain ? 'fill-amber-400 text-amber-400' : ''
+                                  }`}
+                                />
                               </button>
                               <button
                                 type="button"
@@ -1456,7 +1754,7 @@ export default function LoreChronicleTab({
                                   setQuickLinkTargetId('');
                                   setQuickLinkLabel('');
                                 }}
-                                className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-xs flex items-center gap-1"
+                                className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 disabled:bg-slate-800 disabled:border-slate-700 disabled:text-slate-500 text-amber-300 font-bold text-xs flex items-center gap-1 transition-colors"
                               >
                                 <Plus className="w-3.5 h-3.5" /> Связать
                               </button>
@@ -1485,338 +1783,50 @@ export default function LoreChronicleTab({
               })(),
               document.body
             )}
+            </>
+          )}
         </>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-7">
-            <LoreAtlasCanvas
-              entries={filteredEntries}
-              allEntries={loreEntries}
-              selectedEntryId={selectedEntry?.id || ''}
-              selectedEntry={selectedEntry}
-              onSelectEntry={(id) => {
-                setSelectedEntryId(id);
-                setQuickLinkTargetId('');
-                setQuickLinkLabel('');
-              }}
-              canEdit={canEditAtlas}
-              onCreateQuickLink={(srcId, tgtId) => handleCreateQuickLink(srcId, tgtId)}
-              onUpdateEntryShape={handleUpdateEntryShape}
-              atlasBgImage={activeWorld.atlasBgImage || ''}
-              atlasBgSize={activeWorld.atlasBgSize ?? 100}
-              atlasBgBlur={activeWorld.atlasBgBlur ?? 0}
-              onUpdateAtlasBg={handleUpdateAtlasBg}
-              isFullscreen={false}
-              onToggleFullscreen={() => {
-                setFullscreenInspectorOpen(false);
-                setAtlasFullscreen?.(true);
-              }}
-              showToast={showToast}
-            />
-          </div>
-
-          <div className="lg:col-span-5">
-            {selectedEntry ? (
-              (() => {
-                const isNpc = selectedEntry.category === 'npc';
-                const isEvent = selectedEntry.category === 'event';
-                const canModifyEntry = isDM || isEntryAuthor(selectedEntry);
-                const availableLinkTargets = loreEntries.filter(
-                  (item) => item.id !== selectedEntry.id && !connectedIdsSet.has(item.id)
-                );
-
-                return (
-                  <div className="bg-slate-900/25 backdrop-blur-xl border border-amber-500/30 rounded-2xl overflow-hidden shadow-2xl">
-                    {selectedEntry.image && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setLightboxImage({
-                            src: selectedEntry.image,
-                            title: selectedEntry.name
-                          })
-                        }
-                        className="relative group w-full max-h-72 bg-slate-950/50 border-b border-slate-800/70 overflow-hidden flex items-center justify-center cursor-zoom-in"
-                        title="Открыть картинку на весь экран"
-                      >
-                        <img
-                          src={selectedEntry.image}
-                          alt={selectedEntry.name}
-                          className="w-full max-h-72 object-cover transition-transform duration-200 group-hover:scale-[1.02]"
-                        />
-                        <span className="absolute bottom-3 right-3 px-2 py-1 rounded-lg bg-slate-950/75 border border-amber-500/40 text-amber-300 text-[11px] font-semibold flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <Maximize2 className="w-3.5 h-3.5" /> Открыть
-                        </span>
-                      </button>
-                    )}
-
-                    <div className="p-5 sm:p-6 space-y-5">
-                      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4">
-                        <div className="space-y-2">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span
-                              className={`px-2.5 py-0.5 rounded-md text-xs font-bold uppercase tracking-wider ${
-                                isNpc
-                                  ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
-                                  : isEvent
-                                  ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                                  : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                              }`}
-                            >
-                              {isNpc ? 'Персонаж (NPC)' : isEvent ? 'Событие хронологии' : 'Локация / Город'}
-                            </span>
-
-                            {selectedEntry.isMain && (
-                              <span className="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-semibold flex items-center gap-1">
-                                <Sparkles className="w-3 h-3" /> Главная
-                              </span>
-                            )}
-
-                            {isNpc && (
-                              <span
-                                className={`px-2.5 py-0.5 rounded-md text-xs font-semibold ${
-                                  selectedEntry.status === 'alive'
-                                    ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/30'
-                                    : selectedEntry.status === 'dead'
-                                    ? 'bg-rose-950 text-rose-400 border border-rose-500/30'
-                                    : 'bg-slate-800 text-slate-400'
-                                }`}
-                              >
-                                {selectedEntry.status === 'alive'
-                                  ? '● Жив'
-                                  : selectedEntry.status === 'dead'
-                                  ? '✝ Мертв'
-                                  : '? Неизвестно'}
-                              </span>
-                            )}
-
-                            {selectedEntry.eraDate && (
-                              <span className="px-2.5 py-0.5 rounded-md bg-slate-950 border border-slate-800 text-xs font-mono text-amber-300">
-                                {selectedEntry.eraDate}
-                              </span>
-                            )}
-                          </div>
-
-                          <h3 className="text-xl sm:text-2xl font-extrabold text-slate-100">
-                            {selectedEntry.name}
-                          </h3>
-
-                          {(selectedEntry.origin || selectedEntry.faction) && (
-                            <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm text-amber-400/90">
-                              {selectedEntry.origin && (
-                                <span className="flex items-center gap-1">
-                                  <Compass className="w-3.5 h-3.5" /> Откуда: {selectedEntry.origin}
-                                </span>
-                              )}
-                              {selectedEntry.faction && (
-                                <span className="flex items-center gap-1">
-                                  <Shield className="w-3.5 h-3.5" /> Фракция: {selectedEntry.faction}
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </div>
-
-                        {canModifyEntry && (
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => handleToggleMainEntry(selectedEntry)}
-                              className={`p-2 rounded-xl border text-xs transition-colors ${
-                                selectedEntry.isMain
-                                  ? 'bg-amber-500/20 border-amber-400 text-amber-300'
-                                  : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-400 hover:text-amber-300'
-                              }`}
-                              title={selectedEntry.isMain ? 'Убрать из главных записей' : 'Отметить как главную запись (крупнее на атласе)'}
-                            >
-                              <Sparkles className="w-4 h-4" />
-                            </button>
-                            <button
-                              onClick={() => openEditModal(selectedEntry)}
-                              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold flex items-center gap-1.5"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" /> Изменить
-                            </button>
-                            <button
-                              onClick={() => handleDeleteEntry(selectedEntry.id)}
-                              className="p-2 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 text-rose-300 border border-rose-500/30"
-                              title="Удалить запись"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="space-y-2">
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400">
-                          История, характер и хроника
-                        </h4>
-                        <p className="text-sm text-slate-200 leading-relaxed whitespace-pre-line">
-                          {selectedEntry.description ? (
-                            <DiceFormulaText
-                              text={selectedEntry.description}
-                              onRoll={onRoll}
-                              rollLabel={selectedEntry.name}
-                            />
-                          ) : (
-                            'Подробное описание пока не добавлено.'
-                          )}
-                        </p>
-                      </div>
-
-                      {/* Связи между записями: переходы к локациям, NPC и квестам */}
-                      <div className="p-4 rounded-2xl bg-slate-950/40 border border-slate-800/60 space-y-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                            <Link2 className="w-3.5 h-3.5" /> Связи в хронике ({selectedConnections.length})
-                          </h4>
-                        </div>
-
-                        {selectedConnections.length > 0 ? (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            {selectedConnections.map(({ target, label }) => {
-                              const tNpc = target.category === 'npc';
-                              const tEvent = target.category === 'event';
-                              return (
-                                <div
-                                  key={target.id}
-                                  className="flex items-center gap-2 p-2 rounded-xl bg-slate-900/45 border border-slate-800/70 hover:border-amber-500/50 transition-all group"
-                                >
-                                  <button
-                                    type="button"
-                                    onClick={() => handleJumpToEntry(target.id)}
-                                    className="flex-1 min-w-0 flex items-center gap-2.5 text-left"
-                                  >
-                                    <div className="w-9 h-9 rounded-full bg-slate-950 border border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
-                                      {target.image ? (
-                                        <img
-                                          src={target.image}
-                                          alt={target.name}
-                                          className="w-full h-full object-cover"
-                                        />
-                                      ) : tNpc ? (
-                                        <Users className="w-4 h-4 text-sky-400" />
-                                      ) : tEvent ? (
-                                        <Scroll className="w-4 h-4 text-amber-400" />
-                                      ) : (
-                                        <Compass className="w-4 h-4 text-emerald-400" />
-                                      )}
-                                    </div>
-                                    <div className="flex-1 min-w-0">
-                                      <div className="text-xs font-bold text-slate-100 group-hover:text-amber-300 truncate flex items-center gap-1">
-                                        <span className="truncate">{target.name}</span>
-                                        <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
-                                      </div>
-                                      <div className="text-[10px] text-slate-400 truncate">
-                                        <span
-                                          className={
-                                            tNpc
-                                              ? 'text-sky-400'
-                                              : tEvent
-                                              ? 'text-amber-400'
-                                              : 'text-emerald-400'
-                                          }
-                                        >
-                                          {tNpc ? 'NPC' : tEvent ? 'Событие' : 'Локация'}
-                                        </span>
-                                        {label && <span className="text-amber-300/90"> · {label}</span>}
-                                      </div>
-                                    </div>
-                                  </button>
-
-                                  {canModifyEntry && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRemoveLinkBetween(selectedEntry.id, target.id)}
-                                      className="p-1 text-slate-500 hover:text-rose-400 shrink-0"
-                                      title="Убрать связь"
-                                    >
-                                      <X className="w-3.5 h-3.5" />
-                                    </button>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <p className="text-xs text-slate-500">
-                            Пока нет привязанных NPC, локаций или событий.
-                          </p>
-                        )}
-
-                        {canModifyEntry && availableLinkTargets.length > 0 && (
-                          <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center gap-2">
-                            <select
-                              value={quickLinkTargetId}
-                              onChange={(e) => setQuickLinkTargetId(e.target.value)}
-                              className="flex-1 min-w-[150px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
-                            >
-                              <option value="">Привязать запись...</option>
-                              {availableLinkTargets.map((cand) => (
-                                <option key={cand.id} value={cand.id}>
-                                  {cand.name} ({cand.category === 'npc' ? 'NPC' : cand.category === 'event' ? 'Событие' : 'Локация'})
-                                </option>
-                              ))}
-                            </select>
-                            <input
-                              type="text"
-                              maxLength={28}
-                              placeholder="Роль (напр. Хозяин, Квест)"
-                              value={quickLinkLabel}
-                              onChange={(e) => setQuickLinkLabel(e.target.value)}
-                              className="w-40 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
-                            />
-                            <button
-                              type="button"
-                              disabled={!quickLinkTargetId}
-                              onClick={async () => {
-                                await handleCreateQuickLink(
-                                  selectedEntry.id,
-                                  quickLinkTargetId,
-                                  quickLinkLabel
-                                );
-                                setQuickLinkTargetId('');
-                                setQuickLinkLabel('');
-                              }}
-                              className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-xs flex items-center gap-1"
-                            >
-                              <Plus className="w-3.5 h-3.5" /> Связать
-                            </button>
-                          </div>
-                        )}
-                      </div>
-
-                      {selectedEntry.dmSecret && canModifyEntry && (
-                        <div className="p-4 rounded-2xl bg-purple-950/40 border border-purple-500/35 space-y-1.5">
-                          <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-purple-300">
-                            <EyeOff className="w-4 h-4" /> Тайна Мастера (скрыто от игроков)
-                          </div>
-                          <p className="text-xs sm:text-sm text-purple-100/90 leading-relaxed whitespace-pre-line">
-                            {selectedEntry.dmSecret}
-                          </p>
-                        </div>
-                      )}
-
-                      <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-500">
-                        <span>Летописец: {selectedEntry.authorName || 'Мастер'}</span>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()
-            ) : (
-              <div className="bg-slate-900/50 border border-dashed border-slate-800 rounded-2xl p-16 text-center space-y-2">
-                <BookOpen className="w-12 h-12 text-slate-700 mx-auto" />
-                <p className="text-sm font-semibold text-slate-400">
-                  Нажмите на любую запись на атласе
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-        </>
+        <LoreAtlasCanvas
+          entries={filteredEntries}
+          allEntries={loreEntries}
+          selectedEntryId={selectedEntry?.id || ''}
+          onSelectEntry={(id) => {
+            setSelectedEntryId(id);
+            setQuickLinkTargetId('');
+            setQuickLinkLabel('');
+            setInspectorIconPickerOpen(false);
+            setFullscreenInspectorOpen(true);
+          }}
+          onClearSelection={() => {
+            setSelectedEntryId('');
+            setFullscreenInspectorOpen(false);
+            setInspectorIconPickerOpen(false);
+          }}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          categoryFilter={categoryFilter}
+          onCategoryFilterChange={setCategoryFilter}
+          canEdit={canEditAtlas}
+          isDM={isDM}
+          isEditMode={isAtlasEditActive}
+          onToggleEditMode={() => {
+            setAtlasEditMode((prev) => !prev);
+            setInspectorIconPickerOpen(false);
+          }}
+          onCreateQuickLink={(srcId, tgtId) => handleCreateQuickLink(srcId, tgtId)}
+          onUpdateEntryShape={handleUpdateEntryShape}
+          onUpdateEntryIcon={handleUpdateEntryIcon}
+          atlasBgImage={activeWorld.atlasBgImage || ''}
+          atlasBgSize={activeWorld.atlasBgSize ?? 100}
+          atlasBgBlur={activeWorld.atlasBgBlur ?? 0}
+          onUpdateAtlasBg={handleUpdateAtlasBg}
+          atlasEdgeStyle={activeWorld.atlasEdgeStyle || 'solid'}
+          atlasEdgeColor={activeWorld.atlasEdgeColor || 'amber'}
+          onUpdateAtlasStyle={handleUpdateAtlasBg}
+          showToast={showToast}
+          fullscreenInspector={atlasInspectorNode}
+        />
       )}
 
       {isModalOpen && (
@@ -1970,7 +1980,7 @@ export default function LoreChronicleTab({
                 className="w-4 h-4 accent-amber-500 rounded"
               />
               <span className="text-xs text-amber-200 font-semibold flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
                 Главная запись (отображается крупнее на атласе связей)
               </span>
             </label>
@@ -2000,6 +2010,45 @@ export default function LoreChronicleTab({
                         }`}
                       />
                       <span className="truncate">{shape.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-amber-300">
+                  Иконка на атласе
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setFormState({ ...formState, atlasIcon: '' })}
+                  className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold transition-colors ${
+                    !formState.atlasIcon
+                      ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-amber-300'
+                  }`}
+                >
+                  Авто (по категории)
+                </button>
+              </div>
+              <div className="grid grid-cols-7 sm:grid-cols-9 gap-1.5">
+                {ATLAS_ENTRY_ICONS.map(({ id: iconId, label, Icon }) => {
+                  const active = formState.atlasIcon === iconId;
+                  return (
+                    <button
+                      key={iconId}
+                      type="button"
+                      onClick={() => setFormState({ ...formState, atlasIcon: iconId })}
+                      title={label}
+                      className={`h-8 rounded-lg border flex items-center justify-center transition-all ${
+                        active
+                          ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                          : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-amber-500/50 hover:text-amber-300'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
                     </button>
                   );
                 })}
@@ -2117,7 +2166,7 @@ export default function LoreChronicleTab({
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs"
+                className="px-5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-300 font-bold text-xs transition-colors"
               >
                 Сохранить в летопись
               </button>
@@ -2258,10 +2307,10 @@ export default function LoreChronicleTab({
                             key={t.id}
                             type="button"
                             onClick={() => setInspectedSubTab(t.id)}
-                            className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                            className={`px-3 py-1 rounded-lg text-xs font-semibold border transition-colors ${
                               inspectedSubTab === t.id
-                                ? 'bg-amber-500 text-slate-950'
-                                : 'text-slate-400 hover:text-white'
+                                ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                                : 'border-transparent text-slate-400 hover:text-white'
                             }`}
                           >
                             {t.label}

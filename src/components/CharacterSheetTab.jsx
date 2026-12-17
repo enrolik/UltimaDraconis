@@ -1025,7 +1025,7 @@ export default function CharacterSheetTab({
                     type="button"
                     disabled={importingChar || characters.length >= 10}
                     onClick={handleConfirmImportAsNew}
-                    className="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 transition-all"
+                    className="w-full py-2.5 px-4 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 disabled:bg-slate-800 disabled:border-slate-700 disabled:text-slate-500 text-amber-300 font-extrabold text-xs flex items-center justify-center gap-2 shadow-lg shadow-amber-500/15 transition-all"
                   >
                     <Plus className="w-4 h-4" />
                     <span>
@@ -1088,7 +1088,7 @@ export default function CharacterSheetTab({
                   setCharToDelete(null);
                   await onDeleteChar(id);
                 }}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-serif font-bold text-white"
+                className="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400 text-xs font-serif font-bold text-rose-200 transition-colors"
               >
                 Удалить персонажа
               </button>
@@ -1477,7 +1477,7 @@ export default function CharacterSheetTab({
               <button
                 type="button"
                 onClick={() => setTokenSettingsOpen(false)}
-                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs"
+                className="px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-300 font-bold text-xs transition-colors"
               >
                 Готово
               </button>
@@ -1646,7 +1646,7 @@ export default function CharacterSheetTab({
                 <button
                   type="button"
                   onClick={() => handleConfirmShortRest(clampedCount)}
-                  className="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold text-xs flex items-center gap-1.5"
+                  className="px-4 py-2 rounded-xl bg-orange-500/20 hover:bg-orange-500/30 border border-orange-400 text-orange-300 font-bold text-xs flex items-center gap-1.5 transition-colors"
                 >
                   <Flame className="w-3.5 h-3.5" />
                   {clampedCount > 0
@@ -1938,7 +1938,7 @@ export default function CharacterSheetTab({
                   />
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shrink-0"
+                    className="px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-300 font-bold text-xs flex items-center gap-1.5 shrink-0 transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5" /> Добавить опыт
                   </button>
@@ -1958,7 +1958,7 @@ export default function CharacterSheetTab({
                   type="button"
                   onClick={() => handleStepLevel(1)}
                   disabled={charLevel >= 20}
-                  className="flex-1 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                  className="flex-1 px-4 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400 disabled:bg-slate-800 disabled:border-slate-700 disabled:text-slate-500 text-emerald-300 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   {charLevel >= 20
@@ -1975,10 +1975,10 @@ export default function CharacterSheetTab({
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             onClick={() => setSheetSubTab('main')}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all ${
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border flex items-center gap-2 transition-all ${
               sheetSubTab === 'main'
-                ? 'bg-amber-500 text-slate-950 shadow-sm'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-sm shadow-amber-500/15'
+                : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
             }`}
           >
             <Shield className="w-4 h-4 font-serif" /> Характеристики
@@ -1986,10 +1986,10 @@ export default function CharacterSheetTab({
 
           <button
             onClick={() => setSheetSubTab('spells')}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all ${
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border flex items-center gap-2 transition-all ${
               sheetSubTab === 'spells'
-                ? 'bg-purple-600 text-white shadow-sm shadow-purple-600/30'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                ? 'bg-purple-500/20 border-purple-400 text-purple-200 shadow-sm shadow-purple-500/15'
+                : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
             }`}
           >
             <Wand2 className="w-4 h-4 font-serif" /> Заклинания ({spellsList.length})
@@ -1997,10 +1997,10 @@ export default function CharacterSheetTab({
 
           <button
             onClick={() => setSheetSubTab('story')}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all ${
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border flex items-center gap-2 transition-all ${
               sheetSubTab === 'story'
-                ? 'bg-emerald-500 text-slate-950 shadow-sm shadow-emerald-500/20'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-sm shadow-emerald-500/15'
+                : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
             }`}
           >
             <BookOpen className="w-4 h-4 font-serif" /> История и Личность
@@ -2245,7 +2245,7 @@ export default function CharacterSheetTab({
                 onClick={() => setSpellLevelFilter('all')}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
                   spellLevelFilter === 'all'
-                    ? 'bg-purple-600 border-purple-400 text-white'
+                    ? 'bg-purple-500/20 border-purple-400 text-purple-200'
                     : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
                 }`}
               >
@@ -2260,7 +2260,7 @@ export default function CharacterSheetTab({
                     onClick={() => setSpellLevelFilter(lvl)}
                     className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all shrink-0 ${
                       spellLevelFilter === lvl
-                        ? 'bg-purple-600 border-purple-400 text-white'
+                        ? 'bg-purple-500/20 border-purple-400 text-purple-200'
                         : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
                     }`}
                   >
@@ -2272,7 +2272,7 @@ export default function CharacterSheetTab({
 
             <button
               onClick={() => setShowAddSpell(!showAddSpell)}
-              className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center gap-1.5 transition-all"
+              className="px-4 py-2 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-400 text-purple-200 font-bold text-xs flex items-center gap-1.5 transition-all"
             >
               <Plus className="w-4 h-4" /> Добавить заклинание
             </button>
@@ -2395,7 +2395,7 @@ export default function CharacterSheetTab({
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs"
+                  className="px-5 py-2 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-400 text-purple-200 font-bold text-xs transition-colors"
                 >
                   Сохранить в гримуар
                 </button>
@@ -2555,7 +2555,7 @@ export default function CharacterSheetTab({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-4 space-y-3">
               <div>
-                <label className="text-xs font-bold uppercase tracking-wider text-sky-400 block mb-1.5">
+                <label className="text-xs font-bold uppercase tracking-wider text-amber-400 block mb-1.5">
                   Прочие владения (Доспехи, Оружие, Инструменты)
                 </label>
                 <textarea
@@ -2563,12 +2563,12 @@ export default function CharacterSheetTab({
                   placeholder="Владение инструментами кузнеца, воровскими инструментами, щитами..."
                   value={activeChar.otherProficiencies || ''}
                   onChange={(e) => onUpdateChar({ otherProficiencies: e.target.value })}
-                  className="w-full p-3 rounded-xl bg-slate-950/70 border border-slate-800/85 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-sky-500"
+                  className="w-full p-3 rounded-xl bg-slate-950/70 border border-slate-800/85 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-amber-500"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-bold uppercase tracking-wider text-sky-400 block mb-1.5">
+                <label className="text-xs font-bold uppercase tracking-wider text-amber-400 block mb-1.5">
                   Языки
                 </label>
                 <input
@@ -2576,14 +2576,14 @@ export default function CharacterSheetTab({
                   placeholder="Общий, Эльфийский, Дварфийский..."
                   value={activeChar.languages || ''}
                   onChange={(e) => onUpdateChar({ languages: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800/85 text-xs text-slate-200 focus:outline-none focus:border-sky-500"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800/85 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
                 />
               </div>
             </div>
 
             <div className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-4 space-y-3">
               <div>
-                <label className="text-xs font-bold uppercase tracking-wider text-emerald-400 block mb-1.5">
+                <label className="text-xs font-bold uppercase tracking-wider text-amber-400 block mb-1.5">
                   Союзники и Организации
                 </label>
                 <textarea
@@ -2591,12 +2591,12 @@ export default function CharacterSheetTab({
                   placeholder="Гильдии, ордена, покровители, верные спутники..."
                   value={activeChar.allies || ''}
                   onChange={(e) => onUpdateChar({ allies: e.target.value })}
-                  className="w-full p-2.5 rounded-xl bg-slate-950/70 border border-slate-800/85 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-emerald-500"
+                  className="w-full p-2.5 rounded-xl bg-slate-950/70 border border-slate-800/85 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-amber-500"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-bold uppercase tracking-wider text-emerald-400 block mb-1.5">
+                <label className="text-xs font-bold uppercase tracking-wider text-amber-400 block mb-1.5">
                   Цели и Задачи
                 </label>
                 <textarea
@@ -2604,7 +2604,7 @@ export default function CharacterSheetTab({
                   placeholder="Личные квесты, долгосрочные амбиции и текущие задачи..."
                   value={activeChar.goals || ''}
                   onChange={(e) => onUpdateChar({ goals: e.target.value })}
-                  className="w-full p-2.5 rounded-xl bg-slate-950/70 border border-slate-800/85 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-emerald-500"
+                  className="w-full p-2.5 rounded-xl bg-slate-950/70 border border-slate-800/85 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-amber-500"
                 />
               </div>
             </div>
@@ -2806,12 +2806,9 @@ export default function CharacterSheetTab({
             </div>
 
             <div className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-3.5 space-y-2 shadow-md">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-400">
-                  <Navigation className="w-3.5 h-3.5 shrink-0" />
-                  <span>Прыжки (от Силы {strScore})</span>
-                </div>
-                <span className="text-[10px] text-slate-500">Правила D&D 5e</span>
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-400">
+                <Navigation className="w-3.5 h-3.5 shrink-0" />
+                <span>Прыжки (от Силы {strScore})</span>
               </div>
 
               <div className="grid grid-cols-2 gap-2 text-xs">
@@ -3162,33 +3159,41 @@ export default function CharacterSheetTab({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1">
-                      {[-5, -1, +1, +5].map((delta) => (
+                    <div className="flex items-center gap-3 px-1.5 py-1">
+                      {[-5, -1].map((delta) => (
                         <button
                           key={delta}
+                          type="button"
+                          title={`Получить урон ${Math.abs(delta)}`}
                           onClick={() => {
                             let curHp = activeChar.hpCurrent || 0;
                             let tempHp = activeChar.hpTemp || 0;
-                            if (delta < 0) {
-                              let dmg = Math.abs(delta);
-                              if (tempHp > 0) {
-                                const absorbed = Math.min(tempHp, dmg);
-                                tempHp -= absorbed;
-                                dmg -= absorbed;
-                              }
-                              curHp = Math.max(0, curHp - dmg);
-                            } else {
-                              curHp = Math.min(effectiveMaxHp, curHp + delta);
+                            let dmg = Math.abs(delta);
+                            if (tempHp > 0) {
+                              const absorbed = Math.min(tempHp, dmg);
+                              tempHp -= absorbed;
+                              dmg -= absorbed;
                             }
+                            curHp = Math.max(0, curHp - dmg);
                             onUpdateChar({ hpCurrent: curHp, hpTemp: tempHp });
                           }}
-                          className={`px-2.5 py-1 rounded-lg font-mono text-xs font-bold border transition-all ${
-                            delta < 0
-                              ? 'bg-rose-950/60 border-rose-500/40 text-rose-300 hover:bg-rose-900/60'
-                              : 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300 hover:bg-emerald-900/60'
-                          }`}
+                          className="w-7 h-7 rotate-45 rounded-[4px] flex items-center justify-center font-mono tabular-nums text-[11px] font-bold border transition-all bg-rose-950/60 border-rose-500/40 text-rose-300 hover:bg-rose-900/60 active:scale-95"
                         >
-                          {delta > 0 ? `+${delta}` : delta}
+                          <span className="-rotate-45 inline-block leading-none">{delta}</span>
+                        </button>
+                      ))}
+                      {[1, 5].map((delta) => (
+                        <button
+                          key={delta}
+                          type="button"
+                          title={`Восстановить +${delta} ХП`}
+                          onClick={() => {
+                            const curHp = Math.min(effectiveMaxHp, (activeChar.hpCurrent || 0) + delta);
+                            onUpdateChar({ hpCurrent: curHp, hpTemp: activeChar.hpTemp || 0 });
+                          }}
+                          className="w-7 h-7 rotate-45 rounded-[4px] flex items-center justify-center font-mono tabular-nums text-[11px] font-bold border transition-all bg-emerald-950/60 border-emerald-500/40 text-emerald-300 hover:bg-emerald-900/60 active:scale-95"
+                        >
+                          <span className="-rotate-45 inline-block leading-none">+{delta}</span>
                         </button>
                       ))}
                     </div>
@@ -3250,11 +3255,14 @@ export default function CharacterSheetTab({
                 </div>
 
                 <div className="flex items-center gap-4">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-2">
                     <span className="text-emerald-400 font-semibold">Успехи:</span>
                     {[1, 2, 3].map((n) => (
                       <button
                         key={n}
+                        type="button"
+                        aria-label={`Успех от смерти ${n}`}
+                        title={`Успех ${n} из 3`}
                         onClick={() =>
                           onUpdateChar({
                             deathSaves: {
@@ -3263,19 +3271,22 @@ export default function CharacterSheetTab({
                             }
                           })
                         }
-                        className={`w-3.5 h-3.5 rounded-full border ${
+                        className={`w-3 h-3 rotate-45 rounded-[2px] border transition-all ${
                           (activeChar.deathSaves?.successes || 0) >= n
-                            ? 'bg-emerald-500 border-emerald-300'
-                            : 'border-slate-600'
+                            ? 'bg-emerald-500 border-emerald-300 shadow-sm shadow-emerald-500/40'
+                            : 'bg-slate-950 border-slate-700 hover:border-emerald-500/50'
                         }`}
                       />
                     ))}
                   </div>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-2">
                     <span className="text-rose-400 font-semibold">Провалы:</span>
                     {[1, 2, 3].map((n) => (
                       <button
                         key={n}
+                        type="button"
+                        aria-label={`Провал от смерти ${n}`}
+                        title={`Провал ${n} из 3`}
                         onClick={() =>
                           onUpdateChar({
                             deathSaves: {
@@ -3284,10 +3295,10 @@ export default function CharacterSheetTab({
                             }
                           })
                         }
-                        className={`w-3.5 h-3.5 rounded-full border ${
+                        className={`w-3 h-3 rotate-45 rounded-[2px] border transition-all ${
                           (activeChar.deathSaves?.failures || 0) >= n
-                            ? 'bg-rose-500 border-rose-300'
-                            : 'border-slate-600'
+                            ? 'bg-rose-500 border-rose-300 shadow-sm shadow-rose-500/40'
+                            : 'bg-slate-950 border-slate-700 hover:border-rose-500/50'
                         }`}
                       />
                     ))}
@@ -3307,7 +3318,7 @@ export default function CharacterSheetTab({
                   onClick={openCreateResourceModal}
                   title="Добавить ресурс класса"
                   aria-label="Добавить ресурс класса"
-                  className="w-8 h-8 rounded-xl bg-amber-500/15 hover:bg-amber-500 border border-amber-500/40 text-amber-300 hover:text-slate-950 flex items-center justify-center transition-all"
+                  className="w-8 h-8 rounded-xl bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/40 hover:border-amber-400 text-amber-300 hover:text-amber-200 flex items-center justify-center transition-all"
                 >
                   <Plus className="w-4 h-4" />
                 </button>
@@ -3346,7 +3357,7 @@ export default function CharacterSheetTab({
                     return (
                       <div
                         key={res.id}
-                        className="bg-slate-950 border border-slate-800 hover:border-amber-500/35 rounded-xl p-3 space-y-2.5 transition-all"
+                        className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 hover:border-amber-400/60 rounded-xl p-3 space-y-2.5 transition-all"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
@@ -3739,7 +3750,7 @@ export default function CharacterSheetTab({
                       </button>
                       <button
                         type="submit"
-                        className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-lg shadow-amber-500/20 transition-all"
+                        className="px-5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-300 font-extrabold text-xs flex items-center gap-1.5 shadow-lg shadow-amber-500/15 transition-all"
                       >
                         <Check className="w-4 h-4" />
                         <span>{newResource.id ? 'Сохранить' : 'Добавить ресурс'}</span>
@@ -3855,7 +3866,7 @@ export default function CharacterSheetTab({
                       title="Конвертация монет (ММ ↔ СМ ↔ ЗМ ↔ ПМ)"
                       className={`w-8 h-8 rounded-xl border flex items-center justify-center transition-colors shrink-0 ${
                         coinConverterOpen
-                          ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-sm'
+                          ? 'bg-amber-500/20 text-amber-300 border-amber-400 shadow-sm'
                           : 'bg-slate-950 border-slate-800 text-amber-300 hover:border-amber-500/60 hover:text-amber-200'
                       }`}
                     >
@@ -4129,7 +4140,7 @@ export default function CharacterSheetTab({
                             type="button"
                             onClick={handleExecuteExchange}
                             disabled={spent <= 0 || gained <= 0}
-                            className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-xs transition-colors whitespace-nowrap"
+                            className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 disabled:bg-slate-800 disabled:border-slate-700 disabled:text-slate-500 text-amber-300 font-bold text-xs transition-colors whitespace-nowrap"
                           >
                             Обменять
                           </button>

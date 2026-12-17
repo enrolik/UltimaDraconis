@@ -638,7 +638,7 @@ export default function DiceDrawer({
               type="button"
               disabled={!hasSelection}
               onClick={() => onRollQuickPool({ modifier: quickModifier })}
-              className="flex-1 h-9 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] disabled:bg-slate-900 disabled:border disabled:border-slate-800 disabled:text-slate-500 text-slate-950 font-serif font-bold text-xs truncate shadow-lg shadow-amber-500/15 disabled:shadow-none transition-all"
+              className="flex-1 h-9 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 active:scale-[0.98] disabled:bg-slate-900 disabled:border-slate-800 disabled:text-slate-500 text-amber-300 font-serif font-bold text-xs truncate shadow-lg shadow-amber-500/15 disabled:shadow-none transition-all"
             >
               {hasSelection ? `Кинуть · ${poolSummary}` : 'Выберите кубы'}
             </button>
