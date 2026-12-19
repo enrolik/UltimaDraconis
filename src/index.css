@@ -157,3 +157,1788 @@
     animation-duration: 120ms;
   }
 }
+
+/* ==========================================================================
+   FANTASY / RPG THEME (data-ui-theme="fantasy")
+   Forged dark iron & double bronze-gold aesthetic with ornate SVG corners,
+   winged central crest, and sculpted bronze-gold medallions (BG3 / Witcher / D&D).
+   100% isolated from Classic. Remove this block to revert cleanly.
+   ========================================================================== */
+
+html[data-ui-theme="fantasy"] {
+  --font-serif: "Lora", Georgia, "Times New Roman", serif;
+  --ud-f-display-font: "Cormorant Garamond", "Lora", Georgia, serif;
+
+  /* True regal forged obsidian-onyx neutrals (NO muddy brown) */
+  --color-slate-950: #08070a;
+  --color-slate-900: #111014;
+  --color-slate-800: #1d1b20;
+  --color-slate-700: #302c2d;
+  --color-slate-600: #4c443f;
+  --color-slate-500: #877c6f;
+  --color-slate-400: #b5a793;
+  --color-slate-300: #d9cebe;
+  --color-slate-200: #eee5d6;
+  --color-slate-100: #f8f3ea;
+  --color-slate-50: #fdfbf6;
+
+  /* Antique bronze-to-burnished-gold scale */
+  --color-amber-600: #8a5e22;
+  --color-amber-500: #bf8b38;
+  --color-amber-400: #dfb45e;
+  --color-amber-300: #f0d28a;
+  --color-amber-200: #f8e7bc;
+  --color-amber-100: #fcf4df;
+
+  /* Major panel frame tokens (double bronze-gold on forged dark iron) */
+  --ud-f-bg: #08070a;
+  --ud-f-panel-top: rgba(24, 21, 24, 0.96);
+  --ud-f-panel-bot: rgba(10, 9, 12, 0.98);
+  --ud-f-border: rgba(206, 158, 76, 0.68);
+  --ud-f-border-outer-hi: rgba(246, 216, 142, 0.22);
+  --ud-f-border-inner: rgba(224, 178, 92, 0.26);
+  --ud-f-border-soft: rgba(196, 150, 74, 0.3);
+  --ud-f-accent: #e8c26e;
+  --ud-f-metal-sheen: rgba(214, 168, 84, 0.085);
+  --ud-f-grain: rgba(242, 206, 134, 0.045);
+
+  /* Rich forged bronze-to-gold ornate SVG filigree corner plates */
+  --ud-f-corner-tl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='48' y2='48' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23fcedbf'/%3E%3Cstop offset='38%25' stop-color='%23d49f42'/%3E%3Cstop offset='100%25' stop-color='%236c4918'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M1 46V11L11 1h35' stroke='url(%23g)' stroke-width='1.65' stroke-linecap='square'/%3E%3Cpath d='M5 38V13L13 5h25' stroke='url(%23g)' stroke-width='0.9' stroke-opacity='0.88'/%3E%3Cpath d='M1 11h10V1' stroke='url(%23g)' stroke-width='0.95'/%3E%3Cpath d='M10 10c4.5 0 7-2.5 7-7M10 10c0 4.5-2.5 7-7 7' stroke='url(%23g)' stroke-width='0.85' stroke-opacity='0.78'/%3E%3Cpath d='M9.5 9.5L14.5 14.5l-5 5-5-5z' fill='%230d0b0d' stroke='%23f8e2a3' stroke-width='1.05'/%3E%3Cpath d='M9.5 12.2l2.3 2.3-2.3 2.3-2.3-2.3z' fill='%23f8e2a3'/%3E%3Cpath d='M20 5l4.5-3.4L29 5l-4.5 1.8z' fill='url(%23g)' fill-opacity='0.92'/%3E%3Cpath d='M5 20l-3.4 4.5L5 29l1.8-4.5z' fill='url(%23g)' fill-opacity='0.92'/%3E%3Ccircle cx='39.5' cy='5' r='1.3' fill='%23f0d285'/%3E%3Ccircle cx='5' cy='39.5' r='1.3' fill='%23f0d285'/%3E%3C/svg%3E");
+  --ud-f-corner-tr: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='48' y2='48' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23fcedbf'/%3E%3Cstop offset='38%25' stop-color='%23d49f42'/%3E%3Cstop offset='100%25' stop-color='%236c4918'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform='translate(48,0) scale(-1,1)'%3E%3Cpath d='M1 46V11L11 1h35' stroke='url(%23g)' stroke-width='1.65' stroke-linecap='square'/%3E%3Cpath d='M5 38V13L13 5h25' stroke='url(%23g)' stroke-width='0.9' stroke-opacity='0.88'/%3E%3Cpath d='M1 11h10V1' stroke='url(%23g)' stroke-width='0.95'/%3E%3Cpath d='M10 10c4.5 0 7-2.5 7-7M10 10c0 4.5-2.5 7-7 7' stroke='url(%23g)' stroke-width='0.85' stroke-opacity='0.78'/%3E%3Cpath d='M9.5 9.5L14.5 14.5l-5 5-5-5z' fill='%230d0b0d' stroke='%23f8e2a3' stroke-width='1.05'/%3E%3Cpath d='M9.5 12.2l2.3 2.3-2.3 2.3-2.3-2.3z' fill='%23f8e2a3'/%3E%3Cpath d='M20 5l4.5-3.4L29 5l-4.5 1.8z' fill='url(%23g)' fill-opacity='0.92'/%3E%3Cpath d='M5 20l-3.4 4.5L5 29l1.8-4.5z' fill='url(%23g)' fill-opacity='0.92'/%3E%3Ccircle cx='39.5' cy='5' r='1.3' fill='%23f0d285'/%3E%3Ccircle cx='5' cy='39.5' r='1.3' fill='%23f0d285'/%3E%3C/g%3E%3C/svg%3E");
+  --ud-f-corner-bl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='48' y2='48' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23fcedbf'/%3E%3Cstop offset='38%25' stop-color='%23d49f42'/%3E%3Cstop offset='100%25' stop-color='%236c4918'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform='translate(0,48) scale(1,-1)'%3E%3Cpath d='M1 46V11L11 1h35' stroke='url(%23g)' stroke-width='1.65' stroke-linecap='square'/%3E%3Cpath d='M5 38V13L13 5h25' stroke='url(%23g)' stroke-width='0.9' stroke-opacity='0.88'/%3E%3Cpath d='M1 11h10V1' stroke='url(%23g)' stroke-width='0.95'/%3E%3Cpath d='M10 10c4.5 0 7-2.5 7-7M10 10c0 4.5-2.5 7-7 7' stroke='url(%23g)' stroke-width='0.85' stroke-opacity='0.78'/%3E%3Cpath d='M9.5 9.5L14.5 14.5l-5 5-5-5z' fill='%230d0b0d' stroke='%23f8e2a3' stroke-width='1.05'/%3E%3Cpath d='M9.5 12.2l2.3 2.3-2.3 2.3-2.3-2.3z' fill='%23f8e2a3'/%3E%3Cpath d='M20 5l4.5-3.4L29 5l-4.5 1.8z' fill='url(%23g)' fill-opacity='0.92'/%3E%3Cpath d='M5 20l-3.4 4.5L5 29l1.8-4.5z' fill='url(%23g)' fill-opacity='0.92'/%3E%3Ccircle cx='39.5' cy='5' r='1.3' fill='%23f0d285'/%3E%3Ccircle cx='5' cy='39.5' r='1.3' fill='%23f0d285'/%3E%3C/g%3E%3C/svg%3E");
+  --ud-f-corner-br: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='48' y2='48' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23fcedbf'/%3E%3Cstop offset='38%25' stop-color='%23d49f42'/%3E%3Cstop offset='100%25' stop-color='%236c4918'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform='translate(48,48) scale(-1,-1)'%3E%3Cpath d='M1 46V11L11 1h35' stroke='url(%23g)' stroke-width='1.65' stroke-linecap='square'/%3E%3Cpath d='M5 38V13L13 5h25' stroke='url(%23g)' stroke-width='0.9' stroke-opacity='0.88'/%3E%3Cpath d='M1 11h10V1' stroke='url(%23g)' stroke-width='0.95'/%3E%3Cpath d='M10 10c4.5 0 7-2.5 7-7M10 10c0 4.5-2.5 7-7 7' stroke='url(%23g)' stroke-width='0.85' stroke-opacity='0.78'/%3E%3Cpath d='M9.5 9.5L14.5 14.5l-5 5-5-5z' fill='%230d0b0d' stroke='%23f8e2a3' stroke-width='1.05'/%3E%3Cpath d='M9.5 12.2l2.3 2.3-2.3 2.3-2.3-2.3z' fill='%23f8e2a3'/%3E%3Cpath d='M20 5l4.5-3.4L29 5l-4.5 1.8z' fill='url(%23g)' fill-opacity='0.92'/%3E%3Cpath d='M5 20l-3.4 4.5L5 29l1.8-4.5z' fill='url(%23g)' fill-opacity='0.92'/%3E%3Ccircle cx='39.5' cy='5' r='1.3' fill='%23f0d285'/%3E%3Ccircle cx='5' cy='39.5' r='1.3' fill='%23f0d285'/%3E%3C/g%3E%3C/svg%3E");
+
+  /* Sculpted winged central bronze-gold crest */
+  --ud-f-crest: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 18' fill='none'%3E%3Cdefs%3E%3ClinearGradient id='c' x1='0' y1='0' x2='180' y2='0' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23c4923a' stop-opacity='0'/%3E%3Cstop offset='26%25' stop-color='%23c4923a' stop-opacity='0.78'/%3E%3Cstop offset='50%25' stop-color='%23fcedbf' stop-opacity='1'/%3E%3Cstop offset='74%25' stop-color='%23c4923a' stop-opacity='0.78'/%3E%3Cstop offset='100%25' stop-color='%23c4923a' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M6 8.5h62M112 8.5h62' stroke='url(%23c)' stroke-width='1'/%3E%3Cpath d='M68 8.5c7-5 11-6 16-2M112 8.5c-7-5-11-6-16-2' stroke='url(%23c)' stroke-width='1.05' stroke-linecap='round'/%3E%3Cpath d='M60 8.5l8-3.2 8 3.2-8 3.2z' fill='%230d0b0d' stroke='%23d8a74a' stroke-width='0.9'/%3E%3Cpath d='M104 8.5l8-3.2 8 3.2-8 3.2z' fill='%230d0b0d' stroke='%23d8a74a' stroke-width='0.9'/%3E%3Cpath d='M90 1.4L97.6 8.5 90 15.6 82.4 8.5Z' fill='%230d0b0d' stroke='%23f8e2a3' stroke-width='1.2'/%3E%3Cpath d='M90 4.8L93.8 8.5 90 12.2 86.2 8.5Z' fill='%23f8e2a3'/%3E%3C/svg%3E");
+}
+
+html[data-ui-theme="fantasy"] body {
+  background-color: var(--ud-f-bg);
+  color: #f4ece0;
+  font-family: var(--font-serif);
+}
+
+/* Noble dark forged obsidian canvas with subtle atmospheric vignette */
+html[data-ui-theme="fantasy"] .ud-app-root {
+  background:
+    radial-gradient(ellipse 72% 40% at 50% -6%, rgba(196, 152, 74, 0.095), transparent 64%),
+    radial-gradient(ellipse 62% 52% at 50% 108%, rgba(88, 66, 34, 0.09), transparent 66%),
+    linear-gradient(180deg, #0e0c0f 0%, #070709 50%, #0b090c 100%) !important;
+}
+
+/* Crisp forged geometry */
+html[data-ui-theme="fantasy"] .rounded-3xl,
+html[data-ui-theme="fantasy"] .rounded-2xl {
+  border-radius: 6px;
+}
+
+html[data-ui-theme="fantasy"] .rounded-xl {
+  border-radius: 5px;
+}
+
+html[data-ui-theme="fantasy"] .rounded-lg {
+  border-radius: 4px;
+}
+
+/* Typography: Cormorant Garamond ONLY for grand titles; crisp Lora for UI labels */
+html[data-ui-theme="fantasy"] h1,
+html[data-ui-theme="fantasy"] h2 {
+  font-family: var(--ud-f-display-font);
+  letter-spacing: 0.055em;
+}
+
+html[data-ui-theme="fantasy"] h3,
+html[data-ui-theme="fantasy"] h4 {
+  font-family: var(--font-serif);
+  letter-spacing: 0.065em;
+}
+
+/* Header & Navigation — forged dark ironwork with crisp bronze-gold rule */
+html[data-ui-theme="fantasy"] .ud-header {
+  background:
+    radial-gradient(ellipse 60% 120% at 50% 0%, rgba(206, 158, 76, 0.08), transparent 65%),
+    linear-gradient(180deg, rgba(18, 16, 19, 0.97) 0%, rgba(9, 8, 10, 0.97) 100%) !important;
+  border-bottom: 1px solid rgba(206, 158, 76, 0.48) !important;
+  box-shadow:
+    0 1px 0 rgba(0, 0, 0, 0.92),
+    0 2px 0 rgba(235, 196, 112, 0.1),
+    0 12px 32px rgba(0, 0, 0, 0.8) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-logo {
+  font-family: var(--ud-f-display-font);
+  font-size: clamp(0.98rem, 2vw, 1.28rem);
+  font-weight: 700;
+  color: #f4d68c !important;
+  letter-spacing: 0.14em;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.88), 0 0 16px rgba(214, 170, 88, 0.22);
+}
+
+html[data-ui-theme="fantasy"] .ud-nav,
+html[data-ui-theme="fantasy"] .ud-subnav {
+  background:
+    radial-gradient(ellipse 80% 120% at 50% 0%, rgba(206, 158, 76, 0.07), transparent 70%),
+    linear-gradient(180deg, rgba(20, 18, 21, 0.97), rgba(10, 9, 11, 0.98)) !important;
+  border: 1px solid rgba(202, 156, 76, 0.4) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(246, 222, 160, 0.12),
+    0 8px 22px rgba(0, 0, 0, 0.6);
+}
+
+/* Unify active color of Характеристики / Заклинания / История и Личность sub-tabs */
+html[data-ui-theme="fantasy"] .ud-subnav {
+  position: relative;
+  border-radius: 6px !important;
+  padding: 0.45rem 0.65rem !important;
+  background-image:
+    radial-gradient(var(--ud-f-grain) 0.6px, transparent 0.6px),
+    radial-gradient(ellipse 65% 140% at 50% 0%, rgba(216, 168, 78, 0.11), transparent 68%),
+    linear-gradient(180deg, rgba(24, 21, 24, 0.98) 0%, rgba(10, 9, 12, 0.99) 100%) !important;
+  background-size: 7px 7px, 100% 100%, 100% 100% !important;
+  border: 1px solid rgba(206, 158, 76, 0.56) !important;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.88),
+    inset 0 0 0 1.5px rgba(0, 0, 0, 0.86),
+    inset 0 0 0 2.5px rgba(228, 186, 98, 0.18),
+    0 10px 26px rgba(0, 0, 0, 0.68) !important;
+  --color-purple-500: #bf8b38;
+  --color-purple-400: #dfb45e;
+  --color-purple-300: #f0d28a;
+  --color-purple-200: #f0d28a;
+  --color-emerald-500: #bf8b38;
+  --color-emerald-400: #dfb45e;
+  --color-emerald-300: #f0d28a;
+  --color-emerald-200: #f0d28a;
+}
+
+html[data-ui-theme="fantasy"] .ud-subnav::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(140px, 40%);
+  height: 14px;
+  pointer-events: none;
+  background-image: var(--ud-f-crest);
+  background-repeat: no-repeat;
+  background-position: center top;
+  background-size: contain;
+  opacity: 0.72;
+}
+
+html[data-ui-theme="fantasy"] .ud-subnav-tab {
+  position: relative;
+  border-radius: 5px !important;
+  font-family: var(--ud-f-display-font) !important;
+  font-size: 0.98rem !important;
+  letter-spacing: 0.055em !important;
+  padding: 0.42rem 0.95rem !important;
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+html[data-ui-theme="fantasy"] .ud-subnav-tab[data-active="true"] {
+  background: linear-gradient(180deg, rgba(164, 118, 42, 0.34) 0%, rgba(56, 39, 16, 0.62) 100%) !important;
+  border-color: rgba(232, 188, 98, 0.72) !important;
+  color: #f8e3aa !important;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.92);
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 240, 198, 0.25),
+    0 4px 12px rgba(0, 0, 0, 0.48),
+    0 0 14px rgba(214, 166, 72, 0.16) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-subnav-tab[data-active="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: -2.5px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  transform: translateX(-50%) rotate(45deg);
+  background: #f5dba0;
+  border: 1px solid #0b090c;
+  box-shadow: 0 0 6px rgba(236, 190, 96, 0.5);
+  pointer-events: none;
+}
+
+html[data-ui-theme="fantasy"] .ud-subnav-tab[data-active="false"] {
+  color: #c7b89c !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-subnav-tab[data-active="false"]:hover {
+  background: rgba(206, 158, 76, 0.08) !important;
+  border-color: rgba(206, 158, 76, 0.26) !important;
+  color: #f1dfb9 !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-subnav-actions {
+  gap: 0.35rem !important;
+  padding-left: 0.55rem;
+  border-left: 1px solid rgba(206, 158, 76, 0.26);
+}
+
+@media (max-width: 640px) {
+  html[data-ui-theme="fantasy"] .ud-subnav-actions {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+html[data-ui-theme="fantasy"] .ud-subnav-action {
+  padding: 0.34rem 0.62rem !important;
+  border-radius: 4px !important;
+  border: 1px solid rgba(196, 150, 74, 0.24) !important;
+  background: linear-gradient(180deg, rgba(24, 20, 22, 0.85), rgba(11, 10, 12, 0.92)) !important;
+  font-family: var(--font-serif) !important;
+  font-size: 0.72rem !important;
+  letter-spacing: 0.03em;
+  color: #dfd0b4 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 198, 0.07);
+  transition: border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+
+html[data-ui-theme="fantasy"] .ud-subnav-action:hover {
+  border-color: rgba(226, 178, 86, 0.58) !important;
+  color: #f8e5b0 !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 198, 0.14),
+    0 0 10px rgba(214, 166, 72, 0.18);
+}
+
+html[data-ui-theme="fantasy"] .ud-subnav-action[data-action="inspiration"][data-pressed="true"] {
+  background: linear-gradient(180deg, rgba(168, 120, 42, 0.34), rgba(52, 36, 14, 0.68)) !important;
+  border-color: rgba(242, 202, 114, 0.74) !important;
+  color: #fae3a2 !important;
+  box-shadow: 0 0 12px rgba(235, 186, 86, 0.26);
+}
+
+html[data-ui-theme="fantasy"] .ud-subnav-action[data-action="short-rest"] svg {
+  color: #e9a354 !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-subnav-action[data-action="long-rest"] svg {
+  color: #d8c29a !important;
+}
+
+/* Profile popover & toast — crisp double-beveled obsidian frame */
+html[data-ui-theme="fantasy"] .ud-popover {
+  background-image:
+    radial-gradient(ellipse 90% 60% at 50% 0%, var(--ud-f-metal-sheen), transparent 70%),
+    linear-gradient(180deg, rgba(22, 19, 23, 0.98) 0%, rgba(10, 9, 12, 0.99) 100%) !important;
+  border: 1px solid rgba(206, 158, 76, 0.56) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.88),
+    inset 0 0 0 3px rgba(10, 9, 12, 0.72),
+    inset 0 0 0 4px rgba(224, 178, 92, 0.18),
+    0 22px 54px rgba(0, 0, 0, 0.88) !important;
+}
+
+/* ==========================================================================
+   SIGNATURE ORNATE PANEL (.ud-ornate) — ONLY on major panels!
+   Forged dark hammered texture + double bronze-gold edging +
+   winged central diamond crest + 4 ornate SVG filigree corner plates
+   ========================================================================== */
+html[data-ui-theme="fantasy"] .ud-ornate {
+  position: relative;
+  border-radius: 5px !important;
+  background-color: var(--ud-f-bg) !important;
+  background-image:
+    radial-gradient(var(--ud-f-grain) 0.75px, transparent 0.75px),
+    radial-gradient(ellipse 75% 42% at 50% 0%, var(--ud-f-metal-sheen), transparent 72%),
+    radial-gradient(ellipse 90% 90% at 50% 50%, transparent 45%, rgba(0, 0, 0, 0.55) 100%),
+    linear-gradient(180deg, var(--ud-f-panel-top) 0%, var(--ud-f-panel-bot) 100%) !important;
+  background-size: 7px 7px, 100% 100%, 100% 100%, 100% 100% !important;
+  border-style: solid;
+  border-width: 1px;
+  border-color: var(--ud-f-border) !important;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.85),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.92),
+    inset 0 0 0 3px rgba(14, 12, 15, 0.78),
+    inset 0 0 0 4px var(--ud-f-border-inner),
+    inset 0 1px 0 4px var(--ud-f-border-outer-hi),
+    0 18px 42px rgba(0, 0, 0, 0.76) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-ornate::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(176px, 58%);
+  height: 18px;
+  pointer-events: none;
+  z-index: 26;
+  background-image: var(--ud-f-crest);
+  background-repeat: no-repeat;
+  background-position: center top;
+  background-size: contain;
+  opacity: 0.96;
+}
+
+html[data-ui-theme="fantasy"] .ud-ornate::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 25;
+  border-radius: inherit;
+  background-image:
+    var(--ud-f-corner-tl),
+    var(--ud-f-corner-tr),
+    var(--ud-f-corner-bl),
+    var(--ud-f-corner-br);
+  background-repeat: no-repeat;
+  background-position:
+    top 0 left 0,
+    top 0 right 0,
+    bottom 0 left 0,
+    bottom 0 right 0;
+  background-size: 40px 40px;
+  opacity: 0.98;
+}
+
+/* Secondary panels — forged dark double-rule WITHOUT corner plates */
+html[data-ui-theme="fantasy"] .ud-panel-soft {
+  border-radius: 5px !important;
+  background-image:
+    radial-gradient(var(--ud-f-grain) 0.6px, transparent 0.6px),
+    radial-gradient(ellipse 80% 50% at 50% 0%, var(--ud-f-metal-sheen), transparent 72%),
+    linear-gradient(180deg, var(--ud-f-panel-top) 0%, var(--ud-f-panel-bot) 100%) !important;
+  background-size: 8px 8px, 100% 100%, 100% 100% !important;
+  border-color: var(--ud-f-border-soft) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.78),
+    inset 0 1px 0 rgba(255, 232, 178, 0.09),
+    0 10px 24px rgba(0, 0, 0, 0.56) !important;
+}
+
+/* ==========================================================================
+   FORGED BRONZE-GOLD MEDALLIONS (Passive Senses, Combat Stats, Abilities)
+   ========================================================================== */
+
+/* 1. Passive Senses panel with sculpted bronze-gold circular medallions */
+html[data-ui-theme="fantasy"] .ud-senses-panel {
+  padding: 1.45rem 1rem 1.1rem !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-senses-title {
+  justify-content: center;
+  gap: 0.5rem;
+  color: #f1d186 !important;
+  font-family: var(--ud-f-display-font);
+  font-size: 0.9rem !important;
+  letter-spacing: 0.14em !important;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  margin-bottom: 0.25rem;
+}
+
+html[data-ui-theme="fantasy"] .ud-senses-title::before,
+html[data-ui-theme="fantasy"] .ud-senses-title::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  max-width: 72px;
+}
+
+html[data-ui-theme="fantasy"] .ud-senses-title::before {
+  background: linear-gradient(90deg, transparent, rgba(214, 168, 84, 0.65));
+}
+
+html[data-ui-theme="fantasy"] .ud-senses-title::after {
+  background: linear-gradient(90deg, rgba(214, 168, 84, 0.65), transparent);
+}
+
+html[data-ui-theme="fantasy"] .ud-senses-grid {
+  gap: 0.65rem !important;
+  align-items: stretch;
+}
+
+html[data-ui-theme="fantasy"] .ud-sense-medallion {
+  position: relative;
+  padding: 0.65rem 0.3rem 0.55rem !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  gap: 0 !important;
+  justify-content: flex-start !important;
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html[data-ui-theme="fantasy"] .ud-sense-medallion:hover {
+  transform: translateY(-1.5px);
+}
+
+/* Circular hammered bronze-gold medallion disc holding icon + value */
+html[data-ui-theme="fantasy"] .ud-sense-medallion::before {
+  content: "";
+  position: absolute;
+  top: 0.35rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 74px;
+  height: 74px;
+  border-radius: 9999px;
+  background:
+    radial-gradient(circle at 38% 24%, rgba(242, 204, 122, 0.16), transparent 52%),
+    radial-gradient(circle at 50% 50%, #1b1719 0%, #0d0b0d 66%, #050406 100%);
+  border: 2px solid var(--ud-med-ring, #c8963e);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.92),
+    0 0 18px var(--ud-med-glow, rgba(212, 162, 74, 0.2)),
+    inset 0 0 0 2px rgba(0, 0, 0, 0.9),
+    inset 0 0 0 3.5px var(--ud-med-inner, rgba(244, 210, 128, 0.42)),
+    inset 0 6px 14px rgba(0, 0, 0, 0.72),
+    0 8px 18px rgba(0, 0, 0, 0.75);
+  pointer-events: none;
+  z-index: 0;
+  transition: box-shadow 180ms ease, border-color 180ms ease;
+}
+
+/* Tiny top diamond pin on each medallion */
+html[data-ui-theme="fantasy"] .ud-sense-medallion::after {
+  content: "";
+  position: absolute;
+  top: 0.12rem;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  transform: translateX(-50%) rotate(45deg);
+  background: var(--ud-med-gem, #f7df9c);
+  border: 1px solid #0b090b;
+  box-shadow: 0 0 6px var(--ud-med-glow, rgba(242, 202, 114, 0.45));
+  pointer-events: none;
+  z-index: 2;
+}
+
+html[data-ui-theme="fantasy"] .ud-sense-medallion[data-sense="perception"] {
+  --ud-med-ring: #cfa046;
+  --ud-med-inner: rgba(248, 218, 140, 0.48);
+  --ud-med-gem: #fae3a2;
+  --ud-med-glow: rgba(214, 166, 72, 0.24);
+}
+
+html[data-ui-theme="fantasy"] .ud-sense-medallion[data-sense="insight"] {
+  --ud-med-ring: #9d72dc;
+  --ud-med-inner: rgba(220, 192, 255, 0.45);
+  --ud-med-gem: #e6d2ff;
+  --ud-med-glow: rgba(160, 110, 232, 0.26);
+}
+
+html[data-ui-theme="fantasy"] .ud-sense-medallion[data-sense="investigation"] {
+  --ud-med-ring: #5a9bc8;
+  --ud-med-inner: rgba(176, 224, 252, 0.44);
+  --ud-med-gem: #ccebff;
+  --ud-med-glow: rgba(90, 168, 224, 0.25);
+}
+
+html[data-ui-theme="fantasy"] .ud-sense-medallion:hover::before {
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.92),
+    0 0 24px var(--ud-med-glow, rgba(235, 190, 96, 0.36)),
+    inset 0 0 0 2px rgba(0, 0, 0, 0.9),
+    inset 0 0 0 3.5px var(--ud-med-gem, rgba(250, 226, 158, 0.65)),
+    inset 0 6px 14px rgba(0, 0, 0, 0.65),
+    0 10px 22px rgba(0, 0, 0, 0.8);
+}
+
+html[data-ui-theme="fantasy"] .ud-sense-icon-wrap {
+  position: relative;
+  z-index: 1;
+  margin-top: 0.38rem;
+}
+
+html[data-ui-theme="fantasy"] .ud-sense-icon-wrap svg {
+  width: 1.05rem;
+  height: 1.05rem;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.9));
+}
+
+html[data-ui-theme="fantasy"] .ud-sense-value {
+  position: relative;
+  z-index: 1;
+  margin-top: 0.12rem;
+  font-family: var(--ud-f-display-font) !important;
+  font-size: 1.68rem !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums;
+  color: #f8e4ab !important;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+}
+
+/* Engraved visible label below each circular medallion */
+html[data-ui-theme="fantasy"] .ud-sense-label {
+  display: block !important;
+  position: relative;
+  z-index: 1;
+  margin-top: 1.65rem;
+  font-family: var(--font-serif);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.15;
+  text-align: center;
+  color: #e4d4b6;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+/* Hide hover tooltip in Fantasy since label is displayed directly */
+html[data-ui-theme="fantasy"] .ud-sense-tooltip {
+  display: none !important;
+}
+
+/* 2. Combat stat medallions (КД, Инициатива, Скорость, Владение) */
+html[data-ui-theme="fantasy"] .ud-combat-medallion {
+  position: relative;
+  padding: 0.85rem 0.5rem 0.65rem !important;
+  border-radius: 999px 999px 6px 6px / 22px 22px 6px 6px !important;
+  background-image:
+    radial-gradient(ellipse 75% 58% at 50% 18%, var(--ud-cm-glow, rgba(212, 166, 78, 0.14)), transparent 70%),
+    radial-gradient(var(--ud-f-grain) 0.6px, transparent 0.6px),
+    linear-gradient(180deg, #1b171b 0%, #0b090c 100%) !important;
+  background-size: 100% 100%, 7px 7px, 100% 100% !important;
+  border: 1.5px solid var(--ud-cm-ring, rgba(208, 158, 76, 0.62)) !important;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.9),
+    inset 0 0 0 2px rgba(0, 0, 0, 0.88),
+    inset 0 0 0 3px var(--ud-cm-inner, rgba(232, 190, 102, 0.25)),
+    0 10px 24px rgba(0, 0, 0, 0.68) !important;
+  transition: transform 160ms ease, border-color 160ms ease;
+}
+
+html[data-ui-theme="fantasy"] .ud-combat-medallion::before {
+  content: "";
+  position: absolute;
+  top: -3.5px;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  transform: translateX(-50%) rotate(45deg);
+  background: var(--ud-cm-gem, #f5dba0);
+  border: 1px solid #0b090c;
+  box-shadow: 0 0 6px var(--ud-cm-glow, rgba(236, 190, 96, 0.45));
+  pointer-events: none;
+}
+
+html[data-ui-theme="fantasy"] .ud-combat-medallion[data-stat="ac"] {
+  --ud-cm-ring: rgba(110, 174, 218, 0.58);
+  --ud-cm-inner: rgba(162, 212, 248, 0.24);
+  --ud-cm-gem: #c4e6ff;
+  --ud-cm-glow: rgba(94, 166, 218, 0.16);
+}
+
+html[data-ui-theme="fantasy"] .ud-combat-medallion[data-stat="init"] {
+  --ud-cm-ring: rgba(214, 164, 76, 0.66);
+  --ud-cm-inner: rgba(244, 206, 118, 0.28);
+  --ud-cm-gem: #fae2a0;
+  --ud-cm-glow: rgba(218, 168, 72, 0.18);
+}
+
+html[data-ui-theme="fantasy"] .ud-combat-medallion[data-stat="speed"] {
+  --ud-cm-ring: rgba(84, 194, 152, 0.56);
+  --ud-cm-inner: rgba(140, 232, 196, 0.22);
+  --ud-cm-gem: #b9f5dc;
+  --ud-cm-glow: rgba(74, 190, 146, 0.15);
+}
+
+html[data-ui-theme="fantasy"] .ud-combat-medallion[data-stat="prof"] {
+  --ud-cm-ring: rgba(172, 126, 238, 0.58);
+  --ud-cm-inner: rgba(210, 178, 255, 0.24);
+  --ud-cm-gem: #e2ccff;
+  --ud-cm-glow: rgba(156, 106, 228, 0.17);
+}
+
+html[data-ui-theme="fantasy"] .ud-combat-medallion:hover {
+  transform: translateY(-1px);
+}
+
+/* 3. Ability score medallions inside the unified Abilities panel */
+html[data-ui-theme="fantasy"] .ud-ability-medallion {
+  position: relative;
+  border-radius: 6px !important;
+  background-image:
+    radial-gradient(ellipse 80% 55% at 50% 18%, rgba(216, 168, 78, 0.15), transparent 72%),
+    radial-gradient(var(--ud-f-grain) 0.6px, transparent 0.6px),
+    linear-gradient(180deg, #1b171b 0%, #09080b 100%) !important;
+  background-size: 100% 100%, 7px 7px, 100% 100% !important;
+  border: 1.5px solid rgba(206, 158, 76, 0.6) !important;
+  box-shadow:
+    inset 0 0 0 2px rgba(0, 0, 0, 0.9),
+    inset 0 0 0 3px rgba(232, 190, 104, 0.22),
+    0 8px 18px rgba(0, 0, 0, 0.62) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-ability-medallion::before {
+  content: "";
+  position: absolute;
+  top: -3.5px;
+  left: 50%;
+  width: 6.5px;
+  height: 6.5px;
+  transform: translateX(-50%) rotate(45deg);
+  background: #f5dba0;
+  border: 1px solid #0b090c;
+  pointer-events: none;
+}
+
+html[data-ui-theme="fantasy"] .ud-ability-medallion button {
+  font-family: var(--ud-f-display-font) !important;
+  font-size: 1.85rem !important;
+  line-height: 1.05 !important;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.92);
+}
+
+html[data-ui-theme="fantasy"] .divide-amber-200\/20 > :not(:first-child) {
+  border-color: var(--ud-f-border-soft) !important;
+}
+
+html[data-ui-theme="fantasy"] input:not([type="checkbox"]):not([type="range"]):focus,
+html[data-ui-theme="fantasy"] textarea:focus,
+html[data-ui-theme="fantasy"] select:focus {
+  border-color: var(--ud-f-accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ud-f-accent) 26%, transparent);
+}
+
+html[data-ui-theme="fantasy"] button:not(:disabled):active {
+  transform: translateY(0.5px);
+}
+
+/* ===== SPELLS SUB-TAB — PURE FORGED BRONZE-GOLD + ENGRAVED ARCANE RUNES ===== */
+html[data-ui-theme="fantasy"] .ud-spells-scope {
+  /* Remove ALL purple & indigo hues inside Spells — unify with bronze-gold site palette */
+  --color-purple-950: #1b140c;
+  --color-purple-900: #2b1f11;
+  --color-purple-800: #422f18;
+  --color-purple-700: #5c401e;
+  --color-purple-600: #8a5e22;
+  --color-purple-500: #bf8b38;
+  --color-purple-400: #dfb45e;
+  --color-purple-300: #f0d28a;
+  --color-purple-200: #f8e7bc;
+  --color-purple-100: #fcf4df;
+
+  --color-indigo-950: #18130d;
+  --color-indigo-900: #261d12;
+  --color-indigo-600: #6b481a;
+  --color-indigo-500: #9b6c29;
+  --color-indigo-400: #cf9e4c;
+  --color-indigo-300: #e8c675;
+  --color-indigo-200: #f5e1ab;
+
+  --ud-f-border: rgba(206, 158, 76, 0.68);
+  --ud-f-border-outer-hi: rgba(246, 216, 142, 0.22);
+  --ud-f-border-inner: rgba(224, 178, 92, 0.26);
+  --ud-f-border-soft: rgba(196, 150, 74, 0.3);
+  --ud-f-accent: #e8c26e;
+  --ud-f-metal-sheen: rgba(214, 168, 84, 0.085);
+  --ud-f-grain: rgba(242, 206, 134, 0.045);
+
+  /* Pure antique-gold arcane rune frieze etched softly beneath major panel top edges */
+  --ud-f-rune-strip: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='12' viewBox='0 0 96 12' fill='none'%3E%3Cg stroke='%23dfb45e' stroke-width='0.85' stroke-linecap='round' stroke-linejoin='round' stroke-opacity='0.34'%3E%3Cpath d='M8 2v8M8 5l3-2.5M8 5l3 2.5'/%3E%3Cpath d='M24 2v8M24 2l3.5 2.5L24 7M24 5.5l3.5 4.5'/%3E%3Cpath d='M40 2.5L43 6l-3 3.5L37 6z'/%3E%3Cpath d='M56 2v8M53 4.5l3-2.5 3 2.5'/%3E%3Cpath d='M72 2l3 8M75 2l-3 8M70.5 6h6'/%3E%3Cpath d='M88 2v8M88 2l3 2.5-3 2.5'/%3E%3C/g%3E%3Ccircle cx='16' cy='6' r='0.7' fill='%23f5dda0' fill-opacity='0.4'/%3E%3Ccircle cx='48' cy='6' r='0.7' fill='%23f5dda0' fill-opacity='0.4'/%3E%3Ccircle cx='80' cy='6' r='0.7' fill='%23f5dda0' fill-opacity='0.4'/%3E%3C/svg%3E");
+
+  /* Forged bronze-gold corners with arcane astrolabe arc, tiny etched runes & gold diamond core */
+  --ud-f-corner-tl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50' fill='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='50' y2='50' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23fcedbf'/%3E%3Cstop offset='40%25' stop-color='%23d49f42'/%3E%3Cstop offset='100%25' stop-color='%236c4918'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M1 48V11L11 1h37' stroke='url(%23g)' stroke-width='1.65' stroke-linecap='square'/%3E%3Cpath d='M5 39V13L13 5h26' stroke='url(%23g)' stroke-width='0.9' stroke-opacity='0.88'/%3E%3Cpath d='M1 11h10V1' stroke='url(%23g)' stroke-width='0.95'/%3E%3Cpath d='M18 5a13 13 0 0 1-13 13' stroke='url(%23g)' stroke-width='0.8' stroke-dasharray='2 2' stroke-opacity='0.75'/%3E%3Cpath d='M22 5.5v4M22 6.8l2-1.2M22 8.2l2 1.2' stroke='%23e8c675' stroke-width='0.75' stroke-opacity='0.82'/%3E%3Cpath d='M5.5 22h4M6.8 22l-1.2 2M8.2 22l1.2 2' stroke='%23e8c675' stroke-width='0.75' stroke-opacity='0.82'/%3E%3Cpath d='M9.5 9.5L15 15l-5.5 5.5L4 15z' fill='%230d0b0d' stroke='%23f8e2a3' stroke-width='1.05'/%3E%3Cpath d='M9.5 12.6L11.9 15l-2.4 2.4L7.1 15z' fill='%23f5dda0' stroke='%23fff6da' stroke-width='0.45'/%3E%3Ccircle cx='34' cy='5' r='1.15' fill='%23f0d285'/%3E%3Ccircle cx='5' cy='34' r='1.15' fill='%23f0d285'/%3E%3Ccircle cx='42' cy='5' r='0.9' fill='%23d8a74a'/%3E%3Ccircle cx='5' cy='42' r='0.9' fill='%23d8a74a'/%3E%3C/svg%3E");
+  --ud-f-corner-tr: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50' fill='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='50' y2='50' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23fcedbf'/%3E%3Cstop offset='40%25' stop-color='%23d49f42'/%3E%3Cstop offset='100%25' stop-color='%236c4918'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform='translate(50,0) scale(-1,1)'%3E%3Cpath d='M1 48V11L11 1h37' stroke='url(%23g)' stroke-width='1.65' stroke-linecap='square'/%3E%3Cpath d='M5 39V13L13 5h26' stroke='url(%23g)' stroke-width='0.9' stroke-opacity='0.88'/%3E%3Cpath d='M1 11h10V1' stroke='url(%23g)' stroke-width='0.95'/%3E%3Cpath d='M18 5a13 13 0 0 1-13 13' stroke='url(%23g)' stroke-width='0.8' stroke-dasharray='2 2' stroke-opacity='0.75'/%3E%3Cpath d='M22 5.5v4M22 6.8l2-1.2M22 8.2l2 1.2' stroke='%23e8c675' stroke-width='0.75' stroke-opacity='0.82'/%3E%3Cpath d='M5.5 22h4M6.8 22l-1.2 2M8.2 22l1.2 2' stroke='%23e8c675' stroke-width='0.75' stroke-opacity='0.82'/%3E%3Cpath d='M9.5 9.5L15 15l-5.5 5.5L4 15z' fill='%230d0b0d' stroke='%23f8e2a3' stroke-width='1.05'/%3E%3Cpath d='M9.5 12.6L11.9 15l-2.4 2.4L7.1 15z' fill='%23f5dda0' stroke='%23fff6da' stroke-width='0.45'/%3E%3Ccircle cx='34' cy='5' r='1.15' fill='%23f0d285'/%3E%3Ccircle cx='5' cy='34' r='1.15' fill='%23f0d285'/%3E%3Ccircle cx='42' cy='5' r='0.9' fill='%23d8a74a'/%3E%3Ccircle cx='5' cy='42' r='0.9' fill='%23d8a74a'/%3E%3C/g%3E%3C/svg%3E");
+  --ud-f-corner-bl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50' fill='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='50' y2='50' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23fcedbf'/%3E%3Cstop offset='40%25' stop-color='%23d49f42'/%3E%3Cstop offset='100%25' stop-color='%236c4918'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform='translate(0,50) scale(1,-1)'%3E%3Cpath d='M1 48V11L11 1h37' stroke='url(%23g)' stroke-width='1.65' stroke-linecap='square'/%3E%3Cpath d='M5 39V13L13 5h26' stroke='url(%23g)' stroke-width='0.9' stroke-opacity='0.88'/%3E%3Cpath d='M1 11h10V1' stroke='url(%23g)' stroke-width='0.95'/%3E%3Cpath d='M18 5a13 13 0 0 1-13 13' stroke='url(%23g)' stroke-width='0.8' stroke-dasharray='2 2' stroke-opacity='0.75'/%3E%3Cpath d='M22 5.5v4M22 6.8l2-1.2M22 8.2l2 1.2' stroke='%23e8c675' stroke-width='0.75' stroke-opacity='0.82'/%3E%3Cpath d='M5.5 22h4M6.8 22l-1.2 2M8.2 22l1.2 2' stroke='%23e8c675' stroke-width='0.75' stroke-opacity='0.82'/%3E%3Cpath d='M9.5 9.5L15 15l-5.5 5.5L4 15z' fill='%230d0b0d' stroke='%23f8e2a3' stroke-width='1.05'/%3E%3Cpath d='M9.5 12.6L11.9 15l-2.4 2.4L7.1 15z' fill='%23f5dda0' stroke='%23fff6da' stroke-width='0.45'/%3E%3Ccircle cx='34' cy='5' r='1.15' fill='%23f0d285'/%3E%3Ccircle cx='5' cy='34' r='1.15' fill='%23f0d285'/%3E%3Ccircle cx='42' cy='5' r='0.9' fill='%23d8a74a'/%3E%3Ccircle cx='5' cy='42' r='0.9' fill='%23d8a74a'/%3E%3C/g%3E%3C/svg%3E");
+  --ud-f-corner-br: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50' fill='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='50' y2='50' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23fcedbf'/%3E%3Cstop offset='40%25' stop-color='%23d49f42'/%3E%3Cstop offset='100%25' stop-color='%236c4918'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform='translate(50,50) scale(-1,-1)'%3E%3Cpath d='M1 48V11L11 1h37' stroke='url(%23g)' stroke-width='1.65' stroke-linecap='square'/%3E%3Cpath d='M5 39V13L13 5h26' stroke='url(%23g)' stroke-width='0.9' stroke-opacity='0.88'/%3E%3Cpath d='M1 11h10V1' stroke='url(%23g)' stroke-width='0.95'/%3E%3Cpath d='M18 5a13 13 0 0 1-13 13' stroke='url(%23g)' stroke-width='0.8' stroke-dasharray='2 2' stroke-opacity='0.75'/%3E%3Cpath d='M22 5.5v4M22 6.8l2-1.2M22 8.2l2 1.2' stroke='%23e8c675' stroke-width='0.75' stroke-opacity='0.82'/%3E%3Cpath d='M5.5 22h4M6.8 22l-1.2 2M8.2 22l1.2 2' stroke='%23e8c675' stroke-width='0.75' stroke-opacity='0.82'/%3E%3Cpath d='M9.5 9.5L15 15l-5.5 5.5L4 15z' fill='%230d0b0d' stroke='%23f8e2a3' stroke-width='1.05'/%3E%3Cpath d='M9.5 12.6L11.9 15l-2.4 2.4L7.1 15z' fill='%23f5dda0' stroke='%23fff6da' stroke-width='0.45'/%3E%3Ccircle cx='34' cy='5' r='1.15' fill='%23f0d285'/%3E%3Ccircle cx='5' cy='34' r='1.15' fill='%23f0d285'/%3E%3Ccircle cx='42' cy='5' r='0.9' fill='%23d8a74a'/%3E%3Ccircle cx='5' cy='42' r='0.9' fill='%23d8a74a'/%3E%3C/g%3E%3C/svg%3E");
+
+  /* Central Arcane Astrolabe & Rune-Ring Crest in pure bronze-gold & champagne ivory */
+  --ud-f-crest: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 190 20' fill='none'%3E%3Cdefs%3E%3ClinearGradient id='c' x1='0' y1='0' x2='190' y2='0' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23c4923a' stop-opacity='0'/%3E%3Cstop offset='26%25' stop-color='%23c4923a' stop-opacity='0.82'/%3E%3Cstop offset='50%25' stop-color='%23fcedbf' stop-opacity='1'/%3E%3Cstop offset='74%25' stop-color='%23c4923a' stop-opacity='0.82'/%3E%3Cstop offset='100%25' stop-color='%23c4923a' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M6 9.5h65M119 9.5h65' stroke='url(%23c)' stroke-width='1'/%3E%3Cpath d='M58 9.5l6-3 6 3-6 3zM120 9.5l6-3 6 3-6 3z' fill='%230d0b0d' stroke='%23d8a74a' stroke-width='0.85'/%3E%3Cpath d='M78 4.5a11 11 0 0 0 0 10M112 4.5a11 11 0 0 1 0 10' stroke='%23e8c675' stroke-width='1' stroke-linecap='round'/%3E%3Ccircle cx='95' cy='9.5' r='7.4' fill='%230d0b0d' stroke='%23e8c675' stroke-width='1.1'/%3E%3Ccircle cx='95' cy='9.5' r='5.1' stroke='%23d49f42' stroke-width='0.65' stroke-dasharray='1.6 1.8'/%3E%3Cpath d='M95 3.6l1.8 4.1 4.1 1.8-4.1 1.8-1.8 4.1-1.8-4.1-4.1-1.8 4.1-1.8z' fill='%23f5dda0' stroke='%23fff6da' stroke-width='0.55'/%3E%3C/svg%3E");
+}
+
+/* Faint etched rune frieze tucked along the top inner border of major Spells panels */
+html[data-ui-theme="fantasy"] .ud-spells-scope .ud-ornate {
+  background-image:
+    var(--ud-f-rune-strip),
+    radial-gradient(var(--ud-f-grain) 0.75px, transparent 0.75px),
+    radial-gradient(ellipse 75% 42% at 50% 0%, var(--ud-f-metal-sheen), transparent 72%),
+    radial-gradient(ellipse 90% 90% at 50% 50%, transparent 45%, rgba(0, 0, 0, 0.55) 100%),
+    linear-gradient(180deg, var(--ud-f-panel-top) 0%, var(--ud-f-panel-bot) 100%) !important;
+  background-repeat: repeat-x, repeat, no-repeat, no-repeat, no-repeat !important;
+  background-position: 0 7px, 0 0, 0 0, 0 0, 0 0 !important;
+  background-size: 96px 12px, 7px 7px, 100% 100%, 100% 100%, 100% 100% !important;
+}
+
+/* Forged bronze-gold spell stat plaques with engraved rune-circle watermark behind DC & Attack */
+html[data-ui-theme="fantasy"] .ud-spells-scope .ud-spell-stat {
+  position: relative;
+  border-radius: 6px !important;
+  background-image:
+    radial-gradient(var(--ud-f-grain) 0.6px, transparent 0.6px),
+    radial-gradient(ellipse 80% 55% at 50% 0%, rgba(216, 168, 78, 0.14), transparent 72%),
+    linear-gradient(180deg, #1b171b 0%, #0b090c 100%) !important;
+  background-size: 7px 7px, 100% 100%, 100% 100% !important;
+  border: 1.5px solid rgba(206, 158, 76, 0.56) !important;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.9),
+    inset 0 0 0 2px rgba(0, 0, 0, 0.88),
+    inset 0 0 0 3px rgba(232, 190, 102, 0.2),
+    0 10px 24px rgba(0, 0, 0, 0.66) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-spells-scope .ud-spell-stat::before {
+  content: "";
+  position: absolute;
+  top: -3.5px;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  transform: translateX(-50%) rotate(45deg);
+  background: #f5dba0;
+  border: 1px solid #0b090c;
+  pointer-events: none;
+  z-index: 2;
+}
+
+html[data-ui-theme="fantasy"] .ud-spells-scope .ud-spell-stat:nth-child(2)::after,
+html[data-ui-theme="fantasy"] .ud-spells-scope .ud-spell-stat:nth-child(3)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' fill='none'%3E%3Ccircle cx='50' cy='50' r='36' stroke='%23dfb45e' stroke-opacity='0.14' stroke-width='0.9' stroke-dasharray='3 3'/%3E%3Ccircle cx='50' cy='50' r='29' stroke='%23dfb45e' stroke-opacity='0.09' stroke-width='0.7'/%3E%3Cpath d='M50 10l3 6-3 3-3-3zM50 90l3-6-3-3-3 3zM10 50l6-3 3 3-3 3zM90 50l-6-3-3 3 3 3z' fill='%23dfb45e' fill-opacity='0.15'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 92px 92px;
+}
+
+/* Redesigned Spell Slot cards — sculpted forged arcane relic plaques with diamond crystals */
+html[data-ui-theme="fantasy"] .ud-spells-scope .ud-slot-grid {
+  gap: 0.7rem !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-spells-scope .ud-slot-card {
+  position: relative;
+  padding: 0.72rem 0.78rem !important;
+  border-radius: 5px !important;
+  background-image:
+    radial-gradient(var(--ud-f-grain) 0.55px, transparent 0.55px),
+    radial-gradient(ellipse 80% 60% at 15% 0%, rgba(214, 168, 84, 0.11), transparent 70%),
+    linear-gradient(180deg, #191619 0%, #0b0a0c 100%) !important;
+  background-size: 7px 7px, 100% 100%, 100% 100% !important;
+  border: 1px solid rgba(196, 150, 74, 0.34) !important;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.85),
+    inset 0 0 0 1.5px rgba(0, 0, 0, 0.85),
+    inset 0 0 0 2.5px rgba(224, 178, 92, 0.12),
+    0 6px 16px rgba(0, 0, 0, 0.52);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+html[data-ui-theme="fantasy"] .ud-spells-scope .ud-slot-card[data-has-slots="true"] {
+  border-color: rgba(216, 168, 78, 0.58) !important;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.88),
+    inset 0 0 0 1.5px rgba(0, 0, 0, 0.85),
+    inset 0 0 0 2.5px rgba(236, 194, 106, 0.22),
+    0 8px 20px rgba(0, 0, 0, 0.62);
+}
+
+html[data-ui-theme="fantasy"] .ud-spells-scope .ud-slot-card::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 5.5px;
+  height: 5.5px;
+  transform: translateX(-50%) rotate(45deg);
+  background: rgba(196, 150, 74, 0.5);
+  border: 1px solid #0b090c;
+  pointer-events: none;
+}
+
+html[data-ui-theme="fantasy"] .ud-spells-scope .ud-slot-card[data-has-slots="true"]::before {
+  background: #f5dba0;
+  box-shadow: 0 0 6px rgba(236, 190, 96, 0.45);
+}
+
+html[data-ui-theme="fantasy"] .ud-spells-scope .ud-slot-badge {
+  border-radius: 3px !important;
+  padding: 0.18rem 0.52rem !important;
+  font-family: var(--ud-f-display-font) !important;
+  font-size: 0.88rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.06em !important;
+  line-height: 1.15 !important;
+  background: linear-gradient(180deg, rgba(66, 46, 20, 0.88), rgba(28, 20, 10, 0.96)) !important;
+  border: 1px solid rgba(224, 178, 92, 0.5) !important;
+  color: #f4d892 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 238, 192, 0.18);
+  white-space: nowrap;
+}
+
+html[data-ui-theme="fantasy"] .ud-spells-scope .ud-slot-pips {
+  gap: 0.55rem !important;
+  padding: 0.15rem 0.25rem;
+}
+
+/* Diamond-faceted rune crystal spell slot pips */
+html[data-ui-theme="fantasy"] .ud-spells-scope .ud-slot-pip {
+  width: 0.78rem !important;
+  height: 0.78rem !important;
+  border-radius: 1.5px !important;
+  transform: rotate(45deg);
+  transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease, border-color 160ms ease;
+}
+
+html[data-ui-theme="fantasy"] .ud-spells-scope .ud-slot-pip[data-spent="false"] {
+  background: linear-gradient(135deg, #fff3c7 0%, #dfb052 46%, #8d5e1c 100%) !important;
+  border: 1px solid #fae5a8 !important;
+  box-shadow:
+    0 0 0 1.5px rgba(0, 0, 0, 0.9),
+    0 0 8px rgba(235, 186, 86, 0.48),
+    inset 0 1px 1px rgba(255, 250, 232, 0.72) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-spells-scope .ud-slot-pip[data-spent="true"] {
+  background: linear-gradient(135deg, #09080a, #171416) !important;
+  border: 1px solid rgba(186, 142, 72, 0.34) !important;
+  box-shadow:
+    0 0 0 1.5px rgba(0, 0, 0, 0.9),
+    inset 0 1px 3px rgba(0, 0, 0, 0.9) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-spells-scope .ud-slot-pip:hover {
+  transform: rotate(45deg) scale(1.18);
+}
+
+/* Cast spell button — forged bronze-gold gradient matching site */
+html[data-ui-theme="fantasy"] .ud-spells-scope .ud-cast-btn {
+  background-image: linear-gradient(180deg, #a67428 0%, #6f4b18 100%) !important;
+  border: 1px solid rgba(244, 210, 128, 0.62) !important;
+  color: #fcf4df !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 198, 0.3),
+    0 4px 12px rgba(0, 0, 0, 0.55) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-spells-scope .ud-cast-btn:hover {
+  background-image: linear-gradient(180deg, #ba8532 0%, #7d551c 100%) !important;
+  border-color: rgba(252, 226, 158, 0.82) !important;
+}
+
+/* Spell cards — forged dark iron & bronze-gold hairline */
+html[data-ui-theme="fantasy"] .ud-spells-scope .ud-spell-card {
+  position: relative;
+  border-radius: 5px !important;
+  background-image:
+    radial-gradient(ellipse 80% 40% at 50% 0%, rgba(214, 168, 84, 0.08), transparent 70%),
+    linear-gradient(180deg, rgba(22, 19, 23, 0.96), rgba(10, 9, 12, 0.98)) !important;
+  border-color: rgba(198, 152, 76, 0.36) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.8),
+    inset 0 1px 0 rgba(246, 222, 160, 0.07),
+    0 8px 20px rgba(0, 0, 0, 0.56);
+}
+
+html[data-ui-theme="fantasy"] .ud-spells-scope .ud-spell-card:hover {
+  border-color: rgba(232, 192, 108, 0.68) !important;
+}
+
+/* ===== STORY & PERSONALITY SUB-TAB — PURE FORGED BRONZE-GOLD + LAUREL & COMPASS MOTIFS ===== */
+html[data-ui-theme="fantasy"] .ud-story-scope {
+  /* Remove ALL green / emerald / teal hues inside Story — unify with bronze-gold site palette */
+  --color-emerald-950: #1b140c;
+  --color-emerald-900: #2b1f11;
+  --color-emerald-600: #8a5e22;
+  --color-emerald-500: #bf8b38;
+  --color-emerald-400: #dfb45e;
+  --color-emerald-300: #f0d28a;
+  --color-emerald-200: #f8e7bc;
+
+  --color-green-500: #bf8b38;
+  --color-green-400: #dfb45e;
+  --color-green-300: #f0d28a;
+  --color-teal-500: #bf8b38;
+  --color-teal-400: #dfb45e;
+  --color-teal-300: #f0d28a;
+
+  --ud-f-border: rgba(206, 158, 76, 0.68);
+  --ud-f-border-outer-hi: rgba(246, 216, 142, 0.22);
+  --ud-f-border-inner: rgba(224, 178, 92, 0.26);
+  --ud-f-border-soft: rgba(196, 150, 74, 0.3);
+  --ud-f-accent: #e8c26e;
+  --ud-f-metal-sheen: rgba(214, 168, 84, 0.085);
+  --ud-f-grain: rgba(242, 206, 134, 0.045);
+
+  /* Pure antique-gold illuminated manuscript vine divider */
+  --ud-f-chronicle-rule: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='10' viewBox='0 0 64 10' fill='none'%3E%3Cpath d='M0 5h20M44 5h20' stroke='%23dfb45e' stroke-opacity='0.24' stroke-width='0.75'/%3E%3Cpath d='M20 5c3-3 6-3 8 0s5 3 8 0M28 5c2-3 5-3 8 0' stroke='%23dfb45e' stroke-opacity='0.34' stroke-width='0.8' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='5' r='1.1' fill='%23f5dda0' fill-opacity='0.4'/%3E%3C/svg%3E");
+
+  /* Forged bronze-gold corners with engraved laurel sprigs & antique gold diamond core */
+  --ud-f-corner-tl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50' fill='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='50' y2='50' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23fcedbf'/%3E%3Cstop offset='40%25' stop-color='%23d49f42'/%3E%3Cstop offset='100%25' stop-color='%236c4918'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M1 48V11L11 1h37' stroke='url(%23g)' stroke-width='1.65' stroke-linecap='square'/%3E%3Cpath d='M5 39V13L13 5h26' stroke='url(%23g)' stroke-width='0.9' stroke-opacity='0.88'/%3E%3Cpath d='M1 11h10V1' stroke='url(%23g)' stroke-width='0.95'/%3E%3Cpath d='M19 6.5c2.5-2.6 5.2-2.6 6.8-.5-2.2 1.8-4.6 1.8-6.8.5zM28 6.5c2-2.4 4.6-2.4 6-.5-1.9 1.6-4.1 1.6-6 .5z' fill='url(%23g)' fill-opacity='0.82'/%3E%3Cpath d='M6.5 19c-2.6 2.5-2.6 5.2-.5 6.8 1.8-2.2 1.8-4.6.5-6.8zM6.5 28c-2.4 2-2.4 4.6-.5 6 1.6-1.9 1.6-4.1.5-6z' fill='url(%23g)' fill-opacity='0.82'/%3E%3Cpath d='M9.5 9.5L15 15l-5.5 5.5L4 15z' fill='%230d0b0d' stroke='%23f8e2a3' stroke-width='1.05'/%3E%3Cpath d='M9.5 12.6L11.9 15l-2.4 2.4L7.1 15z' fill='%23f5dda0' stroke='%23fff6da' stroke-width='0.45'/%3E%3Ccircle cx='40' cy='5' r='1.15' fill='%23f0d285'/%3E%3Ccircle cx='5' cy='40' r='1.15' fill='%23f0d285'/%3E%3C/svg%3E");
+  --ud-f-corner-tr: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50' fill='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='50' y2='50' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23fcedbf'/%3E%3Cstop offset='40%25' stop-color='%23d49f42'/%3E%3Cstop offset='100%25' stop-color='%236c4918'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform='translate(50,0) scale(-1,1)'%3E%3Cpath d='M1 48V11L11 1h37' stroke='url(%23g)' stroke-width='1.65' stroke-linecap='square'/%3E%3Cpath d='M5 39V13L13 5h26' stroke='url(%23g)' stroke-width='0.9' stroke-opacity='0.88'/%3E%3Cpath d='M1 11h10V1' stroke='url(%23g)' stroke-width='0.95'/%3E%3Cpath d='M19 6.5c2.5-2.6 5.2-2.6 6.8-.5-2.2 1.8-4.6 1.8-6.8.5zM28 6.5c2-2.4 4.6-2.4 6-.5-1.9 1.6-4.1 1.6-6 .5z' fill='url(%23g)' fill-opacity='0.82'/%3E%3Cpath d='M6.5 19c-2.6 2.5-2.6 5.2-.5 6.8 1.8-2.2 1.8-4.6.5-6.8zM6.5 28c-2.4 2-2.4 4.6-.5 6 1.6-1.9 1.6-4.1.5-6z' fill='url(%23g)' fill-opacity='0.82'/%3E%3Cpath d='M9.5 9.5L15 15l-5.5 5.5L4 15z' fill='%230d0b0d' stroke='%23f8e2a3' stroke-width='1.05'/%3E%3Cpath d='M9.5 12.6L11.9 15l-2.4 2.4L7.1 15z' fill='%23f5dda0' stroke='%23fff6da' stroke-width='0.45'/%3E%3Ccircle cx='40' cy='5' r='1.15' fill='%23f0d285'/%3E%3Ccircle cx='5' cy='40' r='1.15' fill='%23f0d285'/%3E%3C/g%3E%3C/svg%3E");
+  --ud-f-corner-bl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50' fill='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='50' y2='50' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23fcedbf'/%3E%3Cstop offset='40%25' stop-color='%23d49f42'/%3E%3Cstop offset='100%25' stop-color='%236c4918'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform='translate(0,50) scale(1,-1)'%3E%3Cpath d='M1 48V11L11 1h37' stroke='url(%23g)' stroke-width='1.65' stroke-linecap='square'/%3E%3Cpath d='M5 39V13L13 5h26' stroke='url(%23g)' stroke-width='0.9' stroke-opacity='0.88'/%3E%3Cpath d='M1 11h10V1' stroke='url(%23g)' stroke-width='0.95'/%3E%3Cpath d='M19 6.5c2.5-2.6 5.2-2.6 6.8-.5-2.2 1.8-4.6 1.8-6.8.5zM28 6.5c2-2.4 4.6-2.4 6-.5-1.9 1.6-4.1 1.6-6 .5z' fill='url(%23g)' fill-opacity='0.82'/%3E%3Cpath d='M6.5 19c-2.6 2.5-2.6 5.2-.5 6.8 1.8-2.2 1.8-4.6.5-6.8zM6.5 28c-2.4 2-2.4 4.6-.5 6 1.6-1.9 1.6-4.1.5-6z' fill='url(%23g)' fill-opacity='0.82'/%3E%3Cpath d='M9.5 9.5L15 15l-5.5 5.5L4 15z' fill='%230d0b0d' stroke='%23f8e2a3' stroke-width='1.05'/%3E%3Cpath d='M9.5 12.6L11.9 15l-2.4 2.4L7.1 15z' fill='%23f5dda0' stroke='%23fff6da' stroke-width='0.45'/%3E%3Ccircle cx='40' cy='5' r='1.15' fill='%23f0d285'/%3E%3Ccircle cx='5' cy='40' r='1.15' fill='%23f0d285'/%3E%3C/g%3E%3C/svg%3E");
+  --ud-f-corner-br: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50' fill='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='50' y2='50' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23fcedbf'/%3E%3Cstop offset='40%25' stop-color='%23d49f42'/%3E%3Cstop offset='100%25' stop-color='%236c4918'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform='translate(50,50) scale(-1,-1)'%3E%3Cpath d='M1 48V11L11 1h37' stroke='url(%23g)' stroke-width='1.65' stroke-linecap='square'/%3E%3Cpath d='M5 39V13L13 5h26' stroke='url(%23g)' stroke-width='0.9' stroke-opacity='0.88'/%3E%3Cpath d='M1 11h10V1' stroke='url(%23g)' stroke-width='0.95'/%3E%3Cpath d='M19 6.5c2.5-2.6 5.2-2.6 6.8-.5-2.2 1.8-4.6 1.8-6.8.5zM28 6.5c2-2.4 4.6-2.4 6-.5-1.9 1.6-4.1 1.6-6 .5z' fill='url(%23g)' fill-opacity='0.82'/%3E%3Cpath d='M6.5 19c-2.6 2.5-2.6 5.2-.5 6.8 1.8-2.2 1.8-4.6.5-6.8zM6.5 28c-2.4 2-2.4 4.6-.5 6 1.6-1.9 1.6-4.1.5-6z' fill='url(%23g)' fill-opacity='0.82'/%3E%3Cpath d='M9.5 9.5L15 15l-5.5 5.5L4 15z' fill='%230d0b0d' stroke='%23f8e2a3' stroke-width='1.05'/%3E%3Cpath d='M9.5 12.6L11.9 15l-2.4 2.4L7.1 15z' fill='%23f5dda0' stroke='%23fff6da' stroke-width='0.45'/%3E%3Ccircle cx='40' cy='5' r='1.15' fill='%23f0d285'/%3E%3Ccircle cx='5' cy='40' r='1.15' fill='%23f0d285'/%3E%3C/g%3E%3C/svg%3E");
+
+  /* Central Heraldic Compass-Rose & Laurel Crest in pure bronze-gold & champagne ivory */
+  --ud-f-crest: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 190 20' fill='none'%3E%3Cdefs%3E%3ClinearGradient id='c' x1='0' y1='0' x2='190' y2='0' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23c4923a' stop-opacity='0'/%3E%3Cstop offset='26%25' stop-color='%23c4923a' stop-opacity='0.82'/%3E%3Cstop offset='50%25' stop-color='%23fcedbf' stop-opacity='1'/%3E%3Cstop offset='74%25' stop-color='%23c4923a' stop-opacity='0.82'/%3E%3Cstop offset='100%25' stop-color='%23c4923a' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M6 9.5h60M124 9.5h60' stroke='url(%23c)' stroke-width='1'/%3E%3Cpath d='M68 9.5c3-3.5 6.5-3.5 9-1-2.5 2.5-6 2.5-9 1zM75 6.5c2.2-2.6 5-2.6 7-.5-2 2.1-4.8 2.1-7 .5z' fill='%23dfb45e' fill-opacity='0.88'/%3E%3Cpath d='M122 9.5c-3-3.5-6.5-3.5-9-1 2.5 2.5 6 2.5 9 1zM115 6.5c-2.2-2.6-5-2.6-7-.5 2 2.1 4.8 2.1 7 .5z' fill='%23dfb45e' fill-opacity='0.88'/%3E%3Cpath d='M95 1.8l2.2 5.5 5.5 2.2-5.5 2.2-2.2 5.5-2.2-5.5-5.5-2.2 5.5-2.2z' fill='%230d0b0d' stroke='%23f8e2a3' stroke-width='1.05'/%3E%3Cpath d='M95 6.2l3.1 3.3-3.1 3.3-3.1-3.3z' fill='%23f5dda0' stroke='%23fff6da' stroke-width='0.5'/%3E%3C/svg%3E");
+}
+
+/* Delicate illuminated vine divider tucked along the top edge of major Story panels */
+html[data-ui-theme="fantasy"] .ud-story-scope .ud-ornate {
+  background-image:
+    var(--ud-f-chronicle-rule),
+    radial-gradient(var(--ud-f-grain) 0.75px, transparent 0.75px),
+    radial-gradient(ellipse 75% 42% at 50% 0%, var(--ud-f-metal-sheen), transparent 72%),
+    radial-gradient(ellipse 90% 90% at 50% 50%, transparent 45%, rgba(0, 0, 0, 0.55) 100%),
+    linear-gradient(180deg, var(--ud-f-panel-top) 0%, var(--ud-f-panel-bot) 100%) !important;
+  background-repeat: repeat-x, repeat, no-repeat, no-repeat, no-repeat !important;
+  background-position: 0 7px, 0 0, 0 0, 0 0, 0 0 !important;
+  background-size: 64px 10px, 7px 7px, 100% 100%, 100% 100%, 100% 100% !important;
+}
+
+/* Identity ledger plaques — forged obsidian & bronze-gold hairline */
+html[data-ui-theme="fantasy"] .ud-story-scope .ud-story-tile {
+  border-radius: 5px !important;
+  background: linear-gradient(180deg, rgba(20, 18, 21, 0.92), rgba(9, 8, 11, 0.96)) !important;
+  border-color: rgba(196, 150, 74, 0.3) !important;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(246, 222, 160, 0.06);
+}
+
+/* ==========================================================================
+   HP PANEL (.ud-hp-panel) — Forged reliquary frame preserving dynamic HP colors
+   ========================================================================== */
+html[data-ui-theme="fantasy"] .ud-hp-panel[data-hp-state="high"] {
+  --ud-hp-main: #43d99d;
+  --ud-hp-ring: rgba(67, 217, 157, 0.72);
+  --ud-hp-glow: rgba(52, 211, 153, 0.34);
+  --ud-hp-wash: rgba(45, 190, 134, 0.14);
+}
+
+html[data-ui-theme="fantasy"] .ud-hp-panel[data-hp-state="mid"] {
+  --ud-hp-main: #f5be49;
+  --ud-hp-ring: rgba(245, 190, 73, 0.76);
+  --ud-hp-glow: rgba(245, 158, 11, 0.36);
+  --ud-hp-wash: rgba(217, 142, 24, 0.16);
+}
+
+html[data-ui-theme="fantasy"] .ud-hp-panel[data-hp-state="low"] {
+  --ud-hp-main: #f46c84;
+  --ud-hp-ring: rgba(244, 108, 132, 0.82);
+  --ud-hp-glow: rgba(225, 62, 92, 0.44);
+  --ud-hp-wash: rgba(196, 42, 68, 0.2);
+}
+
+html[data-ui-theme="fantasy"] .ud-hp-panel {
+  background-image:
+    radial-gradient(ellipse 52% 96% at 10% 34%, var(--ud-hp-wash, rgba(45, 190, 134, 0.12)), transparent 68%),
+    radial-gradient(var(--ud-f-grain) 0.75px, transparent 0.75px),
+    radial-gradient(ellipse 75% 42% at 50% 0%, var(--ud-f-metal-sheen), transparent 72%),
+    radial-gradient(ellipse 90% 90% at 50% 50%, transparent 45%, rgba(0, 0, 0, 0.56) 100%),
+    linear-gradient(180deg, var(--ud-f-panel-top) 0%, var(--ud-f-panel-bot) 100%) !important;
+  background-size: 100% 100%, 7px 7px, 100% 100%, 100% 100%, 100% 100% !important;
+  transition: background-image 220ms ease;
+}
+
+html[data-ui-theme="fantasy"] .ud-hp-crest {
+  position: relative;
+  width: 2.75rem !important;
+  height: 2.75rem !important;
+  border-radius: 6px !important;
+  background:
+    radial-gradient(circle at 50% 32%, var(--ud-hp-wash), transparent 65%),
+    linear-gradient(180deg, #1d191c 0%, #0b090c 100%) !important;
+  border: 1.5px solid var(--ud-hp-ring) !important;
+  color: var(--ud-hp-main) !important;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.92),
+    0 0 18px var(--ud-hp-glow),
+    inset 0 0 0 2px rgba(0, 0, 0, 0.88),
+    inset 0 0 0 3px color-mix(in srgb, var(--ud-hp-main) 26%, transparent) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-hp-crest::before {
+  content: "";
+  position: absolute;
+  top: -3.5px;
+  left: 50%;
+  width: 6.5px;
+  height: 6.5px;
+  transform: translateX(-50%) rotate(45deg);
+  background: var(--ud-hp-main);
+  border: 1px solid #0b090c;
+  box-shadow: 0 0 6px var(--ud-hp-glow);
+  pointer-events: none;
+}
+
+html[data-ui-theme="fantasy"] .ud-hp-label {
+  color: #d6c3a1 !important;
+  font-family: var(--font-serif);
+  letter-spacing: 0.08em !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-hp-input {
+  background: linear-gradient(180deg, #0b090c, #151215) !important;
+  border: 1px solid color-mix(in srgb, var(--ud-hp-main) 62%, transparent) !important;
+  color: var(--ud-hp-main) !important;
+  font-family: var(--ud-f-display-font) !important;
+  font-size: 1.45rem !important;
+  line-height: 1.15 !important;
+  font-variant-numeric: tabular-nums;
+  box-shadow:
+    inset 0 1px 4px rgba(0, 0, 0, 0.88),
+    0 0 10px color-mix(in srgb, var(--ud-hp-glow) 45%, transparent);
+}
+
+html[data-ui-theme="fantasy"] .ud-hp-max-input,
+html[data-ui-theme="fantasy"] .ud-hp-temp-input {
+  background: linear-gradient(180deg, #0b090c, #151215) !important;
+  font-family: var(--ud-f-display-font) !important;
+  font-size: 1.25rem !important;
+  line-height: 1.2 !important;
+  font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.88);
+}
+
+html[data-ui-theme="fantasy"] .ud-hp-max-input {
+  border-color: rgba(196, 150, 74, 0.36) !important;
+  color: #e4d4b6 !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-hp-temp-wrap {
+  border-left-color: rgba(196, 150, 74, 0.28) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-hp-delta-btn {
+  border-radius: 2px !important;
+  box-shadow:
+    0 0 0 1.5px rgba(0, 0, 0, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 4px 10px rgba(0, 0, 0, 0.65) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-hp-delta-btn[data-kind="dmg"] {
+  background: linear-gradient(135deg, #4b1824 0%, #240b11 100%) !important;
+  border-color: rgba(244, 108, 132, 0.62) !important;
+  color: #fecdd3 !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-hp-delta-btn[data-kind="dmg"]:hover {
+  background: linear-gradient(135deg, #651f30 0%, #300f17 100%) !important;
+  border-color: rgba(251, 142, 160, 0.85) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-hp-delta-btn[data-kind="heal"] {
+  background: linear-gradient(135deg, #134432 0%, #092118 100%) !important;
+  border-color: rgba(67, 217, 157, 0.58) !important;
+  color: #bbf7d0 !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-hp-delta-btn[data-kind="heal"]:hover {
+  background: linear-gradient(135deg, #195941 0%, #0d2e22 100%) !important;
+  border-color: rgba(110, 231, 183, 0.85) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-hp-footer {
+  border-top: 1px solid transparent !important;
+  border-image: linear-gradient(90deg, transparent, rgba(206, 158, 76, 0.42), transparent) 1 !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-hp-hitdice-box {
+  background: linear-gradient(180deg, #0b090c, #151215) !important;
+  border-color: rgba(196, 150, 74, 0.36) !important;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+
+/* ==========================================================================
+   CLASS RESOURCE CARDS (.ud-resource-card) — Framed guild relics & gem pips
+   ========================================================================== */
+html[data-ui-theme="fantasy"] .ud-resource-card {
+  position: relative;
+  border-radius: 5px !important;
+  border: 1px solid rgba(206, 158, 76, 0.48) !important;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.88),
+    inset 0 0 0 1.5px rgba(0, 0, 0, 0.86),
+    inset 0 0 0 2.5px rgba(232, 190, 102, 0.18),
+    0 8px 20px rgba(0, 0, 0, 0.58) !important;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+html[data-ui-theme="fantasy"] .ud-resource-card[data-has-bg="false"] {
+  background-image:
+    radial-gradient(var(--ud-f-grain) 0.6px, transparent 0.6px),
+    radial-gradient(ellipse 80% 55% at 15% 0%, rgba(216, 168, 78, 0.12), transparent 72%),
+    linear-gradient(180deg, #1b171b 0%, #0b090c 100%) !important;
+  background-size: 7px 7px, 100% 100%, 100% 100% !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-resource-card[data-has-bg="true"] .ud-resource-scrim {
+  background:
+    linear-gradient(90deg, rgba(10, 8, 10, 0.9) 0%, rgba(12, 10, 12, 0.68) 58%, rgba(12, 10, 12, 0.44) 100%),
+    linear-gradient(180deg, rgba(20, 16, 12, 0.25) 0%, rgba(8, 7, 9, 0.45) 100%) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-resource-card::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  width: 5.5px;
+  height: 5.5px;
+  transform: translateX(-50%) rotate(45deg);
+  background: #f3d692;
+  border: 1px solid #0b090c;
+  box-shadow: 0 0 6px rgba(232, 186, 86, 0.48);
+  pointer-events: none;
+  z-index: 20;
+}
+
+html[data-ui-theme="fantasy"] .ud-resource-card:hover {
+  border-color: rgba(232, 192, 108, 0.72) !important;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.88),
+    inset 0 0 0 1.5px rgba(0, 0, 0, 0.86),
+    inset 0 0 0 2.5px rgba(240, 202, 120, 0.28),
+    0 10px 24px rgba(0, 0, 0, 0.66) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-resource-title {
+  font-family: var(--ud-f-display-font);
+  font-size: 1.02rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em;
+  color: #f6e7c6 !important;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.96);
+}
+
+html[data-ui-theme="fantasy"] .ud-resource-pip {
+  width: 0.74rem !important;
+  height: 0.74rem !important;
+  border-radius: 1.5px !important;
+  margin: 0.12rem;
+  transform: rotate(45deg);
+  transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
+}
+
+html[data-ui-theme="fantasy"] .ud-resource-pip:hover {
+  transform: rotate(45deg) scale(1.16);
+}
+
+html[data-ui-theme="fantasy"] .ud-resource-pip[data-filled="true"][data-reset="long"] {
+  background: linear-gradient(135deg, #fff3c7 0%, #dfb052 46%, #8d5e1c 100%) !important;
+  border: 1px solid #fae5a8 !important;
+  box-shadow:
+    0 0 0 1.5px rgba(0, 0, 0, 0.92),
+    0 0 8px rgba(235, 186, 86, 0.48) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-resource-pip[data-filled="true"][data-reset="short"] {
+  background: linear-gradient(135deg, #d7fff2 0%, #50c4a2 48%, #1d6552 100%) !important;
+  border: 1px solid #b8f5e2 !important;
+  box-shadow:
+    0 0 0 1.5px rgba(0, 0, 0, 0.92),
+    0 0 8px rgba(72, 200, 162, 0.44) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-resource-pip[data-filled="true"][data-reset="manual"] {
+  background: linear-gradient(135deg, #dff0ff 0%, #6cb2ea 48%, #245684 100%) !important;
+  border: 1px solid #c6e4ff !important;
+  box-shadow:
+    0 0 0 1.5px rgba(0, 0, 0, 0.92),
+    0 0 8px rgba(108, 178, 234, 0.44) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-resource-pip[data-filled="false"] {
+  background: linear-gradient(135deg, #09080a, #171416) !important;
+  border: 1px solid rgba(196, 150, 74, 0.34) !important;
+  box-shadow:
+    0 0 0 1.5px rgba(0, 0, 0, 0.9),
+    inset 0 1px 3px rgba(0, 0, 0, 0.9) !important;
+}
+
+/* ==========================================================================
+   ATTACKS MODIFIERS BAR (.ud-combat-mods-bar) — No background or border box
+   ========================================================================== */
+html[data-ui-theme="fantasy"] .ud-combat-mods-bar {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0.25rem 0 0.35rem !important;
+  border-radius: 0 !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-combat-mode-group {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+
+/* ==========================================================================
+   COIN WALLET (.ud-wallet-panel) — Ornate corners + sculpted coin plaques
+   ========================================================================== */
+html[data-ui-theme="fantasy"] .ud-wallet-panel {
+  padding: 1.4rem 1.25rem 1.15rem !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-wallet-panel::before {
+  width: min(148px, 48%) !important;
+  height: 15px !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-wallet-panel::after {
+  background-size: 32px 32px !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-wallet-header {
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 0.7rem !important;
+  padding-right: 0 !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-wallet-title {
+  justify-content: center;
+  gap: 0.5rem;
+  font-family: var(--ud-f-display-font);
+  font-size: 0.96rem !important;
+  letter-spacing: 0.14em !important;
+  color: #f1d186 !important;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  padding: 0 2.2rem;
+  text-align: center;
+}
+
+html[data-ui-theme="fantasy"] .ud-wallet-title::before,
+html[data-ui-theme="fantasy"] .ud-wallet-title::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  max-width: 72px;
+}
+
+html[data-ui-theme="fantasy"] .ud-wallet-title::before {
+  background: linear-gradient(90deg, transparent, rgba(214, 168, 84, 0.65));
+}
+
+html[data-ui-theme="fantasy"] .ud-wallet-title::after {
+  background: linear-gradient(90deg, rgba(214, 168, 84, 0.65), transparent);
+}
+
+html[data-ui-theme="fantasy"] .ud-wallet-tray {
+  justify-content: center;
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  gap: 0.55rem !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-coin-chip {
+  position: relative;
+  padding: 0.34rem 0.52rem 0.34rem 0.46rem;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #1b171b 0%, #0b090c 100%);
+  border: 1px solid var(--ud-coin-ring, rgba(206, 158, 76, 0.42));
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 240, 200, 0.08),
+    0 4px 12px rgba(0, 0, 0, 0.52);
+  gap: 0.38rem !important;
+}
+
+/* Miniature stamped metallic coin disc inside each coin plaque */
+html[data-ui-theme="fantasy"] .ud-coin-chip::before {
+  content: "";
+  width: 0.92rem;
+  height: 0.92rem;
+  border-radius: 9999px;
+  flex-shrink: 0;
+  background: var(--ud-coin-disc);
+  border: 1px solid var(--ud-coin-edge);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(0, 0, 0, 0.36),
+    inset 0 1px 1px rgba(255, 255, 255, 0.52),
+    0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+html[data-ui-theme="fantasy"] .ud-coin-chip[data-coin="pp"] {
+  --ud-coin-ring: rgba(212, 224, 240, 0.42);
+  --ud-coin-disc: radial-gradient(circle at 32% 28%, #ffffff 0%, #cfd8e4 48%, #6d7989 100%);
+  --ud-coin-edge: #f1f5f9;
+}
+
+html[data-ui-theme="fantasy"] .ud-coin-chip[data-coin="gp"] {
+  --ud-coin-ring: rgba(226, 178, 78, 0.62);
+  --ud-coin-disc: radial-gradient(circle at 32% 28%, #fff4c2 0%, #e0ac42 46%, #7d5214 100%);
+  --ud-coin-edge: #fae29c;
+}
+
+html[data-ui-theme="fantasy"] .ud-coin-chip[data-coin="sp"] {
+  --ud-coin-ring: rgba(176, 184, 196, 0.42);
+  --ud-coin-disc: radial-gradient(circle at 32% 28%, #f1f5f9 0%, #a5aeb9 52%, #4a515a 100%);
+  --ud-coin-edge: #dbe2ea;
+}
+
+html[data-ui-theme="fantasy"] .ud-coin-chip[data-coin="cp"] {
+  --ud-coin-ring: rgba(206, 126, 72, 0.48);
+  --ud-coin-disc: radial-gradient(circle at 32% 28%, #f7cda7 0%, #c8743c 48%, #683415 100%);
+  --ud-coin-edge: #e9b186;
+}
+
+html[data-ui-theme="fantasy"] .ud-coin-label {
+  font-family: var(--font-serif);
+  font-size: 0.72rem;
+  letter-spacing: 0.05em;
+}
+
+html[data-ui-theme="fantasy"] .ud-coin-input {
+  width: 3.1rem !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 1px solid rgba(206, 158, 76, 0.32) !important;
+  border-radius: 0 !important;
+  padding: 0 0.2rem 0.05rem !important;
+  font-family: var(--ud-f-display-font) !important;
+  font-size: 1.05rem !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums;
+  color: #f8eed9 !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-coin-input:focus {
+  box-shadow: none !important;
+  border-bottom-color: #f1d186 !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-coin-swap-btn {
+  border-radius: 5px !important;
+  background: linear-gradient(180deg, #211b15 0%, #0d0b0c 100%) !important;
+  border-color: rgba(206, 158, 76, 0.5) !important;
+  color: #f2d38c !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 238, 192, 0.14),
+    0 4px 10px rgba(0, 0, 0, 0.55);
+}
+
+html[data-ui-theme="fantasy"] .ud-coin-swap-btn:hover {
+  border-color: rgba(242, 206, 128, 0.8) !important;
+  color: #fcf2d4 !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-coin-converter {
+  border-top: 1px solid transparent !important;
+  border-image: linear-gradient(90deg, transparent, rgba(206, 158, 76, 0.42), transparent) 1 !important;
+}
+
+/* ==========================================================================
+   JUMPS PANEL (.ud-jump-panel) — Ornate corners + etched distance gauge
+   ========================================================================== */
+html[data-ui-theme="fantasy"] .ud-jump-panel {
+  padding: 1.35rem 1.15rem 1.2rem !important;
+  background-image:
+    repeating-linear-gradient(90deg, rgba(224, 178, 92, 0.45) 0 1px, transparent 1px 12px),
+    radial-gradient(var(--ud-f-grain) 0.75px, transparent 0.75px),
+    radial-gradient(ellipse 75% 42% at 50% 0%, var(--ud-f-metal-sheen), transparent 72%),
+    radial-gradient(ellipse 90% 90% at 50% 50%, transparent 45%, rgba(0, 0, 0, 0.55) 100%),
+    linear-gradient(180deg, var(--ud-f-panel-top) 0%, var(--ud-f-panel-bot) 100%) !important;
+  background-repeat: repeat-x, repeat, no-repeat, no-repeat, no-repeat !important;
+  background-position: center bottom 8px, 0 0, 0 0, 0 0, 0 0 !important;
+  background-size: calc(100% - 76px) 4px, 7px 7px, 100% 100%, 100% 100%, 100% 100% !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-jump-panel::before {
+  width: min(136px, 50%) !important;
+  height: 15px !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-jump-panel::after {
+  background-size: 28px 28px !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-jump-title {
+  justify-content: center;
+  color: #f1d186 !important;
+  font-family: var(--ud-f-display-font);
+  font-size: 0.9rem !important;
+  letter-spacing: 0.12em !important;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  margin-bottom: 0.15rem;
+}
+
+html[data-ui-theme="fantasy"] .ud-jump-title::before,
+html[data-ui-theme="fantasy"] .ud-jump-title::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  max-width: 48px;
+}
+
+html[data-ui-theme="fantasy"] .ud-jump-title::before {
+  background: linear-gradient(90deg, transparent, rgba(214, 168, 84, 0.6));
+}
+
+html[data-ui-theme="fantasy"] .ud-jump-title::after {
+  background: linear-gradient(90deg, rgba(214, 168, 84, 0.6), transparent);
+}
+
+html[data-ui-theme="fantasy"] .ud-jump-card {
+  position: relative;
+  overflow: hidden;
+  padding: 0.65rem 0.72rem !important;
+  border-radius: 5px !important;
+  background-image:
+    radial-gradient(var(--ud-f-grain) 0.55px, transparent 0.55px),
+    radial-gradient(ellipse 80% 60% at 50% 0%, rgba(216, 168, 78, 0.11), transparent 72%),
+    linear-gradient(180deg, #1a161a 0%, #0a090c 100%) !important;
+  background-size: 7px 7px, 100% 100%, 100% 100% !important;
+  border: 1px solid rgba(198, 152, 76, 0.36) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(246, 222, 160, 0.08),
+    0 4px 12px rgba(0, 0, 0, 0.48);
+}
+
+html[data-ui-theme="fantasy"] .ud-jump-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-position: right 4px bottom 2px;
+  background-size: 78px 34px;
+  opacity: 0.18;
+}
+
+html[data-ui-theme="fantasy"] .ud-jump-card[data-jump="long"]::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 40' fill='none'%3E%3Cpath d='M6 34Q48-2 90 34' stroke='%23e8c26e' stroke-width='1.5' stroke-dasharray='3 3'/%3E%3Cpath d='M6 30v8M90 30v8' stroke='%23e8c26e' stroke-width='1.2'/%3E%3Cpath d='M48 8l3 4-3 4-3-4z' fill='%23f5dda0'/%3E%3C/svg%3E");
+}
+
+html[data-ui-theme="fantasy"] .ud-jump-card[data-jump="high"]::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 40' fill='none'%3E%3Cpath d='M66 36V6M66 6l-6 7M66 6l6 7' stroke='%23e8c26e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M58 24h16M58 30h16' stroke='%23e8c26e' stroke-width='0.9' stroke-dasharray='2 2'/%3E%3Cpath d='M66 13l2.5 3-2.5 3-2.5-3z' fill='%23f5dda0'/%3E%3C/svg%3E");
+}
+
+html[data-ui-theme="fantasy"] .ud-jump-card-label {
+  color: #e4c57d !important;
+  font-family: var(--font-serif);
+  font-weight: 700;
+  letter-spacing: 0.08em !important;
+  border-bottom: 1px solid rgba(196, 150, 74, 0.2);
+  padding-bottom: 0.2rem;
+  margin-bottom: 0.25rem;
+}
+
+html[data-ui-theme="fantasy"] .ud-jump-val-main {
+  font-family: var(--ud-f-display-font) !important;
+  font-size: 1.12rem !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums;
+  color: #f6dc96 !important;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.92);
+  white-space: nowrap;
+}
+
+html[data-ui-theme="fantasy"] .ud-jump-val-sub {
+  font-family: var(--ud-f-display-font) !important;
+  font-size: 0.95rem !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums;
+  color: #d8c6a6 !important;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   EXHAUSTION PANEL (.ud-exhaustion-panel) — 6 sculpted rune-seal medallions
+   ========================================================================== */
+html[data-ui-theme="fantasy"] .ud-exhaustion-panel {
+  padding: 1.15rem 1.25rem 0.95rem !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-exhaustion-panel::before {
+  width: min(132px, 42%) !important;
+  height: 14px !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-exhaustion-panel::after {
+  background-size: 26px 26px !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-exhaustion-title {
+  font-family: var(--ud-f-display-font) !important;
+  font-size: 1rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+}
+
+html[data-ui-theme="fantasy"] .ud-exhaustion-counter {
+  font-family: var(--ud-f-display-font) !important;
+  font-size: 0.88rem !important;
+  font-weight: 700;
+  color: #cbb896 !important;
+  padding: 0.05rem 0.42rem;
+  border-radius: 3px;
+  background: rgba(10, 8, 10, 0.72);
+  border: 1px solid rgba(196, 150, 74, 0.28);
+}
+
+/* Connected forged bronze hairline track holding 6 circular wax/rune seals */
+html[data-ui-theme="fantasy"] .ud-exhaustion-track {
+  position: relative;
+  gap: 0.48rem !important;
+  padding: 0.15rem 0.2rem;
+}
+
+html[data-ui-theme="fantasy"] .ud-exhaustion-track::before {
+  content: "";
+  position: absolute;
+  left: 1rem;
+  right: 1rem;
+  top: 50%;
+  height: 1.5px;
+  transform: translateY(-50%);
+  background: linear-gradient(
+    90deg,
+    rgba(206, 158, 76, 0.45),
+    rgba(218, 128, 56, 0.52),
+    rgba(216, 72, 92, 0.55)
+  );
+  pointer-events: none;
+  z-index: 0;
+}
+
+html[data-ui-theme="fantasy"] .ud-exhaustion-seal {
+  position: relative;
+  z-index: 1;
+  width: 2rem !important;
+  height: 2rem !important;
+  border-radius: 9999px !important;
+  font-family: var(--ud-f-display-font) !important;
+  font-size: 0.96rem !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+
+html[data-ui-theme="fantasy"] .ud-exhaustion-seal:hover {
+  transform: translateY(-1px) scale(1.06);
+}
+
+html[data-ui-theme="fantasy"] .ud-exhaustion-seal[data-active="false"] {
+  background: radial-gradient(circle at 38% 28%, #221d20 0%, #0d0b0d 72%) !important;
+  border: 1.5px solid rgba(196, 150, 74, 0.36) !important;
+  color: #a9987e !important;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.9),
+    inset 0 0 0 1.5px rgba(0, 0, 0, 0.85),
+    0 4px 10px rgba(0, 0, 0, 0.65) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-exhaustion-seal[data-active="false"]:hover {
+  border-color: rgba(232, 188, 98, 0.72) !important;
+  color: #f4dfb0 !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-exhaustion-seal[data-active="true"][data-level="1"],
+html[data-ui-theme="fantasy"] .ud-exhaustion-seal[data-active="true"][data-level="2"] {
+  background: radial-gradient(circle at 34% 26%, #fff1bf 0%, #d89b38 52%, #764c12 100%) !important;
+  border: 1.5px solid #fae4a6 !important;
+  color: #160e05 !important;
+  box-shadow:
+    0 0 0 1.5px rgba(0, 0, 0, 0.92),
+    0 0 12px rgba(232, 178, 72, 0.5),
+    inset 0 1px 1px rgba(255, 250, 232, 0.6) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-exhaustion-seal[data-active="true"][data-level="3"],
+html[data-ui-theme="fantasy"] .ud-exhaustion-seal[data-active="true"][data-level="4"] {
+  background: radial-gradient(circle at 34% 26%, #ffd7ad 0%, #d46c2a 52%, #6e280d 100%) !important;
+  border: 1.5px solid #fdcca0 !important;
+  color: #1a0904 !important;
+  box-shadow:
+    0 0 0 1.5px rgba(0, 0, 0, 0.92),
+    0 0 13px rgba(232, 118, 48, 0.52),
+    inset 0 1px 1px rgba(255, 232, 210, 0.55) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-exhaustion-seal[data-active="true"][data-level="5"],
+html[data-ui-theme="fantasy"] .ud-exhaustion-seal[data-active="true"][data-level="6"] {
+  background: radial-gradient(circle at 34% 26%, #ffc7d2 0%, #c93250 52%, #5c0d1f 100%) !important;
+  border: 1.5px solid #fecdd3 !important;
+  color: #fff1f2 !important;
+  box-shadow:
+    0 0 0 1.5px rgba(0, 0, 0, 0.92),
+    0 0 15px rgba(224, 52, 86, 0.58),
+    inset 0 1px 1px rgba(255, 224, 230, 0.48) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-exhaustion-effects {
+  border-top: 1px solid transparent !important;
+  border-image: linear-gradient(90deg, transparent, rgba(206, 158, 76, 0.4), transparent) 1 !important;
+  padding-top: 0.45rem !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-exhaustion-effect-lvl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.15rem !important;
+  height: 1.15rem;
+  border-radius: 9999px;
+  background: rgba(12, 10, 12, 0.85);
+  border: 1px solid currentColor;
+  font-family: var(--ud-f-display-font) !important;
+  font-size: 0.78rem !important;
+}
+
+/* ==========================================================================
+   EQUIPMENT / FEATURES / FEATS — Chapter headings & forged chronicle editors
+   ========================================================================== */
+html[data-ui-theme="fantasy"] .ud-gear-header {
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 0.65rem !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-section-title {
+  width: 100%;
+  justify-content: center;
+  gap: 0.5rem;
+  font-family: var(--ud-f-display-font) !important;
+  font-size: 0.98rem !important;
+  letter-spacing: 0.14em !important;
+  color: #f1d186 !important;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  text-align: center;
+}
+
+html[data-ui-theme="fantasy"] .ud-section-title::before,
+html[data-ui-theme="fantasy"] .ud-section-title::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  max-width: 72px;
+  pointer-events: none;
+}
+
+html[data-ui-theme="fantasy"] .ud-section-title::before {
+  background: linear-gradient(90deg, transparent, rgba(214, 168, 84, 0.65));
+}
+
+html[data-ui-theme="fantasy"] .ud-section-title::after {
+  background: linear-gradient(90deg, rgba(214, 168, 84, 0.65), transparent);
+}
+
+html[data-ui-theme="fantasy"] .ud-section-header-with-add {
+  justify-content: center !important;
+  min-height: 2rem;
+}
+
+html[data-ui-theme="fantasy"] .ud-section-header-with-add .ud-section-title {
+  padding: 0 2.4rem;
+}
+
+html[data-ui-theme="fantasy"] .ud-section-add-btn {
+  position: absolute;
+  top: 0.92rem;
+  right: 0.95rem;
+  z-index: 30;
+  border-radius: 5px !important;
+  background: linear-gradient(180deg, rgba(56, 40, 18, 0.85), rgba(20, 15, 10, 0.96)) !important;
+  border-color: rgba(214, 168, 84, 0.52) !important;
+  color: #f4d892 !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 238, 192, 0.16),
+    0 4px 10px rgba(0, 0, 0, 0.55);
+}
+
+html[data-ui-theme="fantasy"] .ud-section-add-btn:hover {
+  border-color: rgba(242, 206, 128, 0.82) !important;
+  color: #fcf2d4 !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-gear-label {
+  color: #cbb896 !important;
+  font-family: var(--font-serif);
+  letter-spacing: 0.08em !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-gear-meta,
+html[data-ui-theme="fantasy"] .ud-gear-select {
+  border-radius: 5px !important;
+  background: linear-gradient(180deg, #161316 0%, #0a090b 100%) !important;
+  border: 1px solid rgba(206, 158, 76, 0.42) !important;
+  color: #f2dfb3 !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 238, 192, 0.08),
+    0 4px 10px rgba(0, 0, 0, 0.45);
+}
+
+html[data-ui-theme="fantasy"] .ud-gear-meta {
+  font-family: var(--ud-f-display-font) !important;
+  font-size: 0.96rem !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums;
+  padding: 0.2rem 0.72rem !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-gear-select {
+  font-family: var(--font-serif) !important;
+  padding: 0.26rem 0.65rem !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-rich-surface {
+  border-radius: 5px !important;
+  background-image:
+    radial-gradient(var(--ud-f-grain) 0.55px, transparent 0.55px),
+    radial-gradient(ellipse 85% 32% at 50% 0%, rgba(214, 168, 84, 0.065), transparent 72%),
+    linear-gradient(180deg, rgba(16, 14, 17, 0.96) 0%, rgba(8, 7, 10, 0.98) 100%) !important;
+  background-size: 8px 8px, 100% 100%, 100% 100% !important;
+  border: 1px solid rgba(196, 150, 74, 0.34) !important;
+  color: #eee2cc !important;
+  font-family: var(--font-serif) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.82),
+    inset 0 2px 10px rgba(0, 0, 0, 0.58),
+    inset 0 1px 0 rgba(246, 222, 160, 0.06) !important;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+html[data-ui-theme="fantasy"] .ud-rich-surface:hover {
+  border-color: rgba(218, 172, 86, 0.52) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-rich-surface:focus {
+  border-color: rgba(236, 192, 102, 0.78) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.82),
+    inset 0 2px 10px rgba(0, 0, 0, 0.52),
+    0 0 0 1px rgba(232, 188, 98, 0.22) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-rich-edit-badge {
+  border-radius: 4px !important;
+  background: linear-gradient(180deg, #211b15 0%, #0d0b0c 100%) !important;
+  border: 1px solid rgba(206, 158, 76, 0.48) !important;
+  color: #f0d28a !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+}
+
+html[data-ui-theme="fantasy"] .ud-rich-toolbar {
+  border-radius: 5px !important;
+  background: linear-gradient(180deg, rgba(24, 21, 24, 0.98), rgba(10, 9, 12, 0.99)) !important;
+  border: 1px solid rgba(216, 168, 78, 0.62) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.86),
+    0 10px 28px rgba(0, 0, 0, 0.82) !important;
+}
+
+/* Fantasy refined metallic scrollbar */
+html[data-ui-theme="fantasy"] ::-webkit-scrollbar-thumb {
+  background: rgba(196, 152, 74, 0.36);
+  border-radius: 3px;
+}
+
+html[data-ui-theme="fantasy"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(232, 192, 108, 0.68);
+}

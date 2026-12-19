@@ -190,7 +190,7 @@ export default function DiceDrawer({
   return (
     <div className="fixed bottom-4 right-4 z-40 flex flex-col items-end gap-2">
       {rollFeedOpen && localRolls.length > 0 && (
-        <div className="w-[332px] sm:w-[368px] max-h-80 flex flex-col bg-slate-950/88 backdrop-blur-2xl border border-amber-400/30 rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,0.85),0_0_30px_rgba(245,158,11,0.08)] overflow-hidden">
+        <div className="ud-ornate w-[332px] sm:w-[368px] max-h-80 flex flex-col bg-slate-950/88 backdrop-blur-2xl border border-amber-400/30 rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,0.85),0_0_30px_rgba(245,158,11,0.08)] overflow-hidden">
           <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-amber-500/10 via-slate-900/60 to-transparent border-b border-amber-200/15 shrink-0">
             <div className="flex items-center gap-2">
               <DieVectorIcon
@@ -401,7 +401,7 @@ export default function DiceDrawer({
       )}
 
       {diceDrawerOpen && (
-        <div className="w-[316px] sm:w-[344px] bg-slate-950/92 backdrop-blur-xl border border-amber-500/35 rounded-2xl p-4 shadow-[0_22px_55px_rgba(0,0,0,0.82)] space-y-3.5">
+        <div className="ud-ornate w-[316px] sm:w-[344px] bg-slate-950/92 backdrop-blur-xl border border-amber-500/35 rounded-2xl p-4 shadow-[0_22px_55px_rgba(0,0,0,0.82)] space-y-3.5">
           <div className="flex items-center justify-between border-b border-slate-800/80 pb-2.5">
             <div className="flex items-center gap-2">
               <DieVectorIcon sides={20} className="w-4 h-4 text-amber-400 shrink-0" />

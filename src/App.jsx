@@ -163,6 +163,23 @@ export default function App() {
 
   const effectiveUid = virtualAccountId || user?.uid || '';
 
+  const [uiTheme, setUiTheme] = useState(() => {
+    try {
+      return localStorage.getItem('ultima_draconis_ui_theme') === 'fantasy' ? 'fantasy' : 'classic';
+    } catch {
+      return 'classic';
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.uiTheme = uiTheme;
+    try {
+      localStorage.setItem('ultima_draconis_ui_theme', uiTheme);
+    } catch {
+      // ignore storage quota/privacy errors
+    }
+  }, [uiTheme]);
+
   const [activeTab, setActiveTab] = useState('character');
   const [characters, setCharacters] = useState([]);
   const [saveStatus, setSaveStatus] = useState('saved');
@@ -1182,12 +1199,12 @@ export default function App() {
     <div
       className={
         isFullHeightWorkspace
-          ? 'h-dvh font-serif bg-gradient-to-t from-slate-950 to-slate-900 text-slate-100 flex flex-col overflow-y-auto md:overflow-hidden'
-          : 'min-h-screen font-serif bg-gradient-to-t from-slate-950 to-slate-900 text-slate-100 flex flex-col'
+          ? 'ud-app-root h-dvh font-serif bg-gradient-to-t from-slate-950 to-slate-900 text-slate-100 flex flex-col overflow-y-auto md:overflow-hidden'
+          : 'ud-app-root min-h-screen font-serif bg-gradient-to-t from-slate-950 to-slate-900 text-slate-100 flex flex-col'
       }
     >
       <header
-        className={`${
+        className={`ud-header ${
           activeTab === 'lore' ? 'relative' : 'sticky top-0'
         } z-40 bg-slate-950/90 backdrop-blur-md border-b border-amber-500/20 shadow-md shadow-slate-950/50`}
       >
@@ -1196,12 +1213,12 @@ export default function App() {
             <div className="w-16 h-16 rounded-xl bg-slate-900/5 overflow-hidden flex items-center justify-center shrink-0">
               <img src="/squadMain.png" alt="ULTIMA DRACONIS" className="w-full h-full object-cover" />
             </div>
-            <h1 className="text-sm sm:text-base font-serif font-extrabold tracking-wide text-amber-400 leading-none whitespace-nowrap">
+            <h1 className="ud-logo text-sm sm:text-base font-serif font-extrabold tracking-wide text-amber-400 leading-none whitespace-nowrap">
               ULTIMA DRACONIS
             </h1>
           </div>
 
-          <nav className="grid grid-cols-4 md:flex items-center gap-0.5 bg-slate-900/90 p-0.5 rounded-xl border border-slate-800 order-3 md:order-2 w-full md:w-auto lg:justify-self-center">
+          <nav className="ud-nav grid grid-cols-4 md:flex items-center gap-0.5 bg-slate-900/90 p-0.5 rounded-xl border border-slate-800 order-3 md:order-2 w-full md:w-auto lg:justify-self-center">
             {[
               { id: 'character', label: 'Персонаж', icon: Shield },
               { id: 'lore', label: 'Хроника', icon: BookOpen },
@@ -1260,7 +1277,7 @@ export default function App() {
             </button>
 
             {profileMenuOpen && (
-              <div className="absolute right-0 top-full mt-2 w-72 bg-slate-900/95 backdrop-blur-xl border border-slate-700/90 rounded-2xl p-3.5 shadow-2xl z-50 space-y-3 text-left">
+              <div className="ud-popover absolute right-0 top-full mt-2 w-72 bg-slate-900/95 backdrop-blur-xl border border-slate-700/90 rounded-2xl p-3.5 shadow-2xl z-50 space-y-3 text-left">
                 <div className="space-y-1.5">
                   <span className="text-[10px] font-serif font-bold uppercase tracking-wider text-slate-400 block">
                     Роль за столом
@@ -1287,6 +1304,36 @@ export default function App() {
                       }`}
                     >
                       <Crown className="w-3.5 h-3.5" /> Мастер
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 pt-2 border-t border-slate-800">
+                  <span className="text-[10px] font-serif font-bold uppercase tracking-wider text-slate-400 block">
+                    Дизайн сайта
+                  </span>
+                  <div className="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setUiTheme('classic')}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all ${
+                        uiTheme === 'classic'
+                          ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-sm'
+                          : 'border-transparent text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      <Shield className="w-3.5 h-3.5" /> Классика
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setUiTheme('fantasy')}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all ${
+                        uiTheme === 'fantasy'
+                          ? 'bg-amber-500/20 border-amber-400 text-amber-200 shadow-sm'
+                          : 'border-transparent text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      <Sparkles className="w-3.5 h-3.5" /> Фэнтези
                     </button>
                   </div>
                 </div>
@@ -1445,7 +1492,7 @@ export default function App() {
       />
 
       {toast && (
-        <div className="fixed bottom-4 left-4 z-50 bg-slate-900 border border-amber-500/50 text-amber-200 px-4 py-2.5 rounded-2xl shadow-2xl text-xs font-semibold flex items-center gap-2">
+        <div className="ud-popover fixed bottom-4 left-4 z-50 bg-slate-900 border border-amber-500/50 text-amber-200 px-4 py-2.5 rounded-2xl shadow-2xl text-xs font-semibold flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
           <span>{toast}</span>
         </div>

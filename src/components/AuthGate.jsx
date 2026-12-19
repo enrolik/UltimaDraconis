@@ -30,10 +30,10 @@ export default function AuthGate({
   onManualAuthSubmit
 }) {
   return (
-    <div className="min-h-screen font-serif bg-gradient-to-t from-slate-950 to-slate-900 text-slate-100 relative overflow-hidden flex items-center justify-center p-4">
+    <div className="ud-app-root min-h-screen font-serif bg-gradient-to-t from-slate-950 to-slate-900 text-slate-100 relative overflow-hidden flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(245,158,11,0.14),_transparent_55%),radial-gradient(circle_at_bottom_right,_rgba(168,85,247,0.12),_transparent_50%)] pointer-events-none" />
 
-      <div className="relative z-10 w-full max-w-md bg-slate-900/5 backdrop-blur-xl rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
+      <div className="ud-ornate relative z-10 w-full max-w-md bg-slate-900/5 backdrop-blur-xl rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
         <div className="text-center space-y-2">
           <img src="/squad.png" alt="ULTIMA DRACONIS" className="w-full h-full object-cover" />
           <h1 className="text-2xl font-serif font-extrabold tracking-wide text-amber-400">

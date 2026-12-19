@@ -368,7 +368,7 @@ export default function RichCharacterTextBlock({
         <div
           onMouseDown={(e) => e.preventDefault()}
           style={{ top: `${toolbarPos.top}px`, left: `${toolbarPos.left}px` }}
-          className="absolute z-30 flex items-center gap-1 bg-slate-900/95 backdrop-blur-xl border border-amber-500/50 rounded-xl px-2 py-1 shadow-2xl"
+          className="ud-rich-toolbar absolute z-30 flex items-center gap-1 bg-slate-900/95 backdrop-blur-xl border border-amber-500/50 rounded-xl px-2 py-1 shadow-2xl"
         >
           <button
             type="button"
@@ -419,9 +419,9 @@ export default function RichCharacterTextBlock({
           }}
           style={{ minHeight: `${minHeight}px` }}
           title="Нажмите на текст для редактирования или на формулу костей для броска"
-          className="relative w-full p-3.5 pr-9 rounded-xl bg-slate-950 border border-slate-800 hover:border-slate-700 text-sm text-slate-200 leading-relaxed whitespace-pre-wrap break-words cursor-text transition-colors"
+          className="ud-rich-surface relative w-full p-3.5 pr-9 rounded-xl bg-slate-950 border border-slate-800 hover:border-slate-700 text-sm text-slate-200 leading-relaxed whitespace-pre-wrap break-words cursor-text transition-colors"
         >
-          <span className="absolute top-2.5 right-2.5 p-1 rounded-lg bg-slate-900/90 border border-slate-800 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+          <span className="ud-rich-edit-badge absolute top-2.5 right-2.5 p-1 rounded-lg bg-slate-900/90 border border-slate-800 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
             <Edit3 className="w-3.5 h-3.5" />
           </span>
           <RichCharacterReadOnlyView
@@ -535,7 +535,7 @@ export default function RichCharacterTextBlock({
             }, 150);
           }}
           style={{ minHeight: `${minHeight}px` }}
-          className="w-full p-3.5 pr-9 rounded-xl bg-slate-950 border border-slate-800 text-sm text-slate-200 leading-relaxed focus:outline-none focus:border-amber-500 whitespace-pre-wrap break-words empty:before:content-[attr(data-placeholder)] empty:before:text-slate-500 empty:before:pointer-events-none"
+          className="ud-rich-surface w-full p-3.5 pr-9 rounded-xl bg-slate-950 border border-slate-800 text-sm text-slate-200 leading-relaxed focus:outline-none focus:border-amber-500 whitespace-pre-wrap break-words empty:before:content-[attr(data-placeholder)] empty:before:text-slate-500 empty:before:pointer-events-none"
         />
       )}
     </div>

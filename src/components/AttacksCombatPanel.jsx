@@ -603,10 +603,10 @@ export default function AttacksCombatPanel({
 
   return (
     <>
-      <div className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-            <Sword className="w-4 h-4" /> Атаки и Боевые Действия
+      <div className="ud-ornate relative bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 space-y-3">
+        <div className="ud-section-header-with-add flex items-center justify-between gap-2">
+          <h3 className="ud-section-title text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+            <Sword className="w-4 h-4 shrink-0" /> <span>Атаки и Боевые Действия</span>
           </h3>
 
           <button
@@ -614,16 +614,16 @@ export default function AttacksCombatPanel({
             onClick={openCreateModal}
             title="Добавить оружие или атаку"
             aria-label="Добавить оружие"
-            className="w-8 h-8 rounded-xl bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/40 hover:border-amber-400 text-amber-300 hover:text-amber-200 flex items-center justify-center transition-all"
+            className="ud-section-add-btn w-8 h-8 rounded-xl bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/40 hover:border-amber-400 text-amber-300 hover:text-amber-200 flex items-center justify-center transition-all shrink-0"
           >
             <Plus className="w-4 h-4" />
           </button>
         </div>
 
         {/* Боевые модификаторы D&D 5e */}
-        <div className="bg-slate-950/70 border border-slate-800/90 rounded-xl p-2.5 space-y-2">
+        <div className="ud-combat-mods-bar bg-slate-950/70 border border-slate-800/90 rounded-xl p-2.5 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800">
+            <div className="ud-combat-mode-group flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800">
               <button
                 type="button"
                 onClick={() => updateMods({ rollMode: 'normal' })}
@@ -803,10 +803,53 @@ export default function AttacksCombatPanel({
               return (
                 <div
                   key={atk.id}
-                  className="bg-slate-950 border border-slate-800 rounded-xl p-2.5"
+                  className="relative bg-slate-950 border border-slate-800 rounded-xl p-2.5"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="font-semibold text-sm text-slate-200 min-w-[140px]">
+                  <div className="absolute top-2 right-2 flex items-center gap-0.5 z-10">
+                    {hasNotes && (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleCardNotes(atk.id)}
+                        className={`p-1 transition-colors ${
+                          notesVisible
+                            ? 'text-amber-300 hover:text-amber-200'
+                            : 'text-slate-500 hover:text-slate-300'
+                        }`}
+                        title={notesVisible ? 'Скрыть заметки' : 'Показать заметки'}
+                      >
+                        {notesVisible ? (
+                          <Eye className="w-4 h-4" />
+                        ) : (
+                          <EyeOff className="w-4 h-4" />
+                        )}
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(atk)}
+                      className="p-1 text-slate-500 hover:text-amber-400 transition-colors"
+                      title="Редактировать оружие"
+                    >
+                      <Edit3 className="w-4 h-4" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveAttack(atk.id)}
+                      className="p-1 text-slate-500 hover:text-rose-400 transition-colors"
+                      title="Удалить оружие"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div
+                    className={`flex flex-wrap items-center justify-between gap-2 ${
+                      hasNotes ? 'pr-[76px]' : 'pr-[52px]'
+                    }`}
+                  >
+                    <div className="font-semibold text-sm text-slate-200 min-w-[140px] flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span>{atk.name}</span>
                         {resolved.isVersatile && (
@@ -886,11 +929,11 @@ export default function AttacksCombatPanel({
                       )}
                     </div>
 
-                    <div className="flex items-center gap-1.5 flex-wrap">
+                    <div className="flex items-center gap-1.5 min-w-0 max-w-full shrink-0">
                       <button
                         type="button"
                         onClick={() => handleRollHit(atk, resolved)}
-                        className="px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 hover:border-amber-400 hover:text-amber-200 font-mono text-xs font-bold transition-colors"
+                        className="px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 hover:border-amber-400 hover:text-amber-200 font-mono text-xs font-bold whitespace-nowrap shrink-0 transition-colors"
                       >
                         Попадание {resolved.hitBonus}
                         {activeMods.bless ? '+1d4' : ''}
@@ -899,7 +942,8 @@ export default function AttacksCombatPanel({
                       <button
                         type="button"
                         onClick={() => handleRollDamage(atk, resolved)}
-                        className={`px-3 py-1 rounded-lg border font-mono text-xs font-bold transition-colors ${
+                        title={`${activeMods.critMode ? 'Крит урон ' : 'Урон '}${resolved.fullDisplayDamage}`}
+                        className={`px-3 py-1 rounded-lg border font-mono text-xs font-bold whitespace-nowrap truncate min-w-0 max-w-[165px] transition-colors ${
                           activeMods.critMode
                             ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200 hover:bg-emerald-500/30 hover:border-emerald-400'
                             : 'bg-rose-500/15 border-rose-500/40 text-rose-300 hover:bg-rose-500/30 hover:border-rose-400 hover:text-rose-200'
@@ -907,43 +951,6 @@ export default function AttacksCombatPanel({
                       >
                         {activeMods.critMode ? 'Крит урон ' : 'Урон '}
                         {resolved.fullDisplayDamage}
-                      </button>
-
-                      {hasNotes && (
-                        <button
-                          type="button"
-                          onClick={() => handleToggleCardNotes(atk.id)}
-                          className={`p-1 transition-colors ${
-                            notesVisible
-                              ? 'text-amber-300 hover:text-amber-200'
-                              : 'text-slate-500 hover:text-slate-300'
-                          }`}
-                          title={notesVisible ? 'Скрыть заметки' : 'Показать заметки'}
-                        >
-                          {notesVisible ? (
-                            <Eye className="w-4 h-4" />
-                          ) : (
-                            <EyeOff className="w-4 h-4" />
-                          )}
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(atk)}
-                        className="p-1 text-slate-500 hover:text-amber-400"
-                        title="Редактировать оружие"
-                      >
-                        <Edit3 className="w-4 h-4" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveAttack(atk.id)}
-                        className="p-1 text-slate-500 hover:text-rose-400"
-                        title="Удалить оружие"
-                      >
-                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </div>

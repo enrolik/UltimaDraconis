@@ -29,7 +29,7 @@ export default function HeroSelectorModal({
     >
       <div
         onMouseDown={(e) => e.stopPropagation()}
-        className="w-full max-w-md max-h-[85vh] flex flex-col bg-slate-900 border border-amber-500/40 rounded-2xl shadow-2xl overflow-hidden text-slate-100 font-serif"
+        className="ud-ornate w-full max-w-md max-h-[85vh] flex flex-col bg-slate-900 border border-amber-500/40 rounded-2xl shadow-2xl overflow-hidden text-slate-100 font-serif"
       >
         <div className="flex items-center justify-between gap-2 px-5 py-3.5 border-b border-slate-800 shrink-0">
           <h3 className="text-sm font-bold uppercase tracking-wider text-amber-400 flex items-center gap-2">

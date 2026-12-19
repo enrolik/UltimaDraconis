@@ -167,7 +167,7 @@ export default function BestiaryTab({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      <div className="lg:col-span-4 bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-4 space-y-3 shadow-xl">
+      <div className="ud-ornate lg:col-span-4 bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-4 space-y-3 shadow-xl">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-bold text-amber-400 flex items-center gap-2">
@@ -246,7 +246,7 @@ export default function BestiaryTab({
         {isEditing ? (
           <form
             onSubmit={handleSaveMonster}
-            className="bg-slate-900 border border-amber-500/40 rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xl"
+            className="ud-ornate bg-slate-900 border border-amber-500/40 rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <h3 className="text-lg font-bold text-amber-400">
@@ -591,7 +591,7 @@ export default function BestiaryTab({
             </div>
           </form>
         ) : selectedMonster ? (
-          <div className="bg-slate-900 border border-rose-500/30 rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xl">
+          <div className="ud-ornate bg-slate-900 border border-rose-500/30 rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xl">
             <div className="flex flex-col sm:flex-row gap-5 items-start justify-between border-b border-slate-800 pb-5">
               <div className="flex items-start gap-4">
                 <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-slate-950 border-2 border-rose-500/50 overflow-hidden flex items-center justify-center shrink-0 shadow-lg">

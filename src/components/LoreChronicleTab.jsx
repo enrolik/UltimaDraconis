@@ -552,7 +552,7 @@ export default function LoreChronicleTab({
   if (!activeWorld) {
     return (
       <div className="space-y-6">
-        <div className="bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="ud-ornate bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-amber-400 flex items-center gap-2">
               <BookOpen className="w-5 h-5" /> Миры
@@ -1181,7 +1181,7 @@ export default function LoreChronicleTab({
 
   return (
     <div className="space-y-6">
-      <div className="relative overflow-hidden bg-slate-900 border border-amber-500/30 rounded-2xl p-4 sm:p-5 shadow-xl">
+      <div className="ud-ornate relative overflow-hidden bg-slate-900 border border-amber-500/30 rounded-2xl p-4 sm:p-5 shadow-xl">
         {/* Основной фон панели и плавное размытие левой стороны */}
         <img
           src="/assets/aistudio/Gemini_Generated_Image_q7msn1q7msn1q7ms_aa38c047.jpeg"
@@ -1511,7 +1511,7 @@ export default function LoreChronicleTab({
                   >
                     <div
                       onClick={(e) => e.stopPropagation()}
-                      className="relative bg-slate-900/95 backdrop-blur-xl border border-amber-500/35 rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-2xl my-auto"
+                      className="ud-ornate relative bg-slate-900/95 backdrop-blur-xl border border-amber-500/35 rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-2xl my-auto"
                     >
                       <button
                         type="button"
