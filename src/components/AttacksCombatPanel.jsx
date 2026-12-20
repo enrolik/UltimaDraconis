@@ -789,11 +789,11 @@ export default function AttacksCombatPanel({
         </div>
 
         {(attacks || []).length === 0 ? (
-          <div className="text-center py-4 px-3 rounded-xl bg-slate-950/60 border border-dashed border-slate-800 text-xs text-slate-500">
+          <div className="ud-weapon-empty text-center py-4 px-3 rounded-xl bg-slate-950/60 border border-dashed border-slate-800 text-xs text-slate-500">
             Список оружия пуст. Нажмите «+» справа, чтобы добавить атаку.
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {(attacks || []).map((atk) => {
               const resolved = resolveAttackDisplay(atk, stats, profBonus, activeMods, level);
               const primaryType = atk.damageType || atk.type || 'Рубящий';
@@ -803,14 +803,14 @@ export default function AttacksCombatPanel({
               return (
                 <div
                   key={atk.id}
-                  className="relative bg-slate-950 border border-slate-800 rounded-xl p-2.5"
+                  className="ud-weapon-card relative bg-slate-950 border border-slate-800 rounded-xl p-2.5"
                 >
-                  <div className="absolute top-2 right-2 flex items-center gap-0.5 z-10">
+                  <div className="ud-weapon-actions absolute top-2 right-2 flex items-center gap-0.5 z-10">
                     {hasNotes && (
                       <button
                         type="button"
                         onClick={() => handleToggleCardNotes(atk.id)}
-                        className={`p-1 transition-colors ${
+                        className={`ud-weapon-action-btn p-1 transition-colors ${
                           notesVisible
                             ? 'text-amber-300 hover:text-amber-200'
                             : 'text-slate-500 hover:text-slate-300'
@@ -828,7 +828,7 @@ export default function AttacksCombatPanel({
                     <button
                       type="button"
                       onClick={() => openEditModal(atk)}
-                      className="p-1 text-slate-500 hover:text-amber-400 transition-colors"
+                      className="ud-weapon-action-btn p-1 text-slate-500 hover:text-amber-400 transition-colors"
                       title="Редактировать оружие"
                     >
                       <Edit3 className="w-4 h-4" />
@@ -837,7 +837,7 @@ export default function AttacksCombatPanel({
                     <button
                       type="button"
                       onClick={() => handleRemoveAttack(atk.id)}
-                      className="p-1 text-slate-500 hover:text-rose-400 transition-colors"
+                      className="ud-weapon-action-btn ud-weapon-delete-btn p-1 text-slate-500 hover:text-rose-400 transition-colors"
                       title="Удалить оружие"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -851,13 +851,14 @@ export default function AttacksCombatPanel({
                   >
                     <div className="font-semibold text-sm text-slate-200 min-w-[140px] flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span>{atk.name}</span>
+                        <span className="ud-weapon-name">{atk.name}</span>
                         {resolved.isVersatile && (
                           <button
                             type="button"
                             onClick={() => handleToggleTwoHands(atk.id)}
+                            data-active={resolved.usingTwoHands ? 'true' : 'false'}
                             title="Универсальное оружие: переключить хват (1 рука / 2 руки)"
-                            className={`px-1.5 py-0.5 rounded border text-[9px] font-mono font-bold transition-colors ${
+                            className={`ud-weapon-grip-btn px-1.5 py-0.5 rounded border text-[9px] font-mono font-bold transition-colors ${
                               resolved.usingTwoHands
                                 ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
                                 : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-amber-200'
@@ -867,12 +868,12 @@ export default function AttacksCombatPanel({
                           </button>
                         )}
                         {resolved.critThreshold < 20 && (
-                          <span className="px-1.5 py-0.5 rounded bg-emerald-950/60 border border-emerald-500/40 text-[9px] font-mono text-emerald-300">
+                          <span className="ud-weapon-crit-badge px-1.5 py-0.5 rounded bg-emerald-950/60 border border-emerald-500/40 text-[9px] font-mono text-emerald-300">
                             Крит {resolved.critThreshold}–20
                           </span>
                         )}
                       </div>
-                      <div className="text-[10px] text-slate-400 font-normal flex flex-wrap items-center gap-1 mt-0.5">
+                      <div className="ud-weapon-meta text-[10px] text-slate-400 font-normal flex flex-wrap items-center gap-1 mt-0.5">
                         <span>{primaryType}</span>
                         {resolved.extraDamages.map((ed) => {
                           const style = getBreakdownSegmentStyle(ed.type, 'elemental');
@@ -914,13 +915,13 @@ export default function AttacksCombatPanel({
                       </div>
                       {resolved.properties.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1 mt-1">
-                          <span className="text-[9px] text-slate-500">
+                          <span className="ud-weapon-mode text-[9px] text-slate-500">
                             {resolved.attackMode === 'ranged' ? 'Дальноб.' : 'Рукоп.'}
                           </span>
                           {resolved.properties.map((prop) => (
                             <span
                               key={prop}
-                              className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-[9px] text-slate-400"
+                              className="ud-weapon-prop px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-[9px] text-slate-400"
                             >
                               {prop}
                             </span>
@@ -933,7 +934,7 @@ export default function AttacksCombatPanel({
                       <button
                         type="button"
                         onClick={() => handleRollHit(atk, resolved)}
-                        className="px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 hover:border-amber-400 hover:text-amber-200 font-mono text-xs font-bold whitespace-nowrap shrink-0 transition-colors"
+                        className="ud-weapon-hit-btn px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 hover:border-amber-400 hover:text-amber-200 font-mono text-xs font-bold whitespace-nowrap shrink-0 transition-colors"
                       >
                         Попадание {resolved.hitBonus}
                         {activeMods.bless ? '+1d4' : ''}
@@ -942,8 +943,9 @@ export default function AttacksCombatPanel({
                       <button
                         type="button"
                         onClick={() => handleRollDamage(atk, resolved)}
+                        data-crit={activeMods.critMode ? 'true' : 'false'}
                         title={`${activeMods.critMode ? 'Крит урон ' : 'Урон '}${resolved.fullDisplayDamage}`}
-                        className={`px-3 py-1 rounded-lg border font-mono text-xs font-bold whitespace-nowrap truncate min-w-0 max-w-[165px] transition-colors ${
+                        className={`ud-weapon-dmg-btn px-3 py-1 rounded-lg border font-mono text-xs font-bold whitespace-nowrap truncate min-w-0 max-w-[165px] transition-colors ${
                           activeMods.critMode
                             ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200 hover:bg-emerald-500/30 hover:border-emerald-400'
                             : 'bg-rose-500/15 border-rose-500/40 text-rose-300 hover:bg-rose-500/30 hover:border-rose-400 hover:text-rose-200'
@@ -956,7 +958,7 @@ export default function AttacksCombatPanel({
                   </div>
 
                   {notesVisible && (
-                    <div className="mt-2 pt-2 border-t border-slate-800/80 text-[11px] text-slate-400 leading-relaxed whitespace-pre-wrap">
+                    <div className="ud-weapon-notes mt-2 pt-2 border-t border-slate-800/80 text-[11px] text-slate-400 leading-relaxed whitespace-pre-wrap">
                       <DiceFormulaText text={atk.notes} onRoll={onRoll} rollLabel={atk.name} />
                     </div>
                   )}

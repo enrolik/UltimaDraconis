@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   BedDouble, User, Users, Shield, BookOpen, Check, Sparkles, Plus, Trash2,
   Upload, Download, Heart, Wand2, Flame, Scroll, Award, Backpack, Eye, Zap, Navigation,
-  Settings, X, RotateCcw, Skull, ArrowLeftRight, Edit3, Brain, Search
+  Settings, X, RotateCcw, Skull, ArrowLeftRight, Edit3, Brain, Search, Move
 } from 'lucide-react';
 import {
   ABILITIES, SKILLS, SPELL_SCHOOLS,
@@ -20,6 +20,7 @@ import TokenFrameVisual from './TokenFrameVisual.jsx';
 import AttacksCombatPanel from './AttacksCombatPanel.jsx';
 import HeroSelectorModal from './HeroSelectorModal.jsx';
 import DiceFormulaText from './DiceFormulaText.jsx';
+import GrimoireModal from './GrimoireModal.jsx';
 
 const COIN_TYPES = [
   {
@@ -86,10 +87,6 @@ const CLASS_RESOURCE_BACKGROUNDS = [
     src: '/assets/aistudio/___________________fe20553e.jpeg'
   },
   {
-    keywords: ['единицы чародейства'],
-    src: '/assets/aistudio/____________________10a95c1e.jpeg'
-  },
-  {
     keywords: ['наложение рук'],
     src: '/assets/aistudio/Gemini_Generated_Image_f3be6b11.jpeg'
   }
@@ -131,9 +128,6 @@ const getClassResourceLevelCap = (resourceName, level, charObj) => {
     return lvl >= 17 ? 2 : 1;
   }
   if (normalized.includes('очки ки') || normalized.includes('очки ци') || normalized === 'ки' || normalized === 'ци') {
-    return lvl;
-  }
-  if (normalized.includes('единицы чародейства')) {
     return lvl;
   }
   if (normalized.includes('божественный канал')) {
@@ -284,6 +278,12 @@ export default function CharacterSheetTab({
   const heroImageDragRef = useRef(null);
   const heroImageDraftRef = useRef(null);
   const heroWheelCommitRef = useRef(null);
+  const [isDraggingHeaderBg, setIsDraggingHeaderBg] = useState(false);
+  const [headerBgDraft, setHeaderBgDraft] = useState(null);
+  const headerBgPreviewRef = useRef(null);
+  const headerBgDragRef = useRef(null);
+  const headerBgDraftRef = useRef(null);
+  const headerBgWheelCommitRef = useRef(null);
   const activeCharRef = useRef(activeChar);
   const onUpdateCharRef = useRef(onUpdateChar);
 
@@ -301,6 +301,7 @@ export default function CharacterSheetTab({
   });
   const [spellLevelFilter, setSpellLevelFilter] = useState('all');
   const [showAddSpell, setShowAddSpell] = useState(false);
+  const [grimoireOpen, setGrimoireOpen] = useState(false);
   const [spellAbilityOpen, setSpellAbilityOpen] = useState(false);
   const spellAbilityRef = useRef(null);
   const [shortRestModalOpen, setShortRestModalOpen] = useState(false);
@@ -437,6 +438,87 @@ export default function CharacterSheetTab({
     };
   }, [tokenSettingsOpen, hasHeroAvatar]);
 
+  useEffect(() => {
+    if (!isDraggingHeaderBg) return;
+    const handleMove = (e) => {
+      const dragInfo = headerBgDragRef.current;
+      if (!dragInfo) return;
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      const baseW = dragInfo.widthPx || 360;
+      const baseH = dragInfo.heightPx || 112;
+      const dxPct = Math.round(((clientX - dragInfo.startX) / baseW) * 100);
+      const dyPct = Math.round(((clientY - dragInfo.startY) / baseH) * 100);
+      const nextX = Math.max(-60, Math.min(60, dragInfo.origX + dxPct));
+      const nextY = Math.max(-60, Math.min(60, dragInfo.origY + dyPct));
+      const nextDraft = { ...(headerBgDraftRef.current || {}), x: nextX, y: nextY };
+      headerBgDraftRef.current = nextDraft;
+      setHeaderBgDraft(nextDraft);
+    };
+    const handleUp = () => {
+      const committed = headerBgDraftRef.current;
+      headerBgDragRef.current = null;
+      setIsDraggingHeaderBg(false);
+      if (committed && (typeof committed.x === 'number' || typeof committed.y === 'number')) {
+        const patch = {};
+        if (typeof committed.x === 'number') patch.headerBgX = committed.x;
+        if (typeof committed.y === 'number') patch.headerBgY = committed.y;
+        const remaining =
+          typeof committed.scale === 'number' ? { scale: committed.scale } : null;
+        headerBgDraftRef.current = remaining;
+        setHeaderBgDraft(remaining);
+        onUpdateCharRef.current?.(patch);
+      }
+    };
+    window.addEventListener('mousemove', handleMove);
+    window.addEventListener('mouseup', handleUp);
+    window.addEventListener('touchmove', handleMove, { passive: true });
+    window.addEventListener('touchend', handleUp);
+    return () => {
+      window.removeEventListener('mousemove', handleMove);
+      window.removeEventListener('mouseup', handleUp);
+      window.removeEventListener('touchmove', handleMove);
+      window.removeEventListener('touchend', handleUp);
+    };
+  }, [isDraggingHeaderBg]);
+
+  useEffect(() => {
+    const el = headerBgPreviewRef.current;
+    if (!el || !tokenSettingsOpen) return;
+    const handleNativeWheel = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const step = e.deltaY < 0 ? 0.08 : -0.08;
+      const baseScale =
+        headerBgDraftRef.current?.scale ?? activeCharRef.current?.headerBgScale ?? 1;
+      const nextScale = Math.max(1, Math.min(2.6, Number((baseScale + step).toFixed(2))));
+      const nextDraft = { ...(headerBgDraftRef.current || {}), scale: nextScale };
+      headerBgDraftRef.current = nextDraft;
+      setHeaderBgDraft(nextDraft);
+
+      if (headerBgWheelCommitRef.current) clearTimeout(headerBgWheelCommitRef.current);
+      headerBgWheelCommitRef.current = setTimeout(() => {
+        const latestScale = headerBgDraftRef.current?.scale;
+        if (typeof latestScale === 'number') {
+          const remaining = headerBgDraftRef.current
+            ? { ...headerBgDraftRef.current }
+            : null;
+          if (remaining) delete remaining.scale;
+          const clean =
+            remaining && Object.keys(remaining).length > 0 ? remaining : null;
+          headerBgDraftRef.current = clean;
+          setHeaderBgDraft(clean);
+          onUpdateCharRef.current?.({ headerBgScale: latestScale });
+        }
+      }, 180);
+    };
+    el.addEventListener('wheel', handleNativeWheel, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', handleNativeWheel);
+      if (headerBgWheelCommitRef.current) clearTimeout(headerBgWheelCommitRef.current);
+    };
+  }, [tokenSettingsOpen]);
+
   const [newSpell, setNewSpell] = useState({
     name: '',
     level: 1,
@@ -492,9 +574,17 @@ export default function CharacterSheetTab({
   const spellAttackBonus = profBonus + spellAbilityMod;
   const currentSlots = activeChar.spellSlots || DEFAULT_SPELL_SLOTS;
   const spellsList = activeChar.spells || [];
-  const classResourcesList = Array.isArray(activeChar.classResources)
+  const classResourcesList = (Array.isArray(activeChar.classResources)
     ? activeChar.classResources
-    : [];
+    : []
+  ).filter(
+    (r) =>
+      !String(r?.name || '')
+        .trim()
+        .toLowerCase()
+        .replace(/ё/g, 'е')
+        .includes('единицы чародейства')
+  );
   const exhaustionLevel = Math.max(0, Math.min(6, Number(activeChar.exhaustion) || 0));
   const baseMaxHp = Math.max(1, Number(activeChar.hpMax) || 1);
   const effectiveMaxHp = exhaustionLevel >= 4 ? Math.max(1, Math.floor(baseMaxHp / 2)) : baseMaxHp;
@@ -596,6 +686,26 @@ export default function CharacterSheetTab({
       showToast('Своя рамка PNG загружена!');
     } catch {
       showToast('Не удалось загрузить рамку.');
+    }
+    e.target.value = '';
+  };
+
+  const handleHeaderBgUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFile(file, 1200, 0.78);
+      headerBgDraftRef.current = null;
+      setHeaderBgDraft(null);
+      await onUpdateChar({
+        headerBgImage: dataUrl,
+        headerBgScale: 1,
+        headerBgX: 0,
+        headerBgY: 0
+      });
+      showToast('Задний фон шапки обновлён!');
+    } catch {
+      showToast('Не удалось загрузить задний фон.');
     }
     e.target.value = '';
   };
@@ -998,6 +1108,87 @@ export default function CharacterSheetTab({
     showToast(`Заклинание «${created.name}» добавлено!`);
   };
 
+  const knownGrimoireSpellIds = (() => {
+    const ids = new Set();
+    for (const s of spellsList) {
+      if (s?.catalogId) {
+        ids.add(s.catalogId);
+        ids.add(String(s.catalogId).replace(/^gr_/, ''));
+      }
+      if (s?.id) {
+        ids.add(s.id);
+        ids.add(String(s.id).replace(/^gr_/, ''));
+      }
+    }
+    return Array.from(ids);
+  })();
+
+  const knownGrimoireSpellNames = (() => {
+    const names = new Set();
+    for (const s of spellsList) {
+      if (s?.name) names.add(s.name.trim().toLowerCase());
+    }
+    return Array.from(names);
+  })();
+
+  const handleAddSpellFromGrimoire = (spell) => {
+    if (!spell?.name) return;
+    const normName = spell.name.trim().toLowerCase();
+    const exists = spellsList.some(
+      (s) =>
+        (s?.catalogId && (s.catalogId === spell.id || String(s.catalogId).replace(/^gr_/, '') === spell.id)) ||
+        s?.id === spell.id ||
+        String(s?.id || '').replace(/^gr_/, '') === spell.id ||
+        (s?.name && s.name.trim().toLowerCase() === normName)
+    );
+    if (exists) return;
+
+    const fullDesc = spell.higherLevels
+      ? `${spell.description || ''}\n\n${spell.higherLevels}`.trim()
+      : spell.description || '';
+
+    const created = {
+      id: spell.id || `sp_${Date.now()}`,
+      catalogId: spell.id,
+      name: spell.name,
+      level: Number(spell.level) || 0,
+      school: spell.school || 'Воплощение',
+      castingTime: spell.castingTime || '1 действие',
+      range: spell.range || '60 футов',
+      components: spell.components || 'В, С',
+      duration: spell.duration || 'Мгновенная',
+      concentration: Boolean(spell.concentration),
+      isAttack: Boolean(spell.isAttack),
+      damageDice: spell.damageDice || '',
+      description: fullDesc,
+      higherLevels: spell.higherLevels || '',
+      prepared: true
+    };
+    onUpdateChar({ spells: [...spellsList, created] });
+    showToast(`Заклинание «${created.name}» добавлено из Гримуара!`);
+  };
+
+  const handleRemoveSpellFromGrimoire = (spellId, spellName = '') => {
+    const cleanId = String(spellId || '').replace(/^gr_/, '');
+    const normName = String(spellName || '').trim().toLowerCase();
+    const next = spellsList.filter((s) => {
+      const sId = String(s?.id || '').replace(/^gr_/, '');
+      const sCatId = String(s?.catalogId || '').replace(/^gr_/, '');
+      if (s?.id === spellId || s?.catalogId === spellId) return false;
+      if (cleanId && (sId === cleanId || sCatId === cleanId)) return false;
+      if (normName && s?.name && s.name.trim().toLowerCase() === normName) return false;
+      return true;
+    });
+    if (next.length !== spellsList.length) {
+      onUpdateChar({ spells: next });
+      showToast(
+        spellName
+          ? `Заклинание «${spellName}» убрано из листа.`
+          : 'Заклинание убрано из листа.'
+      );
+    }
+  };
+
   const toggleSpellPrepared = (id) => {
     onUpdateChar({
       spells: spellsList.map((s) => (s.id === id ? { ...s, prepared: !s.prepared } : s))
@@ -1206,13 +1397,13 @@ export default function CharacterSheetTab({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-slate-900 border border-amber-500/40 rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 shadow-2xl space-y-4"
+            className="ud-settings-modal bg-slate-900 border border-amber-500/40 rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 shadow-2xl space-y-4"
           >
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
               <div className="flex items-center gap-2">
                 <Settings className="w-4 h-4 text-amber-400" />
                 <h4 className="text-sm font-bold text-amber-300">
-                  Настройка токена для боевого стола
+                  Настройки
                 </h4>
               </div>
               <button
@@ -1314,7 +1505,7 @@ export default function CharacterSheetTab({
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
                 Рамка токена
               </span>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-64 overflow-y-auto pr-1 py-1">
+              <div className="ud-settings-frames grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-64 overflow-y-auto pr-1 py-1">
                 {TOKEN_FRAMES.map((frame) => {
                   const active = (activeChar.tokenFrame || 'default') === frame.id;
                   return (
@@ -1575,6 +1766,171 @@ export default function CharacterSheetTab({
               </button>
             </div>
 
+            {/* Задний фон шапки листа персонажа (с сохранением полупрозрачности) */}
+            <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Задний фон шапки
+                </span>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      headerBgDraftRef.current = null;
+                      setHeaderBgDraft(null);
+                      onUpdateChar({ headerBgScale: 1, headerBgX: 0, headerBgY: 0 });
+                    }}
+                    className="text-[11px] text-amber-400 hover:text-amber-300 flex items-center gap-1"
+                    title="Сбросить положение и масштаб фона"
+                  >
+                    <RotateCcw className="w-3 h-3" /> Сброс позиции
+                  </button>
+                  {activeChar.headerBgImage && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        headerBgDraftRef.current = null;
+                        setHeaderBgDraft(null);
+                        onUpdateChar({
+                          headerBgImage: '',
+                          headerBgScale: 1,
+                          headerBgX: 0,
+                          headerBgY: 0
+                        });
+                        showToast('Задний фон шапки сброшен.');
+                      }}
+                      className="text-[11px] text-slate-400 hover:text-rose-300 flex items-center gap-1"
+                      title="Вернуть стандартный фон"
+                    >
+                      Убрать фото
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div
+                ref={headerBgPreviewRef}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  headerBgDragRef.current = {
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    origX: headerBgDraft?.x ?? activeChar.headerBgX ?? 0,
+                    origY: headerBgDraft?.y ?? activeChar.headerBgY ?? 0,
+                    widthPx: rect.width || 360,
+                    heightPx: rect.height || 112
+                  };
+                  setIsDraggingHeaderBg(true);
+                }}
+                onTouchStart={(e) => {
+                  if (!e.touches?.[0]) return;
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  headerBgDragRef.current = {
+                    startX: e.touches[0].clientX,
+                    startY: e.touches[0].clientY,
+                    origX: headerBgDraft?.x ?? activeChar.headerBgX ?? 0,
+                    origY: headerBgDraft?.y ?? activeChar.headerBgY ?? 0,
+                    widthPx: rect.width || 360,
+                    heightPx: rect.height || 112
+                  };
+                  setIsDraggingHeaderBg(true);
+                }}
+                title="Перетаскивайте фон мышкой и крутите колёсико для масштаба"
+                className={`relative h-24 sm:h-28 rounded-xl overflow-hidden border border-slate-800 bg-slate-900 select-none ${
+                  isDraggingHeaderBg ? 'cursor-grabbing' : 'cursor-grab'
+                }`}
+              >
+                <img
+                  src={
+                    activeChar.headerBgImage ||
+                    '/assets/aistudio/Gemini_Generated_Image_qrbxjpqrbxjpqrbx_bce7d92e.jpeg'
+                  }
+                  alt="Предпросмотр заднего фона"
+                  draggable={false}
+                  style={{
+                    transform: `translate(${Number(headerBgDraft?.x ?? activeChar.headerBgX ?? 0)}%, ${Number(headerBgDraft?.y ?? activeChar.headerBgY ?? 0)}%) scale(${Number(headerBgDraft?.scale ?? activeChar.headerBgScale ?? 1)})`,
+                    transformOrigin: 'center center'
+                  }}
+                  className={`absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none ${
+                    isDraggingHeaderBg ? '' : 'transition-transform duration-150'
+                  }`}
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-r from-slate-950/80 via-slate-950/55 to-slate-950/40 pointer-events-none"
+                />
+                <span className="relative z-10 absolute bottom-1.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-slate-950/65 text-[10px] text-slate-300 pointer-events-none whitespace-nowrap">
+                  Двигайте мышкой · колёсико — масштаб
+                </span>
+              </div>
+
+              <div className="space-y-2 text-[11px]">
+                <div className="flex items-center gap-3">
+                  <span className="w-20 text-slate-400 shrink-0">Приближение</span>
+                  <input
+                    type="range"
+                    min={1}
+                    max={2.6}
+                    step={0.05}
+                    value={headerBgDraft?.scale ?? activeChar.headerBgScale ?? 1}
+                    onChange={(e) =>
+                      onUpdateChar({ headerBgScale: parseFloat(e.target.value) })
+                    }
+                    className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                  />
+                  <span className="w-10 text-right font-mono text-amber-300">
+                    {Number(headerBgDraft?.scale ?? activeChar.headerBgScale ?? 1).toFixed(2)}×
+                  </span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="w-20 text-slate-400 shrink-0">Сдвиг X</span>
+                  <input
+                    type="range"
+                    min={-60}
+                    max={60}
+                    step={1}
+                    value={headerBgDraft?.x ?? activeChar.headerBgX ?? 0}
+                    onChange={(e) =>
+                      onUpdateChar({ headerBgX: parseInt(e.target.value, 10) })
+                    }
+                    className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                  />
+                  <span className="w-10 text-right font-mono text-slate-300">
+                    {headerBgDraft?.x ?? activeChar.headerBgX ?? 0}%
+                  </span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="w-20 text-slate-400 shrink-0">Сдвиг Y</span>
+                  <input
+                    type="range"
+                    min={-60}
+                    max={60}
+                    step={1}
+                    value={headerBgDraft?.y ?? activeChar.headerBgY ?? 0}
+                    onChange={(e) =>
+                      onUpdateChar({ headerBgY: parseInt(e.target.value, 10) })
+                    }
+                    className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                  />
+                  <span className="w-10 text-right font-mono text-slate-300">
+                    {headerBgDraft?.y ?? activeChar.headerBgY ?? 0}%
+                  </span>
+                </div>
+              </div>
+
+              <label className="w-full px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5 transition-colors">
+                <Upload className="w-3.5 h-3.5" />
+                <span>Загрузить задний фон</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleHeaderBgUpload}
+                  className="hidden"
+                />
+              </label>
+            </div>
+
             <div className="flex justify-end pt-1">
               <button
                 type="button"
@@ -1764,21 +2120,40 @@ export default function CharacterSheetTab({
       <div className="ud-ornate relative overflow-hidden bg-slate-900 border border-amber-500/30 rounded-2xl p-4 sm:p-5 shadow-xl">
         {/* Основной фон панели и плавное размытие левой стороны */}
         <img
-          src="/assets/aistudio/Gemini_Generated_Image_qrbxjpqrbxjpqrbx_bce7d92e.jpeg"
+          src={
+            activeChar.headerBgImage ||
+            '/assets/aistudio/Gemini_Generated_Image_qrbxjpqrbxjpqrbx_bce7d92e.jpeg'
+          }
           alt=""
           aria-hidden="true"
+          style={{
+            transform: `translate(${Number(headerBgDraft?.x ?? activeChar.headerBgX ?? 0)}%, ${Number(headerBgDraft?.y ?? activeChar.headerBgY ?? 0)}%) scale(${Number(headerBgDraft?.scale ?? activeChar.headerBgScale ?? 1)})`,
+            transformOrigin: 'center center'
+          }}
           className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none"
         />
-        <img
-          src="/assets/aistudio/Gemini_Generated_Image_qrbxjpqrbxjpqrbx_bce7d92e.jpeg"
-          alt=""
+        <div
           aria-hidden="true"
-          className="absolute inset-0 w-full h-full object-cover object-center blur-md scale-105 pointer-events-none select-none"
+          className="absolute inset-0 overflow-hidden pointer-events-none select-none"
           style={{
             maskImage: 'linear-gradient(to right, black 0%, black 38%, rgba(0,0,0,0.45) 68%, transparent 100%)',
             WebkitMaskImage: 'linear-gradient(to right, black 0%, black 38%, rgba(0,0,0,0.45) 68%, transparent 100%)'
           }}
-        />
+        >
+          <img
+            src={
+              activeChar.headerBgImage ||
+              '/assets/aistudio/Gemini_Generated_Image_qrbxjpqrbxjpqrbx_bce7d92e.jpeg'
+            }
+            alt=""
+            aria-hidden="true"
+            style={{
+              transform: `translate(${Number(headerBgDraft?.x ?? activeChar.headerBgX ?? 0)}%, ${Number(headerBgDraft?.y ?? activeChar.headerBgY ?? 0)}%) scale(${Number(headerBgDraft?.scale ?? activeChar.headerBgScale ?? 1) * 1.05})`,
+              transformOrigin: 'center center'
+            }}
+            className="absolute inset-0 w-full h-full object-cover object-center blur-md pointer-events-none select-none"
+          />
+        </div>
         <div
           aria-hidden="true"
           className="absolute inset-0 bg-gradient-to-r from-slate-950/80 via-slate-950/55 to-slate-950/40 pointer-events-none"
@@ -1791,16 +2166,37 @@ export default function CharacterSheetTab({
               <div className="relative group shrink-0">
                 <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-slate-950/90 border-2 border-amber-500/55 flex items-center justify-center overflow-hidden shadow-inner">
                   {activeChar.avatar ? (
-                    <img src={activeChar.avatar} alt={activeChar.name} className="w-full h-full object-cover" />
+                    <img
+                      src={activeChar.avatar}
+                      alt={activeChar.name}
+                      style={{
+                        transform: `translate(${Number(heroImageDraft?.x ?? activeChar.tokenImageX ?? 0)}%, ${Number(heroImageDraft?.y ?? activeChar.tokenImageY ?? 0)}%) scale(${Number(heroImageDraft?.scale ?? activeChar.tokenImageScale ?? 1)})`,
+                        transformOrigin: 'center center'
+                      }}
+                      className="w-full h-full object-cover select-none"
+                    />
                   ) : (
                     <Shield className="w-10 h-10 text-amber-500/40" />
                   )}
                 </div>
-                <label className="absolute inset-0 bg-black/65 opacity-0 group-hover:opacity-100 transition-opacity rounded-2xl flex flex-col items-center justify-center cursor-pointer text-[11px] font-serif font-semibold text-amber-300">
-                  <Upload className="w-4 h-4 mb-1" />
-                  <span>Токен</span>
-                  <input type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
-                </label>
+                <div className="absolute inset-0 bg-black/65 opacity-0 group-hover:opacity-100 transition-opacity rounded-2xl flex flex-col items-center justify-center gap-1 p-1.5">
+                  <label className="w-full py-1 rounded-lg hover:bg-amber-500/20 flex items-center justify-center gap-1 cursor-pointer text-[10px] font-serif font-semibold text-amber-300 transition-colors">
+                    <Upload className="w-3.5 h-3.5 shrink-0" />
+                    <span>Токен</span>
+                    <input type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
+                  </label>
+                  {activeChar.avatar && (
+                    <button
+                      type="button"
+                      onClick={() => setTokenSettingsOpen(true)}
+                      className="w-full py-1 rounded-lg hover:bg-slate-700/60 flex items-center justify-center gap-1 text-[10px] font-serif font-semibold text-slate-200 transition-colors"
+                      title="Настроить положение и масштаб фото"
+                    >
+                      <Move className="w-3 h-3 shrink-0" />
+                      <span>Позиция</span>
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="flex flex-col gap-1.5">
@@ -1814,16 +2210,15 @@ export default function CharacterSheetTab({
                   <span className="tabular-nums">{characters.length}</span>
                 </button>
 
-                {activeChar.avatar && (
-                  <button
-                    type="button"
-                    onClick={() => setTokenSettingsOpen(true)}
-                    title="Настройка отображения токена на боевом столе"
-                    className="p-1 bg-transparent border-0 text-slate-300 hover:text-amber-300 drop-shadow transition-colors flex items-center justify-center focus:outline-none"
-                  >
-                    <Settings className="w-4 h-4" />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setTokenSettingsOpen(true)}
+                  title="Настройки"
+                  aria-label="Настройки"
+                  className="p-1 bg-transparent border-0 text-slate-300 hover:text-amber-300 drop-shadow transition-colors flex items-center justify-center focus:outline-none"
+                >
+                  <Settings className="w-4 h-4" />
+                </button>
               </div>
             </div>
 
@@ -1853,9 +2248,9 @@ export default function CharacterSheetTab({
                   type="button"
                   onClick={handleExportCharacterJson}
                   title="Сохранить резервную копию персонажа в файл JSON"
-                  className="px-2.5 py-1.5 rounded-xl bg-slate-950/60 hover:bg-slate-900/90 border border-slate-700/70 hover:border-amber-500/50 text-slate-200 hover:text-amber-300 text-[11px] font-serif font-semibold flex items-center gap-1.5 backdrop-blur-sm transition-all"
+                  className="ud-sheet-io-btn px-2.5 py-1.5 rounded-xl bg-slate-950/60 hover:bg-slate-900/90 border border-slate-700/70 hover:border-amber-500/50 text-slate-200 hover:text-amber-300 text-[11px] font-serif font-semibold flex items-center gap-1.5 backdrop-blur-sm transition-all"
                 >
-                  <Download className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <Download className="ud-sheet-io-icon w-3.5 h-3.5 text-amber-400 shrink-0" />
                   <span>Экспорт JSON</span>
                 </button>
 
@@ -1863,9 +2258,9 @@ export default function CharacterSheetTab({
                   type="button"
                   onClick={() => importFileInputRef.current?.click()}
                   title="Загрузить персонажа из файла JSON"
-                  className="px-2.5 py-1.5 rounded-xl bg-slate-950/60 hover:bg-slate-900/90 border border-slate-700/70 hover:border-amber-500/50 text-slate-200 hover:text-amber-300 text-[11px] font-serif font-semibold flex items-center gap-1.5 backdrop-blur-sm transition-all"
+                  className="ud-sheet-io-btn px-2.5 py-1.5 rounded-xl bg-slate-950/60 hover:bg-slate-900/90 border border-slate-700/70 hover:border-amber-500/50 text-slate-200 hover:text-amber-300 text-[11px] font-serif font-semibold flex items-center gap-1.5 backdrop-blur-sm transition-all"
                 >
-                  <Upload className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <Upload className="ud-sheet-io-icon w-3.5 h-3.5 text-emerald-400 shrink-0" />
                   <span>Импорт JSON</span>
                 </button>
               </div>
@@ -2381,12 +2776,23 @@ export default function CharacterSheetTab({
               })}
             </div>
 
-            <button
-              onClick={() => setShowAddSpell(!showAddSpell)}
-              className="px-4 py-2 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-400 text-purple-200 font-bold text-xs flex items-center gap-1.5 transition-all"
-            >
-              <Plus className="w-4 h-4" /> Добавить заклинание
-            </button>
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setGrimoireOpen(true)}
+                className="ud-open-grimoire-btn px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/70 text-amber-200 font-bold text-xs flex items-center gap-1.5 transition-all"
+              >
+                <BookOpen className="w-4 h-4" /> Открыть Гримуар
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowAddSpell(!showAddSpell)}
+                className="px-4 py-2 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-400 text-purple-200 font-bold text-xs flex items-center gap-1.5 transition-all"
+              >
+                <Plus className="w-4 h-4" /> Добавить заклинание
+              </button>
+            </div>
           </div>
 
           {showAddSpell && (
@@ -2620,6 +3026,16 @@ export default function CharacterSheetTab({
                 );
               })}
           </div>
+
+          <GrimoireModal
+            isOpen={grimoireOpen}
+            onClose={() => setGrimoireOpen(false)}
+            onAddSpell={handleAddSpellFromGrimoire}
+            onRemoveSpell={handleRemoveSpellFromGrimoire}
+            knownSpellIds={knownGrimoireSpellIds}
+            knownSpellNames={knownGrimoireSpellNames}
+            characterClass={activeChar.className || ''}
+          />
         </div>
       )}
 
@@ -2669,12 +3085,14 @@ export default function CharacterSheetTab({
                 <label className="text-xs font-bold uppercase tracking-wider text-amber-400 block mb-1.5">
                   Прочие владения (Доспехи, Оружие, Инструменты)
                 </label>
-                <textarea
-                  rows={3}
-                  placeholder="Владение инструментами кузнеца, воровскими инструментами, щитами..."
+                <RichCharacterTextBlock
+                  key={`${activeChar.id}_otherProficiencies`}
                   value={activeChar.otherProficiencies || ''}
-                  onChange={(e) => onUpdateChar({ otherProficiencies: e.target.value })}
-                  className="w-full p-3 rounded-xl bg-slate-950/70 border border-slate-800/85 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-amber-500"
+                  onChange={(val) => onUpdateChar({ otherProficiencies: val })}
+                  placeholder="Владение инструментами кузнеца, воровскими инструментами, щитами..."
+                  minHeight={88}
+                  onRoll={onRoll}
+                  rollLabel="Прочие владения"
                 />
               </div>
 
@@ -2697,12 +3115,14 @@ export default function CharacterSheetTab({
                 <label className="text-xs font-bold uppercase tracking-wider text-amber-400 block mb-1.5">
                   Союзники и Организации
                 </label>
-                <textarea
-                  rows={2}
-                  placeholder="Гильдии, ордена, покровители, верные спутники..."
+                <RichCharacterTextBlock
+                  key={`${activeChar.id}_allies`}
                   value={activeChar.allies || ''}
-                  onChange={(e) => onUpdateChar({ allies: e.target.value })}
-                  className="w-full p-2.5 rounded-xl bg-slate-950/70 border border-slate-800/85 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-amber-500"
+                  onChange={(val) => onUpdateChar({ allies: val })}
+                  placeholder="Гильдии, ордена, покровители, верные спутники..."
+                  minHeight={72}
+                  onRoll={onRoll}
+                  rollLabel="Союзники и Организации"
                 />
               </div>
 
@@ -2710,12 +3130,14 @@ export default function CharacterSheetTab({
                 <label className="text-xs font-bold uppercase tracking-wider text-amber-400 block mb-1.5">
                   Цели и Задачи
                 </label>
-                <textarea
-                  rows={2}
-                  placeholder="Личные квесты, долгосрочные амбиции и текущие задачи..."
+                <RichCharacterTextBlock
+                  key={`${activeChar.id}_goals`}
                   value={activeChar.goals || ''}
-                  onChange={(e) => onUpdateChar({ goals: e.target.value })}
-                  className="w-full p-2.5 rounded-xl bg-slate-950/70 border border-slate-800/85 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-amber-500"
+                  onChange={(val) => onUpdateChar({ goals: val })}
+                  placeholder="Личные квесты, долгосрочные амбиции и текущие задачи..."
+                  minHeight={72}
+                  onRoll={onRoll}
+                  rollLabel="Цели и Задачи"
                 />
               </div>
             </div>
@@ -2725,21 +3147,14 @@ export default function CharacterSheetTab({
             <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
               <Scroll className="w-4 h-4" /> История персонажа (Предыстория и Биография)
             </h3>
-            <textarea
-              ref={(el) => {
-                if (el) {
-                  el.style.height = 'auto';
-                  el.style.height = `${Math.max(200, el.scrollHeight)}px`;
-                }
-              }}
+            <RichCharacterTextBlock
+              key={`${activeChar.id}_backstory`}
               value={activeChar.backstory || ''}
-              onChange={(e) => {
-                e.target.style.height = 'auto';
-                e.target.style.height = `${Math.max(200, e.target.scrollHeight)}px`;
-                onUpdateChar({ backstory: e.target.value });
-              }}
+              onChange={(val) => onUpdateChar({ backstory: val })}
               placeholder="Напишите историю жизни вашего героя, его прошлое, поворотные события и причину, по которой он отправился в путь..."
-              className="w-full min-h-[200px] p-3.5 rounded-xl bg-slate-950/70 border border-slate-800/85 text-sm text-slate-200 leading-relaxed resize-y overflow-hidden focus:outline-none focus:border-amber-500"
+              minHeight={200}
+              onRoll={onRoll}
+              rollLabel="История персонажа"
             />
           </div>
 
@@ -2747,21 +3162,14 @@ export default function CharacterSheetTab({
             <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
               <Edit3 className="w-4 h-4" /> Заметки
             </h3>
-            <textarea
-              ref={(el) => {
-                if (el) {
-                  el.style.height = 'auto';
-                  el.style.height = `${Math.max(160, el.scrollHeight)}px`;
-                }
-              }}
+            <RichCharacterTextBlock
+              key={`${activeChar.id}_notes`}
               value={activeChar.notes || ''}
-              onChange={(e) => {
-                e.target.style.height = 'auto';
-                e.target.style.height = `${Math.max(160, e.target.scrollHeight)}px`;
-                onUpdateChar({ notes: e.target.value });
-              }}
+              onChange={(val) => onUpdateChar({ notes: val })}
               placeholder="Личные заметки по кампании, имена встреченных персонажей, подсказки, зацепки и важные мелочи..."
-              className="w-full min-h-[160px] p-3.5 rounded-xl bg-slate-950/70 border border-slate-800/85 text-sm text-slate-200 leading-relaxed resize-y overflow-hidden focus:outline-none focus:border-amber-500"
+              minHeight={160}
+              onRoll={onRoll}
+              rollLabel="Заметки"
             />
           </div>
         </div>
@@ -2784,31 +3192,33 @@ export default function CharacterSheetTab({
                     className="p-3.5 flex gap-3.5"
                   >
                     <div className="ud-ability-medallion w-24 shrink-0 bg-slate-950/90 border border-slate-800/90 rounded-xl p-2.5 flex flex-col items-center justify-center text-center">
-                      <span className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                      <span className="ud-ability-label text-[10px] font-bold tracking-wider text-slate-400 uppercase">
                         {ab.label}
                       </span>
                       <button
                         onClick={() => onRoll(`Проверка: ${ab.label}`, `1d20${formatMod(mod)}`)}
-                        className="my-1 text-2xl font-extrabold text-amber-400 hover:text-amber-300 transition-colors cursor-pointer font-mono"
+                        className="ud-ability-mod-btn my-1 text-2xl font-extrabold text-amber-400 hover:text-amber-300 transition-colors cursor-pointer font-mono"
                         title={`Бросить проверку: ${ab.label}`}
                       >
                         {formatMod(mod)}
                       </button>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={activeChar.stats?.[ab.key] ?? ''}
-                        onFocus={(e) => e.target.select()}
-                        onChange={(e) => handleStatChange(ab.key, e.target.value.replace(/\D/g, ''))}
-                        onBlur={() => {
-                          if (activeChar.stats?.[ab.key] === '') handleStatChange(ab.key, '10');
-                        }}
-                        className="w-14 py-0.5 rounded-lg bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 text-center text-xs font-mono text-slate-300 focus:outline-none focus:border-amber-500"
-                      />
+                      <div className="ud-ability-score-wrap flex items-center justify-center">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={activeChar.stats?.[ab.key] ?? ''}
+                          onFocus={(e) => e.target.select()}
+                          onChange={(e) => handleStatChange(ab.key, e.target.value.replace(/\D/g, ''))}
+                          onBlur={() => {
+                            if (activeChar.stats?.[ab.key] === '') handleStatChange(ab.key, '10');
+                          }}
+                          className="ud-ability-score-input w-14 py-0.5 rounded-lg bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 text-center text-xs font-mono text-slate-300 focus:outline-none focus:border-amber-500"
+                        />
+                      </div>
                     </div>
 
                     <div className="flex-1 flex flex-col justify-center space-y-1.5 min-w-0">
-                      <div className="flex items-center justify-between px-2.5 py-1 rounded-xl bg-slate-950/80 border border-slate-800/80">
+                      <div className="ud-save-row flex items-center justify-between px-2.5 py-1 rounded-xl bg-slate-950/80 border border-slate-800/80">
                         <button
                           type="button"
                           onClick={() => toggleSaveProf(ab.key)}
@@ -2817,12 +3227,12 @@ export default function CharacterSheetTab({
                         >
                           <ProficiencyDiamondIcon level={isSaveProf ? 1 : 0} />
                         </button>
-                        <span className="text-xs font-semibold text-slate-300 flex-1 ml-2 truncate">
+                        <span className="ud-save-label text-xs font-semibold text-slate-300 flex-1 ml-2 truncate">
                           Спасбросок
                         </span>
                         <button
                           onClick={() => onRoll(`Спасбросок: ${ab.label}`, `1d20${formatMod(saveTotal)}`)}
-                          className="font-mono text-xs font-bold text-amber-400 hover:underline ml-2"
+                          className="ud-save-roll-btn font-mono text-xs font-bold text-amber-400 hover:underline ml-2"
                         >
                           {formatMod(saveTotal)}
                         </button>
@@ -2839,7 +3249,7 @@ export default function CharacterSheetTab({
                             return (
                               <div
                                 key={sk.key}
-                                className="flex items-center justify-between px-2.5 py-1 rounded-lg"
+                                className="ud-skill-row flex items-center justify-between px-2.5 py-1 rounded-lg"
                               >
                                 <button
                                   type="button"
@@ -2856,13 +3266,13 @@ export default function CharacterSheetTab({
                                   <ProficiencyDiamondIcon level={profLevel} />
                                 </button>
 
-                                <span className="text-xs text-slate-200 flex-1 ml-2 truncate">
+                                <span className="ud-skill-label text-xs text-slate-200 flex-1 ml-2 truncate">
                                   {sk.label}
                                 </span>
 
                                 <button
                                   onClick={() => onRoll(`Навык: ${sk.label}`, `1d20${formatMod(total)}`)}
-                                  className="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 font-mono text-xs font-bold text-amber-400 hover:border-amber-500 ml-2"
+                                  className="ud-skill-roll-btn px-2 py-0.5 rounded bg-slate-950 border border-slate-800 font-mono text-xs font-bold text-amber-400 hover:border-amber-500 ml-2"
                                 >
                                   {formatMod(total)}
                                 </button>
@@ -2870,11 +3280,7 @@ export default function CharacterSheetTab({
                             );
                           })}
                         </div>
-                      ) : (
-                        <div className="px-2.5 py-1 text-[11px] text-slate-500 italic">
-                          Нет привязанных навыков
-                        </div>
-                      )}
+                      ) : null}
                     </div>
                   </div>
                 );
@@ -3316,7 +3722,7 @@ export default function CharacterSheetTab({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3 px-1.5 py-1">
+                    <div className="ud-hp-delta-group flex items-center gap-3 px-1.5 py-1">
                       {[-5, -1].map((delta) => (
                         <button
                           key={delta}
@@ -3337,7 +3743,7 @@ export default function CharacterSheetTab({
                           }}
                           className="ud-hp-delta-btn w-7 h-7 rotate-45 rounded-[4px] flex items-center justify-center font-mono tabular-nums text-[11px] font-bold border transition-all bg-rose-950/60 border-rose-500/40 text-rose-300 hover:bg-rose-900/60 active:scale-95"
                         >
-                          <span className="-rotate-45 inline-block leading-none">{delta}</span>
+                          <span className="ud-hp-delta-text -rotate-45 inline-block leading-none">{delta}</span>
                         </button>
                       ))}
                       {[1, 5].map((delta) => (
@@ -3352,7 +3758,7 @@ export default function CharacterSheetTab({
                           }}
                           className="ud-hp-delta-btn w-7 h-7 rotate-45 rounded-[4px] flex items-center justify-center font-mono tabular-nums text-[11px] font-bold border transition-all bg-emerald-950/60 border-emerald-500/40 text-emerald-300 hover:bg-emerald-900/60 active:scale-95"
                         >
-                          <span className="-rotate-45 inline-block leading-none">+{delta}</span>
+                          <span className="ud-hp-delta-text -rotate-45 inline-block leading-none">+{delta}</span>
                         </button>
                       ))}
                     </div>
@@ -3413,54 +3819,64 @@ export default function CharacterSheetTab({
                   </select>
                 </div>
 
-                <div className="flex items-center gap-4">
-                  <div className="flex items-center gap-2">
-                    <span className="text-emerald-400 font-semibold">Успехи:</span>
-                    {[1, 2, 3].map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        aria-label={`Успех от смерти ${n}`}
-                        title={`Успех ${n} из 3`}
-                        onClick={() =>
-                          onUpdateChar({
-                            deathSaves: {
-                              ...activeChar.deathSaves,
-                              successes: activeChar.deathSaves?.successes === n ? n - 1 : n
-                            }
-                          })
-                        }
-                        className={`w-3 h-3 rotate-45 rounded-[2px] border transition-all ${
-                          (activeChar.deathSaves?.successes || 0) >= n
-                            ? 'bg-emerald-500 border-emerald-300 shadow-sm shadow-emerald-500/40'
-                            : 'bg-slate-950 border-slate-700 hover:border-emerald-500/50'
-                        }`}
-                      />
-                    ))}
+                <div className="ud-death-saves-wrap flex items-center gap-4">
+                  <div className="ud-death-group flex items-center gap-2" data-kind="success">
+                    <span className="ud-death-label text-emerald-400 font-semibold" data-kind="success">Успехи:</span>
+                    {[1, 2, 3].map((n) => {
+                      const filled = (activeChar.deathSaves?.successes || 0) >= n;
+                      return (
+                        <button
+                          key={n}
+                          type="button"
+                          data-kind="success"
+                          data-filled={filled ? 'true' : 'false'}
+                          aria-label={`Успех от смерти ${n}`}
+                          title={`Успех ${n} из 3`}
+                          onClick={() =>
+                            onUpdateChar({
+                              deathSaves: {
+                                ...activeChar.deathSaves,
+                                successes: activeChar.deathSaves?.successes === n ? n - 1 : n
+                              }
+                            })
+                          }
+                          className={`ud-death-pip w-3 h-3 rotate-45 rounded-[2px] border transition-all ${
+                            filled
+                              ? 'bg-emerald-500 border-emerald-300 shadow-sm shadow-emerald-500/40'
+                              : 'bg-slate-950 border-slate-700 hover:border-emerald-500/50'
+                          }`}
+                        />
+                      );
+                    })}
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-rose-400 font-semibold">Провалы:</span>
-                    {[1, 2, 3].map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        aria-label={`Провал от смерти ${n}`}
-                        title={`Провал ${n} из 3`}
-                        onClick={() =>
-                          onUpdateChar({
-                            deathSaves: {
-                              ...activeChar.deathSaves,
-                              failures: activeChar.deathSaves?.failures === n ? n - 1 : n
-                            }
-                          })
-                        }
-                        className={`w-3 h-3 rotate-45 rounded-[2px] border transition-all ${
-                          (activeChar.deathSaves?.failures || 0) >= n
-                            ? 'bg-rose-500 border-rose-300 shadow-sm shadow-rose-500/40'
-                            : 'bg-slate-950 border-slate-700 hover:border-rose-500/50'
-                        }`}
-                      />
-                    ))}
+                  <div className="ud-death-group flex items-center gap-2" data-kind="fail">
+                    <span className="ud-death-label text-rose-400 font-semibold" data-kind="fail">Провалы:</span>
+                    {[1, 2, 3].map((n) => {
+                      const filled = (activeChar.deathSaves?.failures || 0) >= n;
+                      return (
+                        <button
+                          key={n}
+                          type="button"
+                          data-kind="fail"
+                          data-filled={filled ? 'true' : 'false'}
+                          aria-label={`Провал от смерти ${n}`}
+                          title={`Провал ${n} из 3`}
+                          onClick={() =>
+                            onUpdateChar({
+                              deathSaves: {
+                                ...activeChar.deathSaves,
+                                failures: activeChar.deathSaves?.failures === n ? n - 1 : n
+                              }
+                            })
+                          }
+                          className={`ud-death-pip w-3 h-3 rotate-45 rounded-[2px] border transition-all ${
+                            filled
+                              ? 'bg-rose-500 border-rose-300 shadow-sm shadow-rose-500/40'
+                              : 'bg-slate-950 border-slate-700 hover:border-rose-500/50'
+                          }`}
+                        />
+                      );
+                    })}
                   </div>
                 </div>
               </div>

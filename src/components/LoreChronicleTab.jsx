@@ -5,7 +5,7 @@ import {
 } from 'firebase/firestore';
 import {
   Image as ImageIcon, X, Shield, BookOpen, Edit3, Plus, Trash2,
-  Upload, Scroll, Users, Compass, Search, Copy, EyeOff,
+  Upload, Scroll, Users, Compass, Search, Copy, Eye, EyeOff,
   Link2, LayoutGrid, Network, Star, ArrowRight, Maximize2, MapPin
 } from 'lucide-react';
 import { db, appId } from '../firebase.js';
@@ -76,6 +76,7 @@ export default function LoreChronicleTab({
     description: '',
     dmSecret: '',
     isMain: false,
+    hiddenForPlayers: false,
     atlasShape: 'circle',
     atlasIcon: '',
     links: []
@@ -163,9 +164,14 @@ export default function LoreChronicleTab({
     }
   };
 
+  const visibleLoreEntries = useMemo(
+    () => (isDM ? loreEntries : loreEntries.filter((item) => !item.hiddenForPlayers)),
+    [loreEntries, isDM]
+  );
+
   const filteredEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return loreEntries.filter((item) => {
+    return visibleLoreEntries.filter((item) => {
       if (categoryFilter === 'main') {
         if (!item.isMain) return false;
       } else if (categoryFilter !== 'all' && item.category !== categoryFilter) {
@@ -181,15 +187,15 @@ export default function LoreChronicleTab({
       }
       return true;
     });
-  }, [loreEntries, categoryFilter, statusFilter, searchQuery]);
+  }, [visibleLoreEntries, categoryFilter, statusFilter, searchQuery]);
 
   const selectedEntry =
     filteredEntries.find((item) => item.id === selectedEntryId) || null;
 
   // Двунаправленные связи для выбранной записи (исходящие + входящие из других записей)
   const entryMap = useMemo(
-    () => new Map(loreEntries.map((item) => [item.id, item])),
-    [loreEntries]
+    () => new Map(visibleLoreEntries.map((item) => [item.id, item])),
+    [visibleLoreEntries]
   );
 
   const selectedConnections = useMemo(() => {
@@ -208,7 +214,7 @@ export default function LoreChronicleTab({
     });
 
     // Входящие связи из других записей (чтобы от таверны можно было сразу перейти к NPC/квесту и обратно)
-    loreEntries.forEach((other) => {
+    visibleLoreEntries.forEach((other) => {
       if (other.id === selectedEntry.id) return;
       const match = (Array.isArray(other.links) ? other.links : []).find(
         (lnk) => lnk?.targetId === selectedEntry.id
@@ -222,7 +228,7 @@ export default function LoreChronicleTab({
     });
 
     return Array.from(byTarget.values());
-  }, [selectedEntry, entryMap, loreEntries]);
+  }, [selectedEntry, entryMap, visibleLoreEntries]);
 
   const connectedIdsSet = useMemo(
     () => new Set(selectedConnections.map((c) => c.target.id)),
@@ -306,6 +312,22 @@ export default function LoreChronicleTab({
     showToast(!entry.isMain ? 'Отмечено как главная запись' : 'Снята отметка главной записи');
   };
 
+  const handleToggleHiddenEntry = async (entry) => {
+    if (!user || !activeWorld || !isDM || !entry) return;
+    const nextHidden = !entry.hiddenForPlayers;
+    const worldKey = activeWorld.code || activeWorld.id;
+    const loreCol = collection(db, 'artifacts', appId, 'public', 'data', `lore_${worldKey}`);
+    await updateDoc(doc(loreCol, entry.id), {
+      hiddenForPlayers: nextHidden,
+      updatedAt: getNowTimestamp()
+    });
+    showToast(
+      nextHidden
+        ? `Запись «${entry.name}» скрыта от игроков`
+        : `Запись «${entry.name}» показана игрокам`
+    );
+  };
+
   const handleUpdateEntryShape = async (entryId, shapeId) => {
     if (!user || !activeWorld || !isDM || !entryId) return;
     const worldKey = activeWorld.code || activeWorld.id;
@@ -365,6 +387,7 @@ export default function LoreChronicleTab({
       description: '',
       dmSecret: '',
       isMain: categoryFilter === 'main',
+      hiddenForPlayers: false,
       atlasShape: 'circle',
       atlasIcon: '',
       links: []
@@ -388,6 +411,7 @@ export default function LoreChronicleTab({
       description: entry.description || '',
       dmSecret: entry.dmSecret || '',
       isMain: Boolean(entry.isMain),
+      hiddenForPlayers: Boolean(entry.hiddenForPlayers),
       atlasShape: entry.atlasShape || 'circle',
       atlasIcon: entry.atlasIcon || '',
       links: Array.isArray(entry.links) ? entry.links : []
@@ -761,6 +785,12 @@ export default function LoreChronicleTab({
                   </span>
                 )}
 
+                {isDM && selectedEntry.hiddenForPlayers && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-amber-950/75 border border-amber-500/45 text-amber-300 text-[10px] font-semibold flex items-center gap-0.5">
+                    <EyeOff className="w-2.5 h-2.5" /> Скрыто
+                  </span>
+                )}
+
                 {isNpc && (
                   <span
                     className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${
@@ -812,6 +842,26 @@ export default function LoreChronicleTab({
                         selectedEntry.isMain ? 'fill-amber-400 text-amber-400' : ''
                       }`}
                     />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleHiddenEntry(selectedEntry)}
+                    className={`p-1.5 rounded-lg border transition-colors ${
+                      selectedEntry.hiddenForPlayers
+                        ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                        : 'bg-slate-900/70 hover:bg-slate-800 border-slate-700/60 text-slate-400 hover:text-amber-300'
+                    }`}
+                    title={
+                      selectedEntry.hiddenForPlayers
+                        ? 'Показать запись игрокам'
+                        : 'Скрыть запись от игроков'
+                    }
+                  >
+                    {selectedEntry.hiddenForPlayers ? (
+                      <EyeOff className="w-3.5 h-3.5" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5" />
+                    )}
                   </button>
                   <button
                     type="button"
@@ -1220,10 +1270,10 @@ export default function LoreChronicleTab({
                 <button
                   type="button"
                   onClick={() => setPartyRosterOpen(true)}
-                  className="px-3.5 py-1.5 rounded-xl bg-purple-950/80 hover:bg-purple-900/85 backdrop-blur-sm border border-purple-500/45 text-purple-200 font-bold text-xs flex items-center gap-1.5 transition-all"
+                  className="ud-party-roster-btn px-3.5 py-1.5 rounded-xl bg-purple-950/80 hover:bg-purple-900/85 backdrop-blur-sm border border-purple-500/45 text-purple-200 font-bold text-xs flex items-center gap-1.5 transition-all"
                   title="Просмотр листов персонажей игроков (только чтение)"
                 >
-                  <Users className="w-4 h-4 text-purple-300" /> Листы игроков
+                  <Users className="ud-party-roster-icon w-4 h-4 text-purple-300" /> Листы игроков
                 </button>
               )}
               {isDM && (
@@ -1313,7 +1363,7 @@ export default function LoreChronicleTab({
                 }`}
               >
                 <Network className="w-3.5 h-3.5" />
-                <span>Атлас связей</span>
+                <span>Атлас</span>
               </button>
             </div>
           </div>
@@ -1325,7 +1375,7 @@ export default function LoreChronicleTab({
           key={activeWorld.id}
           worldMapImage={activeWorld.worldMapImage || ''}
           worldMapPins={activeWorld.worldMapPins || []}
-          loreEntries={loreEntries}
+          loreEntries={visibleLoreEntries}
           canEdit={canEditWorldMap}
           isDM={isDM}
           actorUid={actorUid}
@@ -1394,19 +1444,33 @@ export default function LoreChronicleTab({
               const typeLabel = isNpc ? 'Персонаж' : isEvent ? 'Событие' : 'Локация';
               const CardFallbackIcon = getAtlasEntryIconComponent(item.atlasIcon, item.category);
 
+              const isHidden = Boolean(item.hiddenForPlayers);
+
               return (
-                <button
+                <div
                   key={item.id}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => {
                     setSelectedEntryId(item.id);
                     setQuickLinkTargetId('');
                     setQuickLinkLabel('');
                     setTileDetailOpen(true);
                   }}
-                  className={`group relative aspect-square w-full rounded-2xl overflow-hidden border text-left transition-all shadow-lg flex flex-col justify-end ${
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedEntryId(item.id);
+                      setQuickLinkTargetId('');
+                      setQuickLinkLabel('');
+                      setTileDetailOpen(true);
+                    }
+                  }}
+                  className={`group relative aspect-square w-full rounded-2xl overflow-hidden border text-left transition-all shadow-lg flex flex-col justify-end cursor-pointer ${
                     isSelected
                       ? 'border-amber-400 ring-2 ring-amber-400/40'
+                      : isHidden && isDM
+                      ? 'border-dashed border-amber-500/60 bg-slate-900 opacity-65 hover:opacity-90'
                       : 'border-amber-200/30 hover:border-amber-400/75 bg-slate-900'
                   }`}
                 >
@@ -1414,7 +1478,9 @@ export default function LoreChronicleTab({
                     <img
                       src={item.image}
                       alt={item.name}
-                      className="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      className={`absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 ${
+                        isHidden && isDM ? 'grayscale-[35%]' : ''
+                      }`}
                     />
                   ) : (
                     <div
@@ -1442,6 +1508,39 @@ export default function LoreChronicleTab({
                     aria-hidden="true"
                     className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/45 to-slate-950/10"
                   />
+
+                  {isDM && isHidden && (
+                    <span className="absolute top-2.5 left-2.5 z-20 px-2 py-0.5 rounded-lg bg-slate-950/85 border border-amber-400/55 text-amber-300 text-[10px] font-bold flex items-center gap-1 shadow">
+                      <EyeOff className="w-3 h-3" /> Скрыто
+                    </span>
+                  )}
+
+                  {isDM && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleToggleHiddenEntry(item);
+                      }}
+                      title={
+                        isHidden ? 'Показать запись игрокам' : 'Скрыть запись от игроков'
+                      }
+                      aria-label={
+                        isHidden ? 'Показать запись игрокам' : 'Скрыть запись от игроков'
+                      }
+                      className={`absolute top-2.5 right-2.5 z-20 p-1.5 rounded-lg border backdrop-blur-md transition-all shadow ${
+                        isHidden
+                          ? 'bg-amber-500/25 border-amber-400 text-amber-200 hover:bg-amber-500/35 opacity-100'
+                          : 'bg-slate-950/75 border-slate-700/80 text-slate-200 hover:border-amber-400/70 hover:text-amber-300 opacity-0 group-hover:opacity-100 focus:opacity-100'
+                      }`}
+                    >
+                      {isHidden ? (
+                        <EyeOff className="w-3.5 h-3.5" />
+                      ) : (
+                        <Eye className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  )}
 
                   <div className="relative z-10 w-full p-3 space-y-0.5">
                     <div className="flex items-start justify-between gap-1.5">
@@ -1487,7 +1586,7 @@ export default function LoreChronicleTab({
                       )}
                     </div>
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>
@@ -1567,6 +1666,12 @@ export default function LoreChronicleTab({
                                 </span>
                               )}
 
+                              {isDM && selectedEntry.hiddenForPlayers && (
+                                <span className="px-2 py-0.5 rounded-md bg-amber-950/75 border border-amber-500/45 text-amber-300 text-xs font-semibold flex items-center gap-1">
+                                  <EyeOff className="w-3 h-3" /> Скрыто от игроков
+                                </span>
+                              )}
+
                               {isNpc && (
                                 <span
                                   className={`px-2.5 py-0.5 rounded-md text-xs font-semibold ${
@@ -1633,6 +1738,30 @@ export default function LoreChronicleTab({
                                     selectedEntry.isMain ? 'fill-amber-400 text-amber-400' : ''
                                   }`}
                                 />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleToggleHiddenEntry(selectedEntry)}
+                                className={`px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                                  selectedEntry.hiddenForPlayers
+                                    ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                                    : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300 hover:text-amber-300'
+                                }`}
+                                title={
+                                  selectedEntry.hiddenForPlayers
+                                    ? 'Показать запись игрокам'
+                                    : 'Скрыть запись от игроков'
+                                }
+                              >
+                                {selectedEntry.hiddenForPlayers ? (
+                                  <>
+                                    <EyeOff className="w-3.5 h-3.5" /> Показать игрокам
+                                  </>
+                                ) : (
+                                  <>
+                                    <Eye className="w-3.5 h-3.5" /> Скрыть от игроков
+                                  </>
+                                )}
                               </button>
                               <button
                                 type="button"
@@ -1836,7 +1965,7 @@ export default function LoreChronicleTab({
       ) : (
         <LoreAtlasCanvas
           entries={filteredEntries}
-          allEntries={loreEntries}
+          allEntries={visibleLoreEntries}
           selectedEntryId={selectedEntry?.id || ''}
           onSelectEntry={(id) => {
             setSelectedEntryId(id);
@@ -2019,22 +2148,37 @@ export default function LoreChronicleTab({
               />
             </div>
 
-            <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 cursor-pointer">
+            <label className="ud-check-card flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 cursor-pointer">
               <input
                 type="checkbox"
                 checked={Boolean(formState.isMain)}
                 onChange={(e) => setFormState({ ...formState, isMain: e.target.checked })}
-                className="w-4 h-4 accent-amber-500 rounded"
+                className="ud-check-input w-4 h-4 accent-amber-500 rounded shrink-0"
               />
               <span className="text-xs text-amber-200 font-semibold flex items-center gap-1.5">
-                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                Главная запись (отображается крупнее на атласе связей)
+                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0" />
+                Главная запись (отображается крупнее на атласе)
+              </span>
+            </label>
+
+            <label className="ud-check-card flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(formState.hiddenForPlayers)}
+                onChange={(e) =>
+                  setFormState({ ...formState, hiddenForPlayers: e.target.checked })
+                }
+                className="ud-check-input w-4 h-4 accent-amber-500 rounded shrink-0"
+              />
+              <span className="text-xs text-slate-200 font-semibold flex items-center gap-1.5">
+                <EyeOff className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                Скрыть запись от игроков (видна только Мастеру)
               </span>
             </label>
 
             <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
               <span className="text-xs font-semibold text-amber-300 block">
-                Форма записи на атласе связей
+                Форма записи на атласе
               </span>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {ATLAS_NODE_SHAPES.map((shape) => {
@@ -2573,13 +2717,25 @@ export default function LoreChronicleTab({
                       <div className="space-y-3 text-xs text-slate-300">
                         <div className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-1">
                           <span className="font-bold text-emerald-400 block">Цели и Задачи</span>
-                          <p className="whitespace-pre-line">{inspectedChar.goals || 'Не указаны'}</p>
+                          <div className="whitespace-pre-wrap break-words">
+                            <RichCharacterReadOnlyView
+                              html={inspectedChar.goals || ''}
+                              placeholder="Не указаны"
+                              onRoll={onRoll}
+                              rollLabel={`${inspectedChar.name}: Цели и Задачи`}
+                            />
+                          </div>
                         </div>
                         <div className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-1">
                           <span className="font-bold text-amber-400 block">История персонажа</span>
-                          <p className="whitespace-pre-line leading-relaxed">
-                            {inspectedChar.backstory || 'История пока не написана.'}
-                          </p>
+                          <div className="whitespace-pre-wrap break-words leading-relaxed">
+                            <RichCharacterReadOnlyView
+                              html={inspectedChar.backstory || ''}
+                              placeholder="История пока не написана."
+                              onRoll={onRoll}
+                              rollLabel={`${inspectedChar.name}: История персонажа`}
+                            />
+                          </div>
                         </div>
                       </div>
                     )}

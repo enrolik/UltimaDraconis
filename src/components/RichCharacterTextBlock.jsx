@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, Fragment } from 'react';
-import { Edit3 } from 'lucide-react';
+import { Edit3, RotateCcw } from 'lucide-react';
 import { RICH_TEXT_COLORS } from '../constants/dnd.js';
 import DiceFormulaText from './DiceFormulaText.jsx';
 
@@ -67,6 +67,181 @@ function placeCaretAtPoint(el, clientX, clientY) {
     }
   } catch {}
   return false;
+}
+
+function stripInlineColorFromNode(node) {
+  if (!node || node.nodeType !== Node.ELEMENT_NODE) return;
+  if (node.style && node.style.color) {
+    node.style.removeProperty('color');
+    const nextStyle = node.getAttribute('style')?.trim() || '';
+    if (!nextStyle) node.removeAttribute('style');
+  }
+  if (node.tagName === 'FONT' && node.hasAttribute('color')) {
+    node.removeAttribute('color');
+  }
+}
+
+function hasInlineColor(node) {
+  if (!node || node.nodeType !== Node.ELEMENT_NODE) return false;
+  if (node.style && node.style.color) return true;
+  if (node.tagName === 'FONT' && node.hasAttribute('color')) return true;
+  return false;
+}
+
+function isBareInlineWrapper(node) {
+  return (
+    node &&
+    node.nodeType === Node.ELEMENT_NODE &&
+    (node.tagName === 'SPAN' || node.tagName === 'FONT') &&
+    node.attributes.length === 0
+  );
+}
+
+function unwrapElement(node) {
+  const parent = node?.parentNode;
+  if (!parent) return;
+  while (node.firstChild) {
+    parent.insertBefore(node.firstChild, node);
+  }
+  parent.removeChild(node);
+}
+
+function stripColorsInSubtree(rootNode) {
+  if (!rootNode) return;
+  const elements = [];
+  const walker = document.createTreeWalker(rootNode, NodeFilter.SHOW_ELEMENT);
+  let cur = walker.nextNode();
+  while (cur) {
+    elements.push(cur);
+    cur = walker.nextNode();
+  }
+  for (let i = elements.length - 1; i >= 0; i--) {
+    const el = elements[i];
+    stripInlineColorFromNode(el);
+    if (isBareInlineWrapper(el)) {
+      unwrapElement(el);
+    }
+  }
+}
+
+function clearColorFromSelection(editorEl) {
+  if (!editorEl || typeof window === 'undefined') return false;
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return false;
+  const range = sel.getRangeAt(0);
+  if (!editorEl.contains(range.commonAncestorContainer)) return false;
+
+  const coloredAncestors = [];
+  const preservedTags = [];
+  let node =
+    range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
+      ? range.commonAncestorContainer
+      : range.commonAncestorContainer.parentElement;
+
+  while (node && node !== editorEl) {
+    if (hasInlineColor(node)) {
+      coloredAncestors.push(node);
+    }
+    node = node.parentElement;
+  }
+
+  const outermostColored =
+    coloredAncestors.length > 0 ? coloredAncestors[coloredAncestors.length - 1] : null;
+
+  if (outermostColored) {
+    let cur =
+      range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
+        ? range.commonAncestorContainer
+        : range.commonAncestorContainer.parentElement;
+    while (cur && cur !== outermostColored) {
+      const tag = cur.tagName;
+      if (tag === 'B' || tag === 'STRONG' || tag === 'I' || tag === 'EM' || tag === 'U') {
+        preservedTags.push(tag.toLowerCase());
+      }
+      cur = cur.parentElement;
+    }
+    const outerTag = outermostColored.tagName;
+    if (
+      outerTag === 'B' ||
+      outerTag === 'STRONG' ||
+      outerTag === 'I' ||
+      outerTag === 'EM' ||
+      outerTag === 'U'
+    ) {
+      preservedTags.push(outerTag.toLowerCase());
+    }
+  }
+
+  const middleFrag = range.extractContents();
+  stripColorsInSubtree(middleFrag);
+
+  if (!outermostColored || !outermostColored.parentNode) {
+    const firstNode = middleFrag.firstChild;
+    const lastNode = middleFrag.lastChild;
+    range.insertNode(middleFrag);
+    if (firstNode && lastNode) {
+      const nextRange = document.createRange();
+      nextRange.setStartBefore(firstNode);
+      nextRange.setEndAfter(lastNode);
+      sel.removeAllRanges();
+      sel.addRange(nextRange);
+    }
+    editorEl.normalize();
+    return true;
+  }
+
+  const afterRange = document.createRange();
+  afterRange.setStart(range.endContainer, range.endOffset);
+  afterRange.setEndAfter(outermostColored);
+  const afterFrag = afterRange.extractContents();
+
+  let middleToInsert = middleFrag;
+  if (preservedTags.length > 0) {
+    let wrapper = null;
+    let innermost = null;
+    for (let i = preservedTags.length - 1; i >= 0; i--) {
+      const tagEl = document.createElement(preservedTags[i]);
+      if (!wrapper) wrapper = tagEl;
+      else innermost.appendChild(tagEl);
+      innermost = tagEl;
+    }
+    innermost.appendChild(middleFrag);
+    const wrapFrag = document.createDocumentFragment();
+    wrapFrag.appendChild(wrapper);
+    middleToInsert = wrapFrag;
+  }
+
+  const parent = outermostColored.parentNode;
+  const insertRef = outermostColored.nextSibling;
+
+  if (!outermostColored.textContent && !outermostColored.querySelector('br')) {
+    parent.removeChild(outermostColored);
+  }
+
+  const firstMiddle = middleToInsert.firstChild;
+  const lastMiddle = middleToInsert.lastChild;
+  parent.insertBefore(middleToInsert, insertRef);
+
+  const hasAfterContent =
+    Boolean(afterFrag.textContent) ||
+    Boolean(afterFrag.querySelector && afterFrag.querySelector('br'));
+  if (hasAfterContent) {
+    parent.insertBefore(afterFrag, lastMiddle ? lastMiddle.nextSibling : insertRef);
+  }
+
+  editorEl.normalize();
+
+  if (firstMiddle && lastMiddle) {
+    try {
+      const nextRange = document.createRange();
+      nextRange.setStartBefore(firstMiddle);
+      nextRange.setEndAfter(lastMiddle);
+      sel.removeAllRanges();
+      sel.addRange(nextRange);
+    } catch {}
+  }
+
+  return true;
 }
 
 function renderDomNode(node, keyPrefix, onRoll, rollLabel) {
@@ -327,7 +502,7 @@ export default function RichCharacterTextBlock({
     const hostRect = el.parentElement.getBoundingClientRect();
     setToolbarPos({
       top: Math.max(-44, rect.top - hostRect.top - 42),
-      left: Math.max(8, Math.min(hostRect.width - 255, rect.left - hostRect.left))
+      left: Math.max(8, Math.min(hostRect.width - 286, rect.left - hostRect.left))
     });
   };
 
@@ -346,6 +521,26 @@ export default function RichCharacterTextBlock({
     } catch {}
     document.execCommand(cmd, false, arg);
     commitDraftNow(el.innerHTML);
+    if (formatTimerRef.current) clearTimeout(formatTimerRef.current);
+    formatTimerRef.current = setTimeout(() => {
+      formatTimerRef.current = null;
+      updateToolbarFromSelection();
+    }, 0);
+  };
+
+  const applyResetColor = () => {
+    const el = editorRef.current;
+    if (!el) return;
+    if (blurTimerRef.current) {
+      clearTimeout(blurTimerRef.current);
+      blurTimerRef.current = null;
+    }
+    if (document.activeElement !== el) {
+      el.focus({ preventScroll: true });
+    }
+    if (clearColorFromSelection(el)) {
+      commitDraftNow(el.innerHTML);
+    }
     if (formatTimerRef.current) clearTimeout(formatTimerRef.current);
     formatTimerRef.current = setTimeout(() => {
       formatTimerRef.current = null;
@@ -388,6 +583,15 @@ export default function RichCharacterTextBlock({
           </button>
           <div className="w-px h-4 bg-slate-700 mx-0.5" />
           <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={applyResetColor}
+              title="Вернуть оригинальный цвет"
+              aria-label="Вернуть оригинальный цвет"
+              className="w-4 h-4 rounded-full border border-slate-500/80 bg-slate-800/90 hover:bg-slate-700 text-slate-200 hover:scale-115 flex items-center justify-center transition-transform"
+            >
+              <RotateCcw className="w-2.5 h-2.5" />
+            </button>
             {RICH_TEXT_COLORS.map((c) => (
               <button
                 key={c.hex}

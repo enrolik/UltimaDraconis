@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Edit3,
+  EyeOff,
   Image as ImageIcon,
   Link2,
   RotateCcw,
@@ -1021,7 +1022,7 @@ export default function LoreAtlasCanvas({
                     left: `${leftPct}%`,
                     top: `${topPct}%`,
                     transform: 'translate(-50%, -50%)',
-                    opacity: 1,
+                    opacity: isDM && item.hiddenForPlayers ? 0.54 : 1,
                     zIndex:
                       isShapeFlyoutOpen || isIconFlyoutOpen
                         ? 40
@@ -1336,6 +1337,14 @@ export default function LoreAtlasCanvas({
                         </div>
                       )}
                     </div>
+                    {isDM && item.hiddenForPlayers && (
+                      <span
+                        title="Скрыто от игроков"
+                        className="absolute -top-1.5 -left-1.5 z-30 w-5 h-5 rounded-full bg-slate-950/90 border border-amber-400/75 text-amber-300 flex items-center justify-center shadow pointer-events-none"
+                      >
+                        <EyeOff className="w-3 h-3" />
+                      </span>
+                    )}
                   </div>
 
                   <div
@@ -1488,19 +1497,19 @@ export default function LoreAtlasCanvas({
           onMouseDown={(e) => e.stopPropagation()}
           onTouchStart={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
-          className="absolute bottom-3 left-3 z-30 flex items-center gap-1 bg-slate-900/95 border border-slate-700/90 p-1 rounded-xl shadow-lg"
+          className="ud-zoom-bar absolute bottom-3 left-3 z-30 flex items-center gap-1 bg-slate-900/95 border border-slate-700/90 p-1 rounded-xl shadow-lg"
         >
           <button
             type="button"
             onClick={() =>
               setZoom((z) => Math.max(MIN_ZOOM, Number((z - 0.1).toFixed(2))))
             }
-            className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-amber-400 transition-colors"
+            className="ud-zoom-btn p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-amber-400 transition-colors"
             title="Отдалить"
           >
             <ZoomOut className="w-3.5 h-3.5" />
           </button>
-          <span className="px-1.5 font-mono text-[11px] font-bold text-slate-200 min-w-[44px] text-center tabular-nums">
+          <span className="ud-zoom-value px-1.5 font-mono text-[11px] font-bold text-slate-200 min-w-[44px] text-center tabular-nums">
             {Math.round(zoom * 100)}%
           </span>
           <button
@@ -1508,16 +1517,16 @@ export default function LoreAtlasCanvas({
             onClick={() =>
               setZoom((z) => Math.min(MAX_ZOOM, Number((z + 0.1).toFixed(2))))
             }
-            className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-amber-400 transition-colors"
+            className="ud-zoom-btn p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-amber-400 transition-colors"
             title="Приблизить"
           >
             <ZoomIn className="w-3.5 h-3.5" />
           </button>
-          <div className="w-px h-4 bg-slate-800 mx-0.5" />
+          <div className="ud-zoom-divider w-px h-4 bg-slate-800 mx-0.5" />
           <button
             type="button"
             onClick={handleResetView}
-            className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-amber-400 active:bg-amber-500/20 active:text-amber-300 transition-colors"
+            className="ud-zoom-btn p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-amber-400 active:bg-amber-500/20 active:text-amber-300 transition-colors"
             title="Сбросить масштаб и позицию"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -1525,10 +1534,11 @@ export default function LoreAtlasCanvas({
 
           {isDM && onToggleEditMode && (
             <>
-              <div className="w-px h-4 bg-slate-800 mx-0.5" />
+              <div className="ud-zoom-divider w-px h-4 bg-slate-800 mx-0.5" />
               <div className="relative flex items-center">
                 <button
                   type="button"
+                  data-active={isEditMode ? 'true' : 'false'}
                   onClick={() => {
                     setBgPopoverOpen(false);
                     setEdgePopoverOpen(false);
@@ -1547,7 +1557,7 @@ export default function LoreAtlasCanvas({
                       : 'Режим редактирования атласа'
                   }
                   aria-label="Режим редактирования атласа"
-                  className={`p-1.5 rounded-lg transition-colors ${
+                  className={`ud-zoom-btn p-1.5 rounded-lg transition-colors ${
                     isEditMode
                       ? 'bg-amber-500/20 text-amber-300'
                       : 'hover:bg-slate-800 text-amber-400 hover:text-amber-300'
@@ -1557,7 +1567,7 @@ export default function LoreAtlasCanvas({
                 </button>
 
                 {canActuallyEdit && (onUpdateAtlasBg || onUpdateAtlasStyle) && (
-                  <div className="absolute bottom-full mb-2 right-0 flex items-center gap-1 bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 p-1 rounded-xl shadow-2xl z-40">
+                  <div className="ud-zoom-bar absolute bottom-full mb-2 right-0 flex items-center gap-1 bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 p-1 rounded-xl shadow-2xl z-40">
                     {onUpdateAtlasBg && (
                       <button
                         type="button"
@@ -1714,7 +1724,7 @@ export default function LoreAtlasCanvas({
             <div className="absolute left-0 bottom-full mb-14 w-72 sm:w-80 max-w-[calc(100vw-2rem)] bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 rounded-2xl p-3.5 shadow-2xl z-50 space-y-3">
               <div className="flex items-center justify-between pb-2 border-b border-slate-800">
                 <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-                  <ImageIcon className="w-3.5 h-3.5" /> Фон атласа связей
+                  <ImageIcon className="w-3.5 h-3.5" /> Фон атласа
                 </span>
                 <button
                   type="button"

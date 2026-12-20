@@ -8,14 +8,17 @@ import {
   BookOpen, Skull, Sword, Crown, Check, Trash2, Upload, Eye,
   Users, Copy, EyeOff, Move, Ruler, Pencil, Circle, Triangle, Minus,
   Square, Grid, ZoomOut, ZoomIn, RotateCcw, SkipForward, MessageSquare, Settings, Crosshair,
-  SlidersHorizontal, ChevronDown, Hand, Send, Plus
+  SlidersHorizontal, ChevronDown, Hand, Send, Plus,
+  Shield, FlaskConical, ArrowDownToLine, Sparkles, Ghost, CircleDot
 } from 'lucide-react';
 import { db, appId } from '../firebase.js';
 import {
   AOE_COLORS,
   TOKEN_BORDER_COLORS,
   TOKEN_CONDITIONS,
-  TOKEN_FRAMES
+  TOKEN_FRAMES,
+  TOKEN_AURAS,
+  TOKEN_AURA_RADII
 } from '../constants/dnd.js';
 import {
   DEFAULT_WEATHER_CONFIG,
@@ -50,6 +53,38 @@ function WispToolIcon({ className = 'w-3.5 h-3.5' }) {
   );
 }
 
+function TokenConditionIcon({ id, className = 'w-3 h-3' }) {
+  switch (id) {
+    case 'blinded':
+      return <EyeOff className={className} aria-hidden="true" />;
+    case 'poisoned':
+      return <FlaskConical className={className} aria-hidden="true" />;
+    case 'prone':
+      return <ArrowDownToLine className={className} aria-hidden="true" />;
+    case 'concentration':
+      return <Sparkles className={className} aria-hidden="true" />;
+    case 'cover':
+      return <Shield className={className} aria-hidden="true" />;
+    case 'invisible':
+      return <Ghost className={className} aria-hidden="true" />;
+    default:
+      return <CircleDot className={className} aria-hidden="true" />;
+  }
+}
+
+function hexToRgba(hex, alpha = 1) {
+  if (!hex || typeof hex !== 'string') return `rgba(251, 191, 36, ${alpha})`;
+  const clean = hex.replace('#', '').trim();
+  const full = clean.length === 3
+    ? clean.split('').map((ch) => ch + ch).join('')
+    : clean;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return `rgba(251, 191, 36, ${alpha})`;
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 export default function VttBattleTab({
   user,
   effectiveUid,
@@ -79,9 +114,36 @@ export default function VttBattleTab({
   const [zoom, setZoom] = useState(1);
   const [tool, setTool] = useState('move');
   const [drawColor, setDrawColor] = useState('#f97316');
+  const [aoeDrawStyle, setAoeDrawStyle] = useState(() => {
+    try {
+      const saved = localStorage.getItem('ultima_draconis_aoe_style');
+      return saved === 'smooth' || saved === 'grid' ? saved : 'grid';
+    } catch {
+      return 'grid';
+    }
+  });
   const [snapToGrid, setSnapToGrid] = useState(true);
   const [localWeatherEnabled, setLocalWeatherEnabled] = useState(true);
   const [weatherSoundEnabled, setWeatherSoundEnabled] = useState(false);
+  const [weatherSoundVolume, setWeatherSoundVolume] = useState(() => {
+    try {
+      const raw = Number(localStorage.getItem('ultima_draconis_weather_volume'));
+      if (Number.isFinite(raw) && raw >= 0 && raw <= 1) return raw;
+    } catch {}
+    return 0.75;
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ultima_draconis_weather_volume', String(weatherSoundVolume));
+    } catch {}
+  }, [weatherSoundVolume]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ultima_draconis_aoe_style', aoeDrawStyle);
+    } catch {}
+  }, [aoeDrawStyle]);
 
   const mapsList = Array.isArray(roomData?.maps) ? roomData.maps : [];
   const playersMapId = roomData?.activeMapId || '';
@@ -529,7 +591,8 @@ export default function VttBattleTab({
       : 0.0001;
 
     try {
-      masterGain.gain.setTargetAtTime(0.75, now, tau);
+      const masterTarget = Math.max(0.0001, Math.min(1, weatherSoundVolume));
+      masterGain.gain.setTargetAtTime(masterTarget, now, tau);
       channels.rainGain.gain.setTargetAtTime(rainTarget, now, tau);
       channels.rainLp.frequency.setTargetAtTime(
         2200 + activeWeatherConfig.rain.strength * 2400,
@@ -551,7 +614,7 @@ export default function VttBattleTab({
       channels.fogGain.gain.setTargetAtTime(fogTarget, now, tau);
       channels.nightGain.gain.setTargetAtTime(nightTarget, now, tau);
     } catch {}
-  }, [roomCode, hasRoomData, localWeatherEnabled, weatherSoundEnabled, isAnyWeatherActive, activeWeatherConfig]);
+  }, [roomCode, hasRoomData, localWeatherEnabled, weatherSoundEnabled, weatherSoundVolume, isAnyWeatherActive, activeWeatherConfig]);
 
   useEffect(() => {
     const wa = weatherAudioRef.current;
@@ -1945,6 +2008,35 @@ export default function VttBattleTab({
     await updateToken(token.id, { conditions: next });
   };
 
+  const toggleTokenAura = async (token, auraPreset) => {
+    if (!user || !roomCode || !token || !auraPreset) return;
+    if (!isRoomDM && !isOwnedByActor(token.ownerId)) return;
+    const current = Array.isArray(token.auras) ? token.auras : [];
+    const exists = current.some((a) => a && a.id === auraPreset.id);
+    const next = exists
+      ? current.filter((a) => a && a.id !== auraPreset.id)
+      : [
+          ...current,
+          {
+            id: auraPreset.id,
+            radiusFt: auraPreset.defaultRadiusFt || 10,
+            color: auraPreset.color || '#fbbf24'
+          }
+        ];
+    await updateToken(token.id, { auras: next });
+  };
+
+  const updateTokenAuraRadius = async (token, auraId, radiusFt) => {
+    if (!user || !roomCode || !token || !auraId) return;
+    if (!isRoomDM && !isOwnedByActor(token.ownerId)) return;
+    const current = Array.isArray(token.auras) ? token.auras : [];
+    const safeRadius = Math.max(5, Math.min(120, Number(radiusFt) || 10));
+    const next = current.map((a) =>
+      a && a.id === auraId ? { ...a, radiusFt: safeRadius } : a
+    );
+    await updateToken(token.id, { auras: next });
+  };
+
   const handleCloseRoom = async () => {
     if (!user || !roomCode || !isDmModeActive) return;
     const code = roomCode;
@@ -2168,9 +2260,9 @@ export default function VttBattleTab({
     }
 
     if (['freehand', 'circle', 'cone', 'line', 'square'].includes(tool)) {
-      const startPos = ['circle', 'cone', 'square'].includes(tool)
-        ? snapToGridCorner(rawWorld)
-        : worldPos;
+      const isAoeCircleOrCone = tool === 'circle' || tool === 'cone';
+      const useGridSnapStart = tool === 'square' || (isAoeCircleOrCone && aoeDrawStyle === 'grid');
+      const startPos = useGridSnapStart ? snapToGridCorner(rawWorld) : worldPos;
       const draft = {
         id: createUniqueId('draw'),
         ownerId: actorUid || 'anon',
@@ -2178,6 +2270,7 @@ export default function VttBattleTab({
         mapId: viewedMapId || '',
         type: tool,
         color: drawColor,
+        ...(isAoeCircleOrCone ? { aoeStyle: aoeDrawStyle } : {}),
         start: startPos,
         end: startPos,
         points: [startPos]
@@ -2226,7 +2319,9 @@ export default function VttBattleTab({
 
     if (['freehand', 'circle', 'cone', 'line', 'square'].includes(tool)) {
       const rawWorld = screenToWorld(clientX, clientY);
-      const startPos = ['circle', 'cone', 'square'].includes(tool)
+      const isAoeCircleOrCone = tool === 'circle' || tool === 'cone';
+      const useGridSnapStart = tool === 'square' || (isAoeCircleOrCone && aoeDrawStyle === 'grid');
+      const startPos = useGridSnapStart
         ? snapToGridCorner(rawWorld)
         : { x: Math.round(rawWorld.x), y: Math.round(rawWorld.y) };
       const draft = {
@@ -2236,6 +2331,7 @@ export default function VttBattleTab({
         mapId: viewedMapId || '',
         type: tool,
         color: drawColor,
+        ...(isAoeCircleOrCone ? { aoeStyle: aoeDrawStyle } : {}),
         start: startPos,
         end: startPos,
         points: [startPos]
@@ -2332,7 +2428,10 @@ export default function VttBattleTab({
       const { mode, pointerStart, original } = editingDrawingAction;
       const rawDx = worldPos.x - pointerStart.x;
       const rawDy = worldPos.y - pointerStart.y;
-      const isGridShape = ['circle', 'cone', 'square'].includes(original.type);
+      const isGridShape =
+        original.type === 'square' ||
+        ((original.type === 'circle' || original.type === 'cone') &&
+          (original.aoeStyle || 'grid') === 'grid');
       const gsCur = activeGridSize;
       const dx = isGridShape && mode === 'move' ? Math.round(rawDx / gsCur) * gsCur : rawDx;
       const dy = isGridShape && mode === 'move' ? Math.round(rawDy / gsCur) * gsCur : rawDy;
@@ -2396,7 +2495,11 @@ export default function VttBattleTab({
           setActiveDrawing(nextDraft);
         }
       } else {
-        const nextEnd = ['circle', 'cone', 'square'].includes(activeDrawing.type)
+        const isGridDraft =
+          activeDrawing.type === 'square' ||
+          ((activeDrawing.type === 'circle' || activeDrawing.type === 'cone') &&
+            (activeDrawing.aoeStyle || 'grid') === 'grid');
+        const nextEnd = isGridDraft
           ? snapEndByGridStep(activeDrawing.start, rawWorld, activeDrawing.type)
           : worldPos;
         nextDraft = {
@@ -2722,6 +2825,40 @@ export default function VttBattleTab({
     }
 
     if (d.type === 'circle') {
+      const aoeStyle = d.aoeStyle || 'grid';
+      if (aoeStyle === 'smooth') {
+        const exactFeet = Math.round((distPx / gs) * 5);
+        return (
+          <g
+            key={d.id}
+            onMouseDown={(e) => canEdit && handlePointerDownDrawing(e, d, 'move')}
+            onTouchStart={(e) => canEdit && handlePointerDownDrawing(e, d, 'move')}
+            className={canEdit ? 'cursor-move pointer-events-auto' : 'pointer-events-none'}
+          >
+            <circle
+              cx={sx}
+              cy={sy}
+              r={Math.max(1, distPx)}
+              fill={color}
+              fillOpacity={isSelected ? 0.3 : 0.2}
+              stroke={isSelected ? '#ffffff' : color}
+              strokeWidth={isSelected ? '3' : '2.5'}
+              strokeDasharray={isPreview ? '6 4' : undefined}
+            />
+            <circle cx={sx} cy={sy} r="4" fill={color} />
+            {showSizeLabel && exactFeet > 0 && (
+              <g transform={`translate(${sx}, ${sy - distPx - 12})`} className="pointer-events-none">
+                <rect x="-46" y="-11" width="92" height="20" rx="5" fill="#0f172a" stroke={color} />
+                <text x="0" y="3" textAnchor="middle" fill="#f8fafc" fontSize="11" fontWeight="bold" fontFamily="monospace">
+                  R: {exactFeet} фт. (Ø{exactFeet * 2})
+                </text>
+              </g>
+            )}
+            {renderEditControls()}
+          </g>
+        );
+      }
+
       const rCells = Math.max(0, Math.round(distPx / gs));
       const steppedFeet = rCells * 5;
       const originCol = Math.round((sx - gOffX) / gs);
@@ -2784,9 +2921,62 @@ export default function VttBattleTab({
     }
 
     if (d.type === 'cone') {
+      const angle = Math.atan2(dy, dx);
+      const aoeStyle = d.aoeStyle || 'grid';
+      if (aoeStyle === 'smooth') {
+        const exactFeet = Math.round((distPx / gs) * 5);
+        const halfAngle = Math.atan(0.5);
+        const a1 = angle - halfAngle;
+        const a2 = angle + halfAngle;
+        const r = Math.max(1, distPx);
+        const x1 = sx + Math.cos(a1) * r;
+        const y1 = sy + Math.sin(a1) * r;
+        const x2 = sx + Math.cos(a2) * r;
+        const y2 = sy + Math.sin(a2) * r;
+        const wedgePath = `M ${sx} ${sy} L ${x1} ${y1} A ${r} ${r} 0 0 1 ${x2} ${y2} Z`;
+
+        return (
+          <g
+            key={d.id}
+            onMouseDown={(e) => canEdit && handlePointerDownDrawing(e, d, 'move')}
+            onTouchStart={(e) => canEdit && handlePointerDownDrawing(e, d, 'move')}
+            className={canEdit ? 'cursor-move pointer-events-auto' : 'pointer-events-none'}
+          >
+            <path
+              d={wedgePath}
+              fill={color}
+              fillOpacity={isSelected ? 0.32 : 0.22}
+              stroke={isSelected ? '#ffffff' : color}
+              strokeWidth={isSelected ? '3' : '2.5'}
+              strokeDasharray={isPreview ? '6 4' : undefined}
+              strokeLinejoin="round"
+            />
+            <line
+              x1={sx}
+              y1={sy}
+              x2={ex}
+              y2={ey}
+              stroke={color}
+              strokeOpacity="0.45"
+              strokeWidth="1.5"
+              strokeDasharray="4 4"
+            />
+            <circle cx={sx} cy={sy} r="4" fill={color} />
+            {showSizeLabel && exactFeet > 0 && (
+              <g transform={`translate(${ex}, ${ey - 14})`} className="pointer-events-none">
+                <rect x="-38" y="-11" width="76" height="20" rx="5" fill="#0f172a" stroke={color} />
+                <text x="0" y="3" textAnchor="middle" fill="#f8fafc" fontSize="11" fontWeight="bold" fontFamily="monospace">
+                  Конус {exactFeet} фт.
+                </text>
+              </g>
+            )}
+            {renderEditControls()}
+          </g>
+        );
+      }
+
       const rCells = Math.max(0, Math.round(distPx / gs));
       const steppedFeet = rCells * 5;
-      const angle = Math.atan2(dy, dx);
       const ux = Math.cos(angle);
       const uy = Math.sin(angle);
       const coneCells = [];
@@ -3339,6 +3529,75 @@ export default function VttBattleTab({
                 )}
               </svg>
 
+              {/* Слой аур D&D 5e — следуют за токенами в реальном времени */}
+              {mapScopedTokens.map((t) => {
+                const auraList = Array.isArray(t.auras) ? t.auras : [];
+                if (auraList.length === 0) return null;
+                const condList = Array.isArray(t.conditions) ? t.conditions : [];
+                const isInvisible = condList.includes('invisible');
+                const isHiddenFromPlayers = t.type === 'enemy' && Boolean(t.hiddenForPlayers);
+                if (!isRoomDM && t.type === 'enemy' && (isInvisible || isHiddenFromPlayers)) {
+                  return null;
+                }
+                if (isViewerBlinded && !isOwnedByActor(t.ownerId)) {
+                  return null;
+                }
+                const pos = localTokenPos[t.id] || { x: t.x || 100, y: t.y || 100 };
+                const tokenPx = gs * (t.size || 1);
+                const isBeingDragged = draggingTokenId === t.id && Boolean(dragOriginPos);
+                const sortedAuras = [...auraList].sort(
+                  (a, b) => (Number(b?.radiusFt) || 0) - (Number(a?.radiusFt) || 0)
+                );
+
+                return (
+                  <div
+                    key={`${t.id}-auras`}
+                    style={{
+                      transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`,
+                      transition: isBeingDragged
+                        ? 'transform 0ms linear'
+                        : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+                      width: `${tokenPx}px`,
+                      height: `${tokenPx}px`
+                    }}
+                    className="absolute top-0 left-0 z-[12] pointer-events-none will-change-transform"
+                  >
+                    {sortedAuras.map((aura) => {
+                      if (!aura || !aura.id) return null;
+                      const meta = TOKEN_AURAS.find((item) => item.id === aura.id);
+                      const radiusFt = Math.max(5, Number(aura.radiusFt) || meta?.defaultRadiusFt || 10);
+                      const rPx = (radiusFt / 5) * gs + tokenPx / 2;
+                      const dPx = rPx * 2;
+                      const color = aura.color || meta?.color || '#fbbf24';
+                      const fillOpacity = meta?.fillOpacity ?? 0.14;
+                      const isDarkness = aura.id === 'darkness';
+                      const borderStyle = meta?.dashed ? 'dashed' : 'solid';
+                      return (
+                        <div
+                          key={aura.id}
+                          style={{
+                            width: `${dPx}px`,
+                            height: `${dPx}px`,
+                            borderColor: isDarkness
+                              ? 'rgba(148, 163, 184, 0.55)'
+                              : hexToRgba(color, 0.72),
+                            borderStyle,
+                            borderWidth: '1.5px',
+                            background: isDarkness
+                              ? `radial-gradient(circle, rgba(2, 6, 23, 0.88) 0%, rgba(15, 23, 42, 0.74) 72%, rgba(30, 41, 59, 0.42) 100%)`
+                              : `radial-gradient(circle, ${hexToRgba(color, fillOpacity * 0.45)} 0%, ${hexToRgba(color, fillOpacity)} 78%, ${hexToRgba(color, fillOpacity * 1.4)} 100%)`,
+                            boxShadow: isDarkness
+                              ? 'inset 0 0 28px rgba(0, 0, 0, 0.85)'
+                              : `0 0 18px ${hexToRgba(color, 0.22)}, inset 0 0 22px ${hexToRgba(color, 0.14)}`
+                          }}
+                          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none"
+                        />
+                      );
+                    })}
+                  </div>
+                );
+              })}
+
               {mapScopedTokens.map((t, idx) => {
                 const pos = localTokenPos[t.id] || { x: t.x || 100, y: t.y || 100 };
                 const tokenPx = gs * (t.size || 1);
@@ -3613,9 +3872,10 @@ export default function VttBattleTab({
                             return (
                               <span
                                 key={cid}
-                                className={`w-4 h-4 rounded-full border flex items-center justify-center text-[9px] leading-none shadow ${meta.badgeClass}`}
+                                title={meta.label}
+                                className={`w-4 h-4 rounded-full border flex items-center justify-center shadow ${meta.badgeClass}`}
                               >
-                                {meta.icon}
+                                <TokenConditionIcon id={cid} className="w-2.5 h-2.5" />
                               </span>
                             );
                           })}
@@ -3997,6 +4257,36 @@ export default function VttBattleTab({
                 </div>
               )}
 
+              {['circle', 'cone'].includes(tool) && (
+                <div
+                  className="flex items-center gap-0.5 bg-slate-950/90 border border-slate-800 rounded-xl p-0.5"
+                  title="Стиль отрисовки круга и конуса"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setAoeDrawStyle('smooth')}
+                    className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                      aoeDrawStyle === 'smooth'
+                        ? 'bg-amber-500/20 text-amber-300 border border-amber-400/50'
+                        : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                    }`}
+                  >
+                    Обычный
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAoeDrawStyle('grid')}
+                    className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                      aoeDrawStyle === 'grid'
+                        ? 'bg-amber-500/20 text-amber-300 border border-amber-400/50'
+                        : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                    }`}
+                  >
+                    По сетке
+                  </button>
+                </div>
+              )}
+
               {drawingsList.length > 0 && (
                 <div className="flex items-center gap-1">
                   <button
@@ -4040,13 +4330,14 @@ export default function VttBattleTab({
                 <>
                   <button
                     type="button"
+                    data-enabled={localWeatherEnabled ? 'true' : 'false'}
                     onClick={() => setLocalWeatherEnabled((prev) => !prev)}
                     title={
                       localWeatherEnabled
                         ? 'Скрыть эффекты погоды у себя'
                         : 'Показать эффекты погоды'
                     }
-                    className={`px-2.5 py-1 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors ${
+                    className={`ud-vtt-effects-btn px-2.5 py-1 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors ${
                       localWeatherEnabled
                         ? 'bg-sky-950/70 border-sky-500/40 text-sky-300'
                         : 'bg-slate-950/90 border-slate-800 text-slate-500'
@@ -4058,35 +4349,59 @@ export default function VttBattleTab({
                     </span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = !weatherSoundEnabled;
-                      setWeatherSoundEnabled(next);
-                      if (next) {
-                        ensureWeatherAudioContext();
+                  <div className="ud-vtt-sound-box flex items-center gap-1.5 bg-slate-950/90 border border-slate-800 rounded-xl px-2 py-1">
+                    <button
+                      type="button"
+                      data-enabled={weatherSoundEnabled ? 'true' : 'false'}
+                      onClick={() => {
+                        const next = !weatherSoundEnabled;
+                        setWeatherSoundEnabled(next);
+                        if (next) {
+                          ensureWeatherAudioContext();
+                        }
+                      }}
+                      title={
+                        weatherSoundEnabled
+                          ? 'Выключить звук погоды'
+                          : 'Включить звук погоды'
                       }
-                    }}
-                    title={
-                      weatherSoundEnabled
-                        ? 'Выключить звук погоды'
-                        : 'Включить звук погоды'
-                    }
-                    className={`px-2.5 py-1 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors ${
-                      weatherSoundEnabled
-                        ? 'bg-amber-950/70 border-amber-500/40 text-amber-300'
-                        : 'bg-slate-950/90 border-slate-800 text-slate-500'
-                    }`}
-                  >
-                    {weatherSoundEnabled ? (
-                      <Volume2 className="w-3.5 h-3.5" />
-                    ) : (
-                      <VolumeX className="w-3.5 h-3.5" />
-                    )}
-                    <span className="hidden md:inline">
-                      {weatherSoundEnabled ? 'Звук: Вкл' : 'Звук: Выкл'}
+                      className={`ud-vtt-sound-toggle text-xs font-medium flex items-center gap-1.5 transition-colors ${
+                        weatherSoundEnabled
+                          ? 'text-amber-300 hover:text-amber-200'
+                          : 'text-slate-500 hover:text-slate-300'
+                      }`}
+                    >
+                      {weatherSoundEnabled ? (
+                        <Volume2 className="w-3.5 h-3.5" />
+                      ) : (
+                        <VolumeX className="w-3.5 h-3.5" />
+                      )}
+                      <span className="hidden md:inline">
+                        {weatherSoundEnabled ? 'Звук' : 'Выкл'}
+                      </span>
+                    </button>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={Math.round(weatherSoundVolume * 100)}
+                      onChange={(e) => {
+                        const nextVol = Number(e.target.value) / 100;
+                        setWeatherSoundVolume(nextVol);
+                        if (nextVol > 0 && !weatherSoundEnabled) {
+                          setWeatherSoundEnabled(true);
+                          ensureWeatherAudioContext();
+                        }
+                      }}
+                      title={`Громкость звука погоды: ${Math.round(weatherSoundVolume * 100)}%`}
+                      aria-label="Громкость звука погоды"
+                      className="ud-weather-range w-16 sm:w-20 h-1 bg-slate-800 rounded-lg appearance-none accent-amber-500 cursor-pointer"
+                    />
+                    <span className="ud-vtt-sound-value hidden lg:inline font-mono text-[10px] font-bold text-amber-300 w-7 text-right">
+                      {Math.round(weatherSoundVolume * 100)}%
                     </span>
-                  </button>
+                  </div>
                 </>
               )}
             </div>
@@ -4096,12 +4411,13 @@ export default function VttBattleTab({
               data-vtt-ui="true"
               onMouseDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
-              className="absolute left-3 top-1/2 -translate-y-1/2 z-[25] flex flex-col gap-1.5 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 p-1.5 rounded-2xl shadow-2xl"
+              className="ud-vtt-rail absolute left-3 top-1/2 -translate-y-1/2 z-[25] flex flex-col gap-1.5 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 p-1.5 rounded-2xl shadow-2xl"
             >
               {isDmModeActive ? (
                 <>
                   <button
                     type="button"
+                    data-active={leftDockPanel === 'map_settings' ? 'true' : 'false'}
                     onClick={() => {
                       setPuddleBrushActive(false);
                       setLeftDockPanel((prev) =>
@@ -4109,7 +4425,7 @@ export default function VttBattleTab({
                       );
                     }}
                     title="Настройки карты и тактической сетки"
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
+                    className={`ud-vtt-rail-btn w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
                       leftDockPanel === 'map_settings'
                         ? 'bg-purple-500/25 border border-purple-400 text-purple-200 shadow-sm'
                         : 'text-slate-300 hover:bg-slate-800 hover:text-amber-300 border border-transparent'
@@ -4120,6 +4436,8 @@ export default function VttBattleTab({
 
                   <button
                     type="button"
+                    data-active={leftDockPanel === 'weather' ? 'true' : 'false'}
+                    data-enabled={isAnyWeatherActive ? 'true' : 'false'}
                     onClick={() => {
                       setLeftDockPanel((prev) => {
                         if (prev === 'weather') {
@@ -4130,7 +4448,7 @@ export default function VttBattleTab({
                       });
                     }}
                     title="Погода и атмосфера"
-                    className={`relative w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
+                    className={`ud-vtt-rail-btn relative w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
                       leftDockPanel === 'weather'
                         ? 'bg-amber-500/20 border border-amber-400/70 text-amber-300 shadow-sm'
                         : isAnyWeatherActive
@@ -4140,12 +4458,13 @@ export default function VttBattleTab({
                   >
                     <CloudSun className="w-4 h-4" />
                     {isAnyWeatherActive && (
-                      <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]" />
+                      <span className="ud-weather-icon-dot absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]" />
                     )}
                   </button>
 
                   <button
                     type="button"
+                    data-active={enemyModalOpen ? 'true' : 'false'}
                     onClick={() => {
                       setPuddleBrushActive(false);
                       setLeftDockPanel(null);
@@ -4154,7 +4473,7 @@ export default function VttBattleTab({
                       setEnemyModalOpen(true);
                     }}
                     title="Добавить существо или врага на карту"
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
+                    className={`ud-vtt-rail-btn w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
                       enemyModalOpen
                         ? 'bg-rose-500/25 border border-rose-400 text-rose-200 shadow-sm'
                         : 'text-slate-300 hover:bg-slate-800 hover:text-rose-300 border border-transparent'
@@ -4165,13 +4484,14 @@ export default function VttBattleTab({
 
                   <button
                     type="button"
+                    data-active={isCombatActive ? 'true' : 'false'}
                     onClick={toggleCombatMode}
                     title={
                       isCombatActive
                         ? 'Бой активен — нажмите, чтобы завершить и скрыть очерёдность хода'
                         : 'Бой — начать бой и открыть очерёдность хода'
                     }
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
+                    className={`ud-vtt-rail-btn w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
                       isCombatActive
                         ? 'bg-amber-500/25 border border-amber-400 text-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.3)]'
                         : 'text-slate-300 hover:bg-slate-800 hover:text-amber-300 border border-transparent'
@@ -4190,19 +4510,20 @@ export default function VttBattleTab({
                       handleSendPlayerRequest('public');
                     }}
                     title="Сделать заявку — оповещение в логе стола и короткий сигнал для всех"
-                    className="w-9 h-9 rounded-xl flex items-center justify-center transition-all text-amber-300/90 hover:bg-slate-800 hover:text-amber-200 active:scale-95 border border-transparent disabled:opacity-50"
+                    className="ud-vtt-rail-btn w-9 h-9 rounded-xl flex items-center justify-center transition-all text-amber-300/90 hover:bg-slate-800 hover:text-amber-200 active:scale-95 border border-transparent disabled:opacity-50"
                   >
                     <Hand className="w-4 h-4" />
                   </button>
 
                   <button
                     type="button"
+                    data-active={secretRequestOpen ? 'true' : 'false'}
                     onClick={() => {
                       setLeftDockPanel(null);
                       setSecretRequestOpen((prev) => !prev);
                     }}
                     title="Скрытая заявка — увидит только Мастер в логе стола"
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
+                    className={`ud-vtt-rail-btn w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
                       secretRequestOpen
                         ? 'bg-purple-500/25 border border-purple-400 text-purple-200 shadow-sm'
                         : 'text-purple-300/90 hover:bg-slate-800 hover:text-purple-200 border border-transparent'
@@ -4213,10 +4534,11 @@ export default function VttBattleTab({
                 </>
               )}
 
-              <div className="h-px bg-slate-800 mx-1 my-0.5" />
+              <div className="ud-vtt-rail-divider h-px bg-slate-800 mx-1 my-0.5" />
 
               <button
                 type="button"
+                data-active={leftDockPanel === 'lobby_players' ? 'true' : 'false'}
                 onClick={() => {
                   setSecretRequestOpen(false);
                   setLeftDockPanel((prev) =>
@@ -4224,7 +4546,7 @@ export default function VttBattleTab({
                   );
                 }}
                 title={`Игроки в лобби (${membersList.length})`}
-                className={`relative w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
+                className={`ud-vtt-rail-btn relative w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
                   leftDockPanel === 'lobby_players'
                     ? 'bg-amber-500/20 border border-amber-400/70 text-amber-300 shadow-sm'
                     : 'text-slate-300 hover:bg-slate-800 hover:text-amber-300 border border-transparent'
@@ -4232,7 +4554,7 @@ export default function VttBattleTab({
               >
                 <Users className="w-4 h-4" />
                 {membersList.length > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-slate-950 border border-amber-400/50 text-[9px] font-mono font-bold text-amber-300 flex items-center justify-center leading-none">
+                  <span className="ud-vtt-rail-badge absolute -top-1 -right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-slate-950 border border-amber-400/50 text-[9px] font-mono font-bold text-amber-300 flex items-center justify-center leading-none">
                     {membersList.length}
                   </span>
                 )}
@@ -4240,6 +4562,7 @@ export default function VttBattleTab({
 
               <button
                 type="button"
+                data-active={leftDockPanel === 'table_log' ? 'true' : 'false'}
                 onClick={() => {
                   setSecretRequestOpen(false);
                   setHasUnreadLogs(false);
@@ -4248,7 +4571,7 @@ export default function VttBattleTab({
                   );
                 }}
                 title="Лог стола и бросков"
-                className={`relative w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
+                className={`ud-vtt-rail-btn relative w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
                   leftDockPanel === 'table_log'
                     ? 'bg-amber-500/20 border border-amber-400/70 text-amber-300 shadow-sm'
                     : 'text-slate-300 hover:bg-slate-800 hover:text-amber-300 border border-transparent'
@@ -4256,7 +4579,7 @@ export default function VttBattleTab({
               >
                 <MessageSquare className="w-4 h-4" />
                 {hasUnreadLogs && leftDockPanel !== 'table_log' && (
-                  <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)] animate-pulse" />
+                  <span className="ud-weather-icon-dot absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)] animate-pulse" />
                 )}
               </button>
             </div>
@@ -5245,6 +5568,15 @@ export default function VttBattleTab({
                         ensureWeatherAudioContext();
                       }
                     }}
+                    weatherSoundVolume={weatherSoundVolume}
+                    onChangeWeatherSoundVolume={(nextVol) => {
+                      const clamped = Math.max(0, Math.min(1, Number(nextVol) || 0));
+                      setWeatherSoundVolume(clamped);
+                      if (clamped > 0 && !weatherSoundEnabled) {
+                        setWeatherSoundEnabled(true);
+                        ensureWeatherAudioContext();
+                      }
+                    }}
                     puddleBrushActive={puddleBrushActive}
                     setPuddleBrushActive={setPuddleBrushActive}
                     puddleBrushErase={puddleBrushErase}
@@ -5261,27 +5593,28 @@ export default function VttBattleTab({
               data-vtt-ui="true"
               onMouseDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
-              className="absolute bottom-3 left-3 z-20 flex items-center gap-1 bg-slate-900/95 border border-slate-700/90 p-1 rounded-xl shadow-lg"
+              className="ud-zoom-bar absolute bottom-3 left-3 z-20 flex items-center gap-1 bg-slate-900/95 border border-slate-700/90 p-1 rounded-xl shadow-lg"
             >
               <button
                 type="button"
                 onClick={() => handleZoomByStep(-0.15)}
-                className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-amber-400 transition-colors"
+                className="ud-zoom-btn p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-amber-400 transition-colors"
                 title="Отдалить карту"
               >
                 <ZoomOut className="w-3.5 h-3.5" />
               </button>
-              <span className="px-1.5 font-mono text-[11px] font-bold text-slate-200 min-w-[44px] text-center">
+              <span className="ud-zoom-value px-1.5 font-mono text-[11px] font-bold text-slate-200 min-w-[44px] text-center">
                 {Math.round(zoom * 100)}%
               </span>
               <button
                 type="button"
                 onClick={() => handleZoomByStep(0.15)}
-                className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-amber-400 transition-colors"
+                className="ud-zoom-btn p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-amber-400 transition-colors"
                 title="Приблизить карту"
               >
                 <ZoomIn className="w-3.5 h-3.5" />
               </button>
+              <div className="ud-zoom-divider w-px h-4 bg-slate-800 mx-0.5" />
               <button
                 type="button"
                 onClick={() =>
@@ -5290,7 +5623,7 @@ export default function VttBattleTab({
                     mapImageBounds?.height || 1000
                   )
                 }
-                className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white border-l border-slate-800 ml-0.5 pl-2 transition-colors"
+                className="ud-zoom-btn p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition-colors"
                 title="Отцентрировать карту"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -5603,6 +5936,7 @@ export default function VttBattleTab({
                 const hideStats = !isRoomDM && isEnemy && (c.hideStats ?? true);
                 const canEditToken = isRoomDM || isOwnedByActor(c.ownerId);
                 const condList = Array.isArray(c.conditions) ? c.conditions : [];
+                const auraList = Array.isArray(c.auras) ? c.auras : [];
                 const activeColor = c.color || (isEnemy ? '#ef4444' : '#38bdf8');
                 const activeFrame = c.tokenFrame || 'default';
 
@@ -5612,16 +5946,17 @@ export default function VttBattleTab({
                     style={{
                       bottom: `${queuePopoverPos.bottom}px`,
                       left: `${queuePopoverPos.left}px`,
-                      width: '280px'
+                      width: '368px',
+                      maxWidth: 'calc(100vw - 24px)'
                     }}
                     onMouseDown={(e) => e.stopPropagation()}
                     onTouchStart={(e) => e.stopPropagation()}
-                    className="fixed z-[9999] max-h-[75vh] overflow-y-auto bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 rounded-2xl p-3 shadow-2xl space-y-2.5 text-slate-100"
+                    className="ud-ornate ud-vtt-token-popover fixed z-[9999] flex flex-col bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 rounded-2xl shadow-2xl text-slate-100"
                   >
-                    <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800">
+                    <div className="ud-vtt-token-header flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-slate-800 shrink-0">
                       <div className="min-w-0">
-                        <div className="text-xs font-extrabold text-amber-300 truncate">{c.name}</div>
-                        <div className="text-[10px] text-slate-400">
+                        <div className="ud-vtt-token-name text-xs font-extrabold text-amber-300 truncate">{c.name}</div>
+                        <div className="ud-vtt-token-meta text-[10px] text-slate-400">
                           КД:{' '}
                           <span className="font-mono font-bold text-sky-300">
                             {hideStats ? '???' : `${c.ac ?? 10}${condList.includes('cover') ? ' (+укр.)' : ''}`}
@@ -5636,7 +5971,7 @@ export default function VttBattleTab({
                         <button
                           type="button"
                           onClick={() => focusTokenOnMap(c)}
-                          className="p-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-amber-300"
+                          className="ud-vtt-token-icon-btn p-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-amber-300 transition-colors"
                           title="Найти токен на карте"
                         >
                           <Crosshair className="w-3.5 h-3.5" />
@@ -5644,235 +5979,353 @@ export default function VttBattleTab({
                         <button
                           type="button"
                           onClick={() => setSelectedQueueTokenId(null)}
-                          className="p-1 rounded-lg text-slate-400 hover:text-white"
+                          className="ud-vtt-token-icon-btn p-1.5 rounded-lg text-slate-400 hover:text-white transition-colors"
+                          title="Закрыть"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-slate-400">Инициатива</span>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        disabled={!canEditToken}
-                        value={c.initiative ?? 0}
-                        onChange={(e) => {
-                          const raw = e.target.value.replace(/(?!^)-|[^0-9-]/g, '');
-                          updateToken(c.id, {
-                            initiative: raw === '' || raw === '-' ? 0 : parseInt(raw, 10)
-                          });
-                        }}
-                        className="w-14 py-1 rounded-lg bg-slate-950 border border-slate-700 text-center font-mono tabular-nums text-xs font-bold text-amber-400 focus:outline-none focus:border-amber-500 disabled:opacity-60"
-                      />
-                    </div>
-
-                    {canEditToken && (
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="text-[11px] text-slate-400">Здоровье</span>
-                        <div className="flex items-center gap-1">
-                          {[-5, -1, 1, 5].map((delta) => (
-                            <button
-                              key={delta}
-                              type="button"
-                              onClick={() =>
-                                updateToken(c.id, {
-                                  hpCurrent: Math.max(
-                                    0,
-                                    Math.min(c.hpMax || 999, (c.hpCurrent || 0) + delta)
-                                  )
-                                })
-                              }
-                              className={`px-2 py-1 rounded-lg border font-mono text-[11px] font-bold transition-colors ${
-                                delta < 0
-                                  ? 'bg-rose-950/80 hover:bg-rose-900 border-rose-500/40 text-rose-200'
-                                  : 'bg-emerald-950/80 hover:bg-emerald-900 border-emerald-500/40 text-emerald-200'
-                              }`}
-                            >
-                              {delta > 0 ? `+${delta}` : delta}
-                            </button>
-                          ))}
-                        </div>
+                    <div className="ud-vtt-token-body max-h-[68vh] overflow-y-auto p-3 space-y-2.5">
+                      <div className="ud-vtt-token-section flex items-center justify-between gap-2 rounded-xl p-2">
+                        <span className="ud-vtt-token-label text-[11px] text-slate-400">Инициатива</span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          disabled={!canEditToken}
+                          value={c.initiative ?? 0}
+                          onChange={(e) => {
+                            const raw = e.target.value.replace(/(?!^)-|[^0-9-]/g, '');
+                            updateToken(c.id, {
+                              initiative: raw === '' || raw === '-' ? 0 : parseInt(raw, 10)
+                            });
+                          }}
+                          className="ud-vtt-token-input w-14 py-1 rounded-lg bg-slate-950 border border-slate-700 text-center font-mono tabular-nums text-xs font-bold text-amber-400 focus:outline-none focus:border-amber-500 disabled:opacity-60"
+                        />
                       </div>
-                    )}
 
-                    {canEditToken && (
-                      <div className="space-y-2 pt-1.5 border-t border-slate-800">
-                        <div>
-                          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                            <span>Цвет контура</span>
-                            <span className="text-[9px] font-normal normal-case text-slate-500">
-                              {activeColor === 'transparent' ? 'без контура' : activeColor}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            {TOKEN_BORDER_COLORS.map((preset) => {
-                              const isTransparent = preset.hex === 'transparent';
-                              const isSelected = activeColor === preset.hex;
-                              return (
-                                <button
-                                  key={preset.id}
-                                  type="button"
-                                  title={preset.label}
-                                  onClick={() => updateToken(c.id, { color: preset.hex })}
-                                  style={!isTransparent ? { backgroundColor: preset.hex } : undefined}
-                                  className={`w-5 h-5 rounded-full border flex items-center justify-center transition-all ${
-                                    isTransparent ? 'bg-slate-950 text-slate-300' : ''
-                                  } ${
-                                    isSelected
-                                      ? 'border-white ring-2 ring-amber-400/80 scale-110'
-                                      : 'border-slate-600 opacity-85 hover:opacity-100'
-                                  }`}
-                                >
-                                  {isTransparent && <X className="w-3 h-3 text-rose-400" />}
-                                </button>
-                              );
-                            })}
-                            <label
-                              title="Выбрать произвольный RGB-цвет"
-                              className="w-5 h-5 rounded-full border border-slate-600 bg-slate-950 overflow-hidden cursor-pointer flex items-center justify-center hover:border-amber-400"
-                            >
-                              <input
-                                type="color"
-                                value={activeColor !== 'transparent' ? activeColor : '#38bdf8'}
-                                onChange={(e) => updateToken(c.id, { color: e.target.value })}
-                                className="w-7 h-7 cursor-pointer bg-transparent border-0 p-0"
-                              />
-                            </label>
+                      {canEditToken && (
+                        <div className="ud-vtt-token-section flex items-center justify-between gap-1.5 rounded-xl p-2">
+                          <span className="ud-vtt-token-label text-[11px] text-slate-400">Здоровье</span>
+                          <div className="flex items-center gap-1">
+                            {[-5, -1, 1, 5].map((delta) => (
+                              <button
+                                key={delta}
+                                type="button"
+                                onClick={() =>
+                                  updateToken(c.id, {
+                                    hpCurrent: Math.max(
+                                      0,
+                                      Math.min(c.hpMax || 999, (c.hpCurrent || 0) + delta)
+                                    )
+                                  })
+                                }
+                                className={`ud-vtt-hp-btn px-2 py-1 rounded-lg border font-mono text-[11px] font-bold transition-colors ${
+                                  delta < 0
+                                    ? 'bg-rose-950/80 hover:bg-rose-900 border-rose-500/40 text-rose-200'
+                                    : 'bg-emerald-950/80 hover:bg-emerald-900 border-emerald-500/40 text-emerald-200'
+                                }`}
+                                data-dir={delta < 0 ? 'down' : 'up'}
+                              >
+                                {delta > 0 ? `+${delta}` : delta}
+                              </button>
+                            ))}
                           </div>
                         </div>
+                      )}
 
-                        <div>
-                          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                            Рамка токена
+                      {canEditToken && (
+                        <div className="ud-vtt-token-section space-y-2.5 rounded-xl p-2.5">
+                          <div>
+                            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                              <span className="ud-vtt-token-section-title">Цвет контура</span>
+                              <span className="text-[9px] font-normal normal-case text-slate-500">
+                                {activeColor === 'transparent' ? 'без контура' : activeColor}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              {TOKEN_BORDER_COLORS.map((preset) => {
+                                const isTransparent = preset.hex === 'transparent';
+                                const isSelected = activeColor === preset.hex;
+                                return (
+                                  <button
+                                    key={preset.id}
+                                    type="button"
+                                    title={preset.label}
+                                    onClick={() => updateToken(c.id, { color: preset.hex })}
+                                    style={!isTransparent ? { backgroundColor: preset.hex } : undefined}
+                                    className={`w-5 h-5 rounded-full border flex items-center justify-center transition-all ${
+                                      isTransparent ? 'bg-slate-950 text-slate-300' : ''
+                                    } ${
+                                      isSelected
+                                        ? 'border-white ring-2 ring-amber-400/80 scale-110'
+                                        : 'border-slate-600 opacity-85 hover:opacity-100'
+                                    }`}
+                                  >
+                                    {isTransparent && <X className="w-3 h-3 text-rose-400" />}
+                                  </button>
+                                );
+                              })}
+                              <label
+                                title="Выбрать произвольный RGB-цвет"
+                                className="w-5 h-5 rounded-full border border-slate-600 bg-slate-950 overflow-hidden cursor-pointer flex items-center justify-center hover:border-amber-400"
+                              >
+                                <input
+                                  type="color"
+                                  value={activeColor !== 'transparent' ? activeColor : '#38bdf8'}
+                                  onChange={(e) => updateToken(c.id, { color: e.target.value })}
+                                  className="w-7 h-7 cursor-pointer bg-transparent border-0 p-0"
+                                />
+                              </label>
+                            </div>
                           </div>
-                          <div className="grid grid-cols-2 gap-1 max-h-32 overflow-y-auto pr-0.5">
-                            {TOKEN_FRAMES.filter(
-                              (f) => f.id !== 'custom' || Boolean(c.tokenCustomFrame)
-                            ).map((frame) => {
-                              const selected = activeFrame === frame.id;
+
+                          <div>
+                            <div className="ud-vtt-token-section-title text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                              Рамка токена
+                            </div>
+                            <div className="ud-vtt-token-frames grid grid-cols-2 gap-1 max-h-28 overflow-y-auto pr-0.5">
+                              {TOKEN_FRAMES.filter(
+                                (f) => f.id !== 'custom' || Boolean(c.tokenCustomFrame)
+                              ).map((frame) => {
+                                const selected = activeFrame === frame.id;
+                                return (
+                                  <button
+                                    key={frame.id}
+                                    type="button"
+                                    data-active={selected ? 'true' : 'false'}
+                                    onClick={() => updateToken(c.id, { tokenFrame: frame.id })}
+                                    className={`ud-vtt-token-chip px-2 py-1 rounded-lg border text-[10px] font-semibold text-left truncate transition-all ${
+                                      selected
+                                        ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                                        : 'bg-slate-950/90 border-slate-800 text-slate-400 hover:text-slate-200'
+                                    }`}
+                                  >
+                                    {frame.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {activeFrame !== 'default' && activeFrame !== 'none' && (
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between text-[10px] text-slate-400">
+                                <span className="ud-vtt-token-section-title font-bold uppercase tracking-wider">Размер рамки</span>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-mono text-amber-300">
+                                    {Math.round((c.tokenFrameScale ?? 1) * 100)}%
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => updateToken(c.id, { tokenFrameScale: 1 })}
+                                    className="text-[9px] text-slate-400 hover:text-amber-300"
+                                  >
+                                    100%
+                                  </button>
+                                </div>
+                              </div>
+                              <input
+                                type="range"
+                                min={0.65}
+                                max={1.75}
+                                step={0.02}
+                                value={c.tokenFrameScale ?? 1}
+                                onChange={(e) =>
+                                  updateToken(c.id, { tokenFrameScale: parseFloat(e.target.value) })
+                                }
+                                className="w-full h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {canEditToken && (
+                        <div className="ud-vtt-token-section space-y-1.5 rounded-xl p-2.5">
+                          <div className="ud-vtt-token-section-title text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Состояния D&amp;D 5e
+                          </div>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {TOKEN_CONDITIONS.map((cond) => {
+                              const active = condList.includes(cond.id);
                               return (
                                 <button
-                                  key={frame.id}
+                                  key={cond.id}
                                   type="button"
-                                  onClick={() => updateToken(c.id, { tokenFrame: frame.id })}
-                                  className={`px-2 py-1 rounded-lg border text-[10px] font-semibold text-left truncate transition-all ${
-                                    selected
-                                      ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                                  title={cond.ruleHint}
+                                  data-active={active ? 'true' : 'false'}
+                                  onClick={() => toggleTokenCondition(c, cond.id)}
+                                  className={`ud-vtt-token-chip ud-vtt-cond-btn px-2 py-1.5 rounded-lg border text-left text-[10px] font-semibold flex items-center gap-1.5 transition-all ${
+                                    active
+                                      ? `${cond.badgeClass} shadow-sm`
                                       : 'bg-slate-950/90 border-slate-800 text-slate-400 hover:text-slate-200'
                                   }`}
                                 >
-                                  {frame.label}
+                                  <span className="ud-vtt-cond-icon-wrap w-4 h-4 rounded-md flex items-center justify-center shrink-0">
+                                    <TokenConditionIcon id={cond.id} className="w-3 h-3" />
+                                  </span>
+                                  <span className="truncate">{cond.label}</span>
                                 </button>
                               );
                             })}
                           </div>
                         </div>
+                      )}
 
-                        {activeFrame !== 'default' && activeFrame !== 'none' && (
-                          <div className="space-y-1">
-                            <div className="flex items-center justify-between text-[10px] text-slate-400">
-                              <span className="font-bold uppercase tracking-wider">Размер рамки</span>
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-mono text-amber-300">
-                                  {Math.round((c.tokenFrameScale ?? 1) * 100)}%
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => updateToken(c.id, { tokenFrameScale: 1 })}
-                                  className="text-[9px] text-slate-400 hover:text-amber-300"
-                                >
-                                  100%
-                                </button>
-                              </div>
-                            </div>
-                            <input
-                              type="range"
-                              min={0.65}
-                              max={1.75}
-                              step={0.02}
-                              value={c.tokenFrameScale ?? 1}
-                              onChange={(e) =>
-                                updateToken(c.id, { tokenFrameScale: parseFloat(e.target.value) })
-                              }
-                              className="w-full h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
-                            />
+                      {canEditToken && (
+                        <div className="ud-vtt-token-section space-y-2 rounded-xl p-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="ud-vtt-token-section-title text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                              <CircleDot className="w-3 h-3 text-amber-400" />
+                              Ауры
+                            </span>
+                            {auraList.length > 0 && (
+                              <span className="text-[9px] font-mono text-amber-300">
+                                {auraList.length} акт.
+                              </span>
+                            )}
                           </div>
-                        )}
-                      </div>
-                    )}
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {TOKEN_AURAS.map((aura) => {
+                              const activeEntry = auraList.find((item) => item && item.id === aura.id);
+                              const active = Boolean(activeEntry);
+                              return (
+                                <button
+                                  key={aura.id}
+                                  type="button"
+                                  title={aura.ruleHint}
+                                  data-active={active ? 'true' : 'false'}
+                                  onClick={() => toggleTokenAura(c, aura)}
+                                  style={
+                                    active
+                                      ? {
+                                          '--aura-color': aura.color,
+                                          '--aura-border': hexToRgba(aura.color, 0.9),
+                                          '--aura-bg': hexToRgba(aura.color, 0.24),
+                                          '--aura-glow': hexToRgba(aura.color, 0.42),
+                                          '--aura-glow-soft': hexToRgba(aura.color, 0.18),
+                                          borderColor: hexToRgba(aura.color, 0.85),
+                                          backgroundColor: hexToRgba(aura.color, 0.2),
+                                          boxShadow: `0 0 12px ${hexToRgba(aura.color, 0.35)}, inset 0 0 10px ${hexToRgba(aura.color, 0.16)}`
+                                        }
+                                      : undefined
+                                  }
+                                  className={`ud-vtt-token-chip ud-vtt-aura-btn px-2 py-1.5 rounded-lg border text-left text-[10px] font-semibold flex items-center gap-1.5 transition-all ${
+                                    active
+                                      ? 'text-slate-50 shadow-sm'
+                                      : 'bg-slate-950/90 border-slate-800 text-slate-400 hover:text-slate-200'
+                                  }`}
+                                >
+                                  <span
+                                    style={{
+                                      backgroundColor: aura.color,
+                                      boxShadow: active
+                                        ? `0 0 10px ${hexToRgba(aura.color, 0.95)}, 0 0 4px ${hexToRgba(aura.color, 0.9)}`
+                                        : undefined
+                                    }}
+                                    className="ud-vtt-aura-dot w-2.5 h-2.5 rounded-full shrink-0 border border-white/30"
+                                  />
+                                  <span className="truncate flex-1">{aura.label}</span>
+                                  <span className="ud-vtt-aura-ft text-[9px] font-mono opacity-80 shrink-0">
+                                    {activeEntry ? activeEntry.radiusFt : aura.defaultRadiusFt}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
 
-                    {canEditToken && (
-                      <div className="space-y-1.5 pt-1 border-t border-slate-800">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          Состояния D&amp;D 5e
+                          {auraList.length > 0 && (
+                            <div className="space-y-1.5 pt-1.5 border-t border-slate-800/80">
+                              {auraList.map((entry) => {
+                                if (!entry || !entry.id) return null;
+                                const meta = TOKEN_AURAS.find((item) => item.id === entry.id);
+                                if (!meta) return null;
+                                return (
+                                  <div key={entry.id} className="space-y-1">
+                                    <div className="flex items-center justify-between text-[10px]">
+                                      <span className="text-slate-300 flex items-center gap-1.5 truncate">
+                                        <span
+                                          style={{ backgroundColor: entry.color || meta.color }}
+                                          className="w-2 h-2 rounded-full shrink-0"
+                                        />
+                                        <span className="truncate">{meta.label}</span>
+                                      </span>
+                                      <span className="font-mono text-amber-300 shrink-0">
+                                        {entry.radiusFt} фт.
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-1 flex-wrap">
+                                      {TOKEN_AURA_RADII.map((rFt) => {
+                                        const isCur = Number(entry.radiusFt) === rFt;
+                                        return (
+                                          <button
+                                            key={rFt}
+                                            type="button"
+                                            data-active={isCur ? 'true' : 'false'}
+                                            onClick={() => updateTokenAuraRadius(c, entry.id, rFt)}
+                                            className={`ud-vtt-aura-radius px-1.5 py-0.5 rounded border font-mono text-[9px] font-bold transition-all ${
+                                              isCur
+                                                ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                                                : 'bg-slate-950/90 border-slate-800 text-slate-400 hover:text-slate-200'
+                                            }`}
+                                          >
+                                            {rFt}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
-                        <div className="grid grid-cols-2 gap-1">
-                          {TOKEN_CONDITIONS.map((cond) => {
-                            const active = condList.includes(cond.id);
-                            return (
-                              <button
-                                key={cond.id}
-                                type="button"
-                                title={cond.ruleHint}
-                                onClick={() => toggleTokenCondition(c, cond.id)}
-                                className={`px-2 py-1 rounded-lg border text-left text-[10px] font-semibold flex items-center gap-1 transition-all ${
-                                  active
-                                    ? `${cond.badgeClass} shadow-sm`
-                                    : 'bg-slate-950/90 border-slate-800 text-slate-400 hover:text-slate-200'
-                                }`}
-                              >
-                                <span>{cond.icon}</span>
-                                <span className="truncate">{cond.label}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
+                      )}
 
-                    {isDmModeActive && (
-                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-800">
-                        {isEnemy ? (
+                      {isDmModeActive && (
+                        <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
+                          {isEnemy ? (
+                            <button
+                              type="button"
+                              onClick={() => updateToken(c.id, { hideStats: !(c.hideStats ?? true) })}
+                              className={`ud-vtt-token-chip flex-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                                c.hideStats ?? true
+                                  ? 'bg-slate-950 border-slate-700 text-slate-300 hover:text-amber-300'
+                                  : 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
+                              }`}
+                            >
+                              {c.hideStats ?? true ? (
+                                <>
+                                  <EyeOff className="w-3.5 h-3.5" />
+                                  <span>Статы скрыты</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Eye className="w-3.5 h-3.5" />
+                                  <span>Статы видны</span>
+                                </>
+                              )}
+                            </button>
+                          ) : (
+                            <span className="text-[10px] text-slate-500">Токен игрока</span>
+                          )}
                           <button
                             type="button"
-                            onClick={() => updateToken(c.id, { hideStats: !(c.hideStats ?? true) })}
-                            className={`flex-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors ${
-                              c.hideStats ?? true
-                                ? 'bg-slate-950 border-slate-700 text-slate-300 hover:text-amber-300'
-                                : 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
-                            }`}
+                            onClick={() => {
+                              deleteToken(c.id);
+                              setSelectedQueueTokenId(null);
+                            }}
+                            className="ud-vtt-token-delete px-2.5 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 text-rose-300 text-[11px] font-semibold flex items-center gap-1"
+                            title="Убрать токен с карты"
                           >
-                            {c.hideStats ?? true ? (
-                              <>
-                                <EyeOff className="w-3.5 h-3.5" />
-                                <span>Статы скрыты</span>
-                              </>
-                            ) : (
-                              <>
-                                <Eye className="w-3.5 h-3.5" />
-                                <span>Статы видны</span>
-                              </>
-                            )}
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Убрать</span>
                           </button>
-                        ) : (
-                          <span className="text-[10px] text-slate-500">Токен игрока</span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            deleteToken(c.id);
-                            setSelectedQueueTokenId(null);
-                          }}
-                          className="px-2.5 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 text-rose-300 text-[11px] font-semibold flex items-center gap-1"
-                          title="Убрать токен с карты"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Убрать</span>
-                        </button>
-                      </div>
-                    )}
+                        </div>
+                      )}
+                    </div>
                   </div>,
                   document.body
                 );

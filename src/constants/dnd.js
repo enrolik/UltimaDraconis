@@ -103,7 +103,6 @@ export const CLASS_RESOURCE_PRESETS = [
   { name: 'Всплеск действий', max: 1, resetOn: 'short' },
   { name: 'Ярость', max: 2, resetOn: 'long' },
   { name: 'Очки Ки', max: 2, resetOn: 'short' },
-  { name: 'Единицы чародейства', max: 2, resetOn: 'long' },
   { name: 'Вдохновение барда', max: 3, resetOn: 'long' },
   { name: 'Божественный канал', max: 1, resetOn: 'short' },
   { name: 'Наложение рук (хиты)', max: 5, resetOn: 'long' },
@@ -168,6 +167,137 @@ export const TOKEN_CONDITIONS = [
     icon: '👻',
     badgeClass: 'bg-indigo-950 border-indigo-400 text-indigo-200',
     ruleHint: 'D&D 5e: скрыт от глаз противников; его атаки с преимуществом, атаки по нему с помехой.'
+  }
+];
+
+export const TOKEN_AURA_RADII = [5, 10, 15, 20, 30, 40, 60];
+
+export const TOKEN_AURAS = [
+  {
+    id: 'aura_protection',
+    label: 'Аура защиты',
+    defaultRadiusFt: 10,
+    color: '#fbbf24',
+    fillOpacity: 0.14,
+    dashed: false,
+    ruleHint: 'Паладин (6 ур.): вы и союзники в пределах 10 фт. (30 фт. на 18 ур.) получаете бонус к спасброскам, равный модификатору Харизмы.'
+  },
+  {
+    id: 'aura_courage',
+    label: 'Аура храбрости',
+    defaultRadiusFt: 10,
+    color: '#f59e0b',
+    fillOpacity: 0.13,
+    dashed: false,
+    ruleHint: 'Паладин (10 ур.): вы и союзники в ауре не можете быть испуганы, пока вы в сознании.'
+  },
+  {
+    id: 'aura_warding',
+    label: 'Аура оберега',
+    defaultRadiusFt: 10,
+    color: '#34d399',
+    fillOpacity: 0.14,
+    dashed: false,
+    ruleHint: 'Клятва Древних (7 ур.): сопротивление урону от заклинаний вам и союзникам в пределах ауры.'
+  },
+  {
+    id: 'aura_conquest',
+    label: 'Аура завоевания',
+    defaultRadiusFt: 10,
+    color: '#a855f7',
+    fillOpacity: 0.16,
+    dashed: true,
+    ruleHint: 'Клятва Покорения (7 ур.): испуганные враги в ауре имеют скорость 0 и получают урон психической энергией.'
+  },
+  {
+    id: 'aura_hate',
+    label: 'Аура ненависти',
+    defaultRadiusFt: 10,
+    color: '#ef4444',
+    fillOpacity: 0.15,
+    dashed: true,
+    ruleHint: 'Клятвопреступник (7 ур.): нежить и исчадия в ауре прибавляют модификатор Харизмы к урону рукопашных атак.'
+  },
+  {
+    id: 'aura_life',
+    label: 'Аура жизни',
+    defaultRadiusFt: 30,
+    color: '#10b981',
+    fillOpacity: 0.11,
+    dashed: false,
+    ruleHint: 'Заклинание 4 ур.: сопротивление урону некротической энергией, максимум хитов не снижается, упавшие союзники восстанавливают 1 ХП.'
+  },
+  {
+    id: 'aura_purity',
+    label: 'Аура очищения',
+    defaultRadiusFt: 30,
+    color: '#38bdf8',
+    fillOpacity: 0.11,
+    dashed: false,
+    ruleHint: 'Заклинание 4 ур.: союзники в ауре не могут стать больными, имеют сопротивление яду и преимущество на ряд спасбросков.'
+  },
+  {
+    id: 'aura_vitality',
+    label: 'Аура живучести',
+    defaultRadiusFt: 30,
+    color: '#84cc16',
+    fillOpacity: 0.11,
+    dashed: true,
+    ruleHint: 'Заклинание 3 ур.: бонусным действием можно восстанавливать 2к6 ХП одному существу в пределах 30 фт.'
+  },
+  {
+    id: 'spirit_guardians',
+    label: 'Духовные стражи',
+    defaultRadiusFt: 15,
+    color: '#fde68a',
+    fillOpacity: 0.15,
+    dashed: true,
+    ruleHint: 'Заклинание 3 ур.: труднопроходимая местность для врагов; 3к8 урона излучением или некротикой при входе или начале хода.'
+  },
+  {
+    id: 'circle_power',
+    label: 'Круг силы',
+    defaultRadiusFt: 30,
+    color: '#60a5fa',
+    fillOpacity: 0.11,
+    dashed: false,
+    ruleHint: 'Заклинание 5 ур.: преимущество на спасброски от заклинаний и магии для вас и союзников в радиусе 30 фт.'
+  },
+  {
+    id: 'antimagic_field',
+    label: 'Антимаг. поле',
+    defaultRadiusFt: 10,
+    color: '#818cf8',
+    fillOpacity: 0.17,
+    dashed: true,
+    ruleHint: 'Заклинание 8 ур.: подавляет все заклинания и магические эффекты внутри сферы радиусом 10 фт.'
+  },
+  {
+    id: 'bright_light',
+    label: 'Яркий свет',
+    defaultRadiusFt: 20,
+    color: '#fb923c',
+    fillOpacity: 0.12,
+    dashed: false,
+    ruleHint: 'Факел / Свет: ярко освещённая область радиусом 20 фт.'
+  },
+  {
+    id: 'dim_light',
+    label: 'Тусклый свет',
+    defaultRadiusFt: 40,
+    color: '#d97706',
+    fillOpacity: 0.08,
+    dashed: true,
+    ruleHint: 'Факел / Лампа: полумрак, лёгкое затенение (помеха на проверки Внимательности по зрению).'
+  },
+  {
+    id: 'darkness',
+    label: 'Тьма',
+    defaultRadiusFt: 15,
+    color: '#475569',
+    fillOpacity: 0.42,
+    dashed: true,
+    ruleHint: 'Заклинание 2 ур.: магическая темнота радиусом 15 фт.; обычное и тёмное зрение не проникают внутрь.'
   }
 ];
 

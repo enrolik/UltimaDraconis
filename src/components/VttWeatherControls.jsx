@@ -67,12 +67,12 @@ function DirectionDial({ value = 115, onChange, disabled = false, label = 'На�
   })();
 
   return (
-    <div className="bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 flex items-center justify-between gap-3">
+    <div className="ud-weather-card ud-weather-dial bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 flex items-center justify-between gap-3">
       <div className="space-y-1 min-w-0">
-        <div className="text-[11px] text-slate-300 font-medium">{label}</div>
+        <div className="ud-weather-label text-[11px] text-slate-300 font-medium">{label}</div>
         <div className="flex items-center gap-1.5">
-          <span className="font-mono text-xs font-bold text-amber-300">{Math.round(value)}°</span>
-          <span className="px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 text-[10px] font-bold text-slate-300">
+          <span className="ud-weather-value font-mono text-xs font-bold text-amber-300">{Math.round(value)}°</span>
+          <span className="ud-weather-cardinal px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 text-[10px] font-bold text-slate-300">
             {cardinalLabel}
           </span>
         </div>
@@ -88,21 +88,21 @@ function DirectionDial({ value = 115, onChange, disabled = false, label = 'На�
         onMouseDown={handlePointerDown}
         onTouchStart={handlePointerDown}
         title={disabled ? 'Управляется ветром' : 'Потяните для выбора направления'}
-        className={`relative w-14 h-14 rounded-full border shrink-0 flex items-center justify-center select-none ${
+        className={`ud-weather-dial-face relative w-14 h-14 rounded-full border shrink-0 flex items-center justify-center select-none ${
           disabled
             ? 'bg-slate-950/60 border-slate-800 opacity-60 cursor-not-allowed'
             : 'bg-slate-950 border-amber-500/40 hover:border-amber-400 cursor-crosshair shadow-inner'
         }`}
       >
-        <span className="absolute top-0.5 text-[8px] font-bold text-slate-500">С</span>
-        <span className="absolute right-1 text-[8px] font-bold text-slate-500">В</span>
-        <span className="absolute bottom-0.5 text-[8px] font-bold text-slate-500">Ю</span>
-        <span className="absolute left-1 text-[8px] font-bold text-slate-500">З</span>
+        <span className="ud-weather-dial-cardinal absolute top-0.5 text-[8px] font-bold text-slate-500">С</span>
+        <span className="ud-weather-dial-cardinal absolute right-1 text-[8px] font-bold text-slate-500">В</span>
+        <span className="ud-weather-dial-cardinal absolute bottom-0.5 text-[8px] font-bold text-slate-500">Ю</span>
+        <span className="ud-weather-dial-cardinal absolute left-1 text-[8px] font-bold text-slate-500">З</span>
         <div
           style={{ transform: `rotate(${value}deg)` }}
           className="w-7 h-7 flex items-center justify-center transition-transform duration-75"
         >
-          <Navigation className="w-4 h-4 text-amber-400 fill-amber-400/30" />
+          <Navigation className="ud-weather-dial-needle w-4 h-4 text-amber-400 fill-amber-400/30" />
         </div>
       </div>
     </div>
@@ -123,8 +123,8 @@ function WeatherSlider({
   return (
     <div className={`space-y-1 ${disabled ? 'opacity-65' : ''}`}>
       <div className="flex items-center justify-between gap-2 text-[11px]">
-        <span className="text-slate-300 truncate">{label}</span>
-        <span className="font-mono font-bold shrink-0 text-amber-400">{displayValue}</span>
+        <span className="ud-weather-label text-slate-300 truncate">{label}</span>
+        <span className="ud-weather-value font-mono font-bold shrink-0 text-amber-400">{displayValue}</span>
       </div>
       <input
         type="range"
@@ -136,7 +136,7 @@ function WeatherSlider({
         onChange={(e) => {
           if (!disabled) onChange(Number(e.target.value));
         }}
-        className={`w-full h-1.5 bg-slate-800 rounded-lg appearance-none accent-amber-500 ${
+        className={`ud-weather-range w-full h-1.5 bg-slate-800 rounded-lg appearance-none accent-amber-500 ${
           disabled ? 'cursor-not-allowed' : 'cursor-pointer'
         }`}
       />
@@ -159,8 +159,8 @@ function isPresetMatched(layerCfg, values) {
 function QuickPresetsBar({ presets, layerCfg, onApply }) {
   if (!Array.isArray(presets) || presets.length === 0) return null;
   return (
-    <div className="bg-slate-900/75 border border-slate-800/90 rounded-xl p-2 space-y-1.5">
-      <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400/90">
+    <div className="ud-weather-card bg-slate-900/75 border border-slate-800/90 rounded-xl p-2 space-y-1.5">
+      <div className="ud-weather-section-label text-[10px] font-bold uppercase tracking-wider text-amber-400/90">
         Быстрые пресеты
       </div>
       <div className="grid grid-cols-2 gap-1.5">
@@ -170,8 +170,9 @@ function QuickPresetsBar({ presets, layerCfg, onApply }) {
             <button
               key={preset.id}
               type="button"
+              data-active={active ? 'true' : 'false'}
               onClick={() => onApply(preset.values)}
-              className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors truncate ${
+              className={`ud-weather-preset px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors truncate ${
                 active
                   ? 'bg-amber-500/20 border-amber-400/70 text-amber-200 shadow-sm'
                   : 'bg-slate-950/90 border-slate-800 text-slate-300 hover:border-amber-500/40 hover:text-amber-200'
@@ -214,6 +215,8 @@ export default function VttWeatherControls({
   onCloseDock,
   weatherSoundEnabled,
   onToggleWeatherSound,
+  weatherSoundVolume = 0.75,
+  onChangeWeatherSoundVolume,
   puddleBrushActive,
   setPuddleBrushActive,
   puddleBrushErase,
@@ -263,7 +266,7 @@ export default function VttWeatherControls({
       className="absolute left-16 top-1/2 -translate-y-1/2 z-30 flex items-center gap-2"
     >
       {/* Вертикальная панель только с иконками (без названий) */}
-      <div className="flex flex-col gap-1 bg-slate-950/92 backdrop-blur-2xl border border-amber-400/30 p-1.5 rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,0.85),0_0_24px_rgba(245,158,11,0.08)]">
+      <div className="ud-weather-strip flex flex-col gap-1 bg-slate-950/92 backdrop-blur-2xl border border-amber-400/30 p-1.5 rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,0.85),0_0_24px_rgba(245,158,11,0.08)]">
         {WEATHER_STRIP_ITEMS.map((item) => {
           const IconComp = item.icon;
           const isLayerEnabled =
@@ -274,10 +277,13 @@ export default function VttWeatherControls({
             <button
               key={item.id}
               type="button"
+              data-active={isPanelOpen ? 'true' : 'false'}
+              data-enabled={isLayerEnabled ? 'true' : 'false'}
+              data-weather-id={item.id}
               onClick={() => handleSelectWeatherIcon(item.id)}
               title={item.title}
               aria-label={item.title}
-              className={`relative w-9 h-9 rounded-xl flex items-center justify-center transition-colors border ${
+              className={`ud-weather-icon-btn relative w-9 h-9 rounded-xl flex items-center justify-center transition-colors border ${
                 isPanelOpen
                   ? 'bg-amber-500/20 border-amber-400/70 text-amber-300 shadow-sm'
                   : isLayerEnabled
@@ -289,7 +295,7 @@ export default function VttWeatherControls({
             >
               <IconComp className="w-4 h-4" />
               {item.id !== 'clear' && isLayerEnabled && (
-                <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]" />
+                <span className="ud-weather-icon-dot absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]" />
               )}
             </button>
           );
@@ -297,28 +303,38 @@ export default function VttWeatherControls({
       </div>
 
       {/* Личная панель настроек выбранной погоды (кроме Ясно) */}
-      {activeWeatherTab && PANEL_TITLES[activeWeatherTab] && (
-        <div className="w-[calc(100vw-136px)] max-w-[308px] max-h-[74vh] flex flex-col bg-slate-950/92 backdrop-blur-2xl border border-amber-400/30 rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,0.85),0_0_30px_rgba(245,158,11,0.08)] overflow-hidden text-slate-100">
+      {activeWeatherTab && PANEL_TITLES[activeWeatherTab] && (() => {
+        const ActiveWeatherIcon =
+          WEATHER_STRIP_ITEMS.find((i) => i.id === activeWeatherTab)?.icon || Cloud;
+        return (
+        <div
+          data-weather={activeWeatherTab}
+          className="ud-ornate ud-weather-panel w-[calc(100vw-136px)] sm:w-[376px] max-w-[388px] max-h-[76vh] flex flex-col bg-slate-950/92 backdrop-blur-2xl border border-amber-400/30 rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,0.85),0_0_30px_rgba(245,158,11,0.08)] overflow-hidden text-slate-100"
+        >
           {/* Заголовок панели + кнопка Вкл/Выкл по центру без фона + закрытие */}
-          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3.5 py-2.5 border-b border-slate-800/90 shrink-0">
-            <span className="text-xs font-bold uppercase tracking-wider text-amber-400 truncate">
-              {PANEL_TITLES[activeWeatherTab]}
+          <div className="ud-weather-header grid grid-cols-[minmax(0,1.45fr)_auto_minmax(0,0.55fr)] items-center gap-2 px-3.5 py-2.5 border-b border-slate-800/90 shrink-0">
+            <span className="ud-weather-title flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-400 min-w-0">
+              <span className="ud-weather-title-medal shrink-0 flex items-center justify-center">
+                <ActiveWeatherIcon className="w-3.5 h-3.5" />
+              </span>
+              <span className="whitespace-nowrap">{PANEL_TITLES[activeWeatherTab]}</span>
             </span>
 
             <button
               type="button"
+              data-enabled={activeLayerEnabled ? 'true' : 'false'}
               onClick={() =>
                 updateLayer(activeWeatherTab, { enabled: !activeLayerEnabled })
               }
               title={activeLayerEnabled ? 'Выключить эффект' : 'Включить эффект'}
-              className={`justify-self-center px-1.5 py-0.5 bg-transparent border-0 text-[11px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer ${
+              className={`ud-weather-power justify-self-center px-1.5 py-0.5 bg-transparent border-0 text-[11px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer ${
                 activeLayerEnabled
                   ? 'text-emerald-400 hover:text-emerald-300'
                   : 'text-slate-500 hover:text-slate-300'
               }`}
             >
               <span
-                className={`w-1.5 h-1.5 rounded-full transition-colors ${
+                className={`ud-weather-power-dot w-1.5 h-1.5 rounded-full transition-colors ${
                   activeLayerEnabled
                     ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]'
                     : 'bg-slate-600'
@@ -335,13 +351,13 @@ export default function VttWeatherControls({
               }}
               onDoubleClick={onCloseDock}
               title="Закрыть панель настроек"
-              className="justify-self-end p-1 rounded-lg text-slate-400 hover:text-amber-300 transition-colors"
+              className="ud-weather-close justify-self-end p-1 rounded-lg text-slate-400 hover:text-amber-300 transition-colors"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          <div className="p-3 space-y-2.5 overflow-y-auto">
+          <div className="ud-weather-body relative p-3 space-y-2.5 overflow-y-auto">
             {/* Быстрые пресеты для выбранной погоды */}
             <QuickPresetsBar
               presets={WEATHER_PRESETS[activeWeatherTab]}
@@ -352,7 +368,7 @@ export default function VttWeatherControls({
             {/* 1. Ночь */}
             {activeWeatherTab === 'night' && (
               <>
-                <div className="bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2">
+                <div className="ud-weather-card bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2">
                   <WeatherSlider
                     label="Интенсивность"
                     value={Math.round(weatherConfig.night.intensity * 100)}
@@ -372,28 +388,6 @@ export default function VttWeatherControls({
                     <span>Поздняя ночь</span>
                   </div>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={onToggleWeatherSound}
-                  className={`w-full px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-between transition-colors ${
-                    weatherSoundEnabled
-                      ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
-                      : 'bg-slate-900/75 border-slate-800 text-slate-400 hover:text-amber-200'
-                  }`}
-                >
-                  <span className="flex items-center gap-1.5">
-                    {weatherSoundEnabled ? (
-                      <Volume2 className="w-4 h-4 text-amber-300" />
-                    ) : (
-                      <VolumeX className="w-4 h-4 text-slate-500" />
-                    )}
-                    <span>Звук погоды</span>
-                  </span>
-                  <span className="text-[10px] uppercase tracking-wider">
-                    {weatherSoundEnabled ? 'Вкл' : 'Выкл'}
-                  </span>
-                </button>
               </>
             )}
 
@@ -403,7 +397,7 @@ export default function VttWeatherControls({
                 const cloudFlow = resolveEffectiveCloudFlow(weatherConfig);
                 return (
                   <>
-                    <div className="bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2.5">
+                    <div className="ud-weather-card bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2.5">
                       <WeatherSlider
                         label="Скорость потока"
                         value={Math.round(cloudFlow.speedCellsPerMin)}
@@ -424,7 +418,7 @@ export default function VttWeatherControls({
                       onChange={(deg) => updateLayer('clouds', { directionDeg: deg })}
                     />
 
-                    <div className="bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2.5">
+                    <div className="ud-weather-card bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2.5">
                       <WeatherSlider
                         label="Плотность"
                         value={Math.round(weatherConfig.clouds.density * 100)}
@@ -460,7 +454,7 @@ export default function VttWeatherControls({
                   onChange={(deg) => updateLayer('wind', { directionDeg: deg })}
                 />
 
-                <div className="bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2.5">
+                <div className="ud-weather-card bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2.5">
                   <WeatherSlider
                     label="Сила ветра"
                     value={Math.round(weatherConfig.wind.strength * 100)}
@@ -475,9 +469,9 @@ export default function VttWeatherControls({
                   />
                 </div>
 
-                <div className="bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2.5">
+                <div className="ud-weather-card bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400/90">
+                    <span className="ud-weather-section-label text-[10px] font-bold uppercase tracking-wider text-amber-400/90">
                       Струи ветра
                     </span>
                     <button
@@ -523,9 +517,9 @@ export default function VttWeatherControls({
                   />
                 </div>
 
-                <div className="bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2.5">
+                <div className="ud-weather-card bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400/90">
+                    <span className="ud-weather-section-label text-[10px] font-bold uppercase tracking-wider text-amber-400/90">
                       Пыль
                     </span>
                     <button
@@ -572,8 +566,9 @@ export default function VttWeatherControls({
                           <button
                             key={preset.id}
                             type="button"
+                            data-active={active ? 'true' : 'false'}
                             onClick={() => updateLayer('wind', { dustColorPreset: preset.id })}
-                            className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
+                            className={`ud-weather-preset px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
                               active
                                 ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
                                 : 'bg-slate-950/90 border-slate-800 text-slate-400 hover:text-slate-200'
@@ -587,9 +582,9 @@ export default function VttWeatherControls({
                   </div>
                 </div>
 
-                <div className="bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2.5">
+                <div className="ud-weather-card bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400/90">
+                    <span className="ud-weather-section-label text-[10px] font-bold uppercase tracking-wider text-amber-400/90">
                       Листья
                     </span>
                     <button
@@ -636,8 +631,9 @@ export default function VttWeatherControls({
                           <button
                             key={preset.id}
                             type="button"
+                            data-active={active ? 'true' : 'false'}
                             onClick={() => updateLayer('wind', { leavesPreset: preset.id })}
-                            className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
+                            className={`ud-weather-preset px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
                               active
                                 ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
                                 : 'bg-slate-950/90 border-slate-800 text-slate-400 hover:text-slate-200'
@@ -656,8 +652,8 @@ export default function VttWeatherControls({
             {/* 4. Дождь */}
             {activeWeatherTab === 'rain' && (
               <>
-                <div className="bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2.5">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400/90">
+                <div className="ud-weather-card bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2.5">
+                  <div className="ud-weather-section-label text-[10px] font-bold uppercase tracking-wider text-amber-400/90">
                     Капли
                   </div>
                   <div className="space-y-1">
@@ -695,8 +691,8 @@ export default function VttWeatherControls({
                   />
                 </div>
 
-                <div className="bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2.5">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400/90">
+                <div className="ud-weather-card bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2.5">
+                  <div className="ud-weather-section-label text-[10px] font-bold uppercase tracking-wider text-amber-400/90">
                     Земля и воздух от дождя
                   </div>
                   <WeatherSlider
@@ -726,9 +722,9 @@ export default function VttWeatherControls({
                 </div>
 
                 {/* Выделение зоны луж на карте */}
-                <div className="bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2">
+                <div className="ud-weather-card bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400/90">
+                    <span className="ud-weather-section-label text-[10px] font-bold uppercase tracking-wider text-amber-400/90">
                       Зона луж на карте
                     </span>
                     <span className="text-[10px] font-mono text-slate-400">
@@ -747,7 +743,8 @@ export default function VttWeatherControls({
                           setPuddleBrushActive(true);
                         }
                       }}
-                      className={`flex-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                      data-active={puddleBrushActive && !puddleBrushErase ? 'true' : 'false'}
+                      className={`ud-weather-preset flex-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors ${
                         puddleBrushActive && !puddleBrushErase
                           ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
                           : 'bg-slate-950/90 border-slate-800 text-slate-300 hover:border-amber-500/40'
@@ -820,7 +817,7 @@ export default function VttWeatherControls({
 
             {/* 5. Снег */}
             {activeWeatherTab === 'snow' && (
-              <div className="bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2.5">
+              <div className="ud-weather-card bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2.5">
                 <div className="space-y-1">
                   <WeatherSlider
                     label="Сила снегопада"
@@ -859,7 +856,7 @@ export default function VttWeatherControls({
 
             {/* 6. Туман */}
             {activeWeatherTab === 'fog' && (
-              <div className="bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2">
+              <div className="ud-weather-card bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2">
                 <WeatherSlider
                   label="Плотность"
                   value={Math.round(weatherConfig.fog.density * 100)}
@@ -868,9 +865,46 @@ export default function VttWeatherControls({
                 />
               </div>
             )}
+
+            {/* Общий звук и регулятор громкости погоды */}
+            <div className="ud-weather-card ud-weather-sound-box bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  data-enabled={weatherSoundEnabled ? 'true' : 'false'}
+                  onClick={onToggleWeatherSound}
+                  className={`ud-weather-sound-toggle flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                    weatherSoundEnabled
+                      ? 'text-amber-300 hover:text-amber-200'
+                      : 'text-slate-400 hover:text-amber-200'
+                  }`}
+                >
+                  {weatherSoundEnabled ? (
+                    <Volume2 className="w-3.5 h-3.5" />
+                  ) : (
+                    <VolumeX className="w-3.5 h-3.5" />
+                  )}
+                  <span>Звук погоды</span>
+                </button>
+                <span className="ud-weather-value font-mono text-[11px] font-bold text-amber-300">
+                  {Math.round(weatherSoundVolume * 100)}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={Math.round(weatherSoundVolume * 100)}
+                onChange={(e) => onChangeWeatherSoundVolume?.(Number(e.target.value) / 100)}
+                aria-label="Громкость звука погоды"
+                className="ud-weather-range w-full h-1.5 bg-slate-800 rounded-lg appearance-none accent-amber-500 cursor-pointer"
+              />
+            </div>
           </div>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
