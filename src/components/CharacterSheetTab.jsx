@@ -21,6 +21,7 @@ import AttacksCombatPanel from './AttacksCombatPanel.jsx';
 import HeroSelectorModal from './HeroSelectorModal.jsx';
 import DiceFormulaText from './DiceFormulaText.jsx';
 import GrimoireModal from './GrimoireModal.jsx';
+import CastSpellModal from './CastSpellModal.jsx';
 
 const COIN_TYPES = [
   {
@@ -302,6 +303,7 @@ export default function CharacterSheetTab({
   const [spellLevelFilter, setSpellLevelFilter] = useState('all');
   const [showAddSpell, setShowAddSpell] = useState(false);
   const [grimoireOpen, setGrimoireOpen] = useState(false);
+  const [castingSpell, setCastingSpell] = useState(null);
   const [spellAbilityOpen, setSpellAbilityOpen] = useState(false);
   const spellAbilityRef = useRef(null);
   const [shortRestModalOpen, setShortRestModalOpen] = useState(false);
@@ -1158,6 +1160,7 @@ export default function CharacterSheetTab({
       components: spell.components || 'В, С',
       duration: spell.duration || 'Мгновенная',
       concentration: Boolean(spell.concentration),
+      ritual: Boolean(spell.ritual),
       isAttack: Boolean(spell.isAttack),
       damageDice: spell.damageDice || '',
       description: fullDesc,
@@ -1199,28 +1202,22 @@ export default function CharacterSheetTab({
     onUpdateChar({ spells: spellsList.filter((s) => s.id !== id) });
   };
 
-  const handleCastSpell = (sp) => {
-    const lvl = Number(sp.level) || 0;
-    if (lvl > 0) {
-      const slot = currentSlots[lvl] || { max: 0, used: 0 };
-      if ((slot.used || 0) < (slot.max || 0)) {
-        onUpdateChar({
-          spellSlots: {
-            ...currentSlots,
-            [lvl]: { ...slot, used: (slot.used || 0) + 1 }
-          }
-        });
-      } else {
-        showToast(`Нет свободных ячеек ${lvl} круга!`);
-      }
-    }
-    if (sp.isAttack && spellAbilityKey !== 'none') {
-      onRoll(`Заклинание: ${sp.name} (Атака)`, `1d20${formatMod(spellAttackBonus)}`, sp);
-    } else if (sp.damageDice) {
-      onRoll(`Заклинание: ${sp.name}`, sp.damageDice, sp);
+  const spendSpellSlot = (lvl) => {
+    const slot = currentSlots[lvl] || { max: 0, used: 0 };
+    if ((slot.used || 0) < (slot.max || 0)) {
+      onUpdateChar({
+        spellSlots: {
+          ...currentSlots,
+          [lvl]: { ...slot, used: (slot.used || 0) + 1 }
+        }
+      });
     } else {
-      onRoll(sp.name, null, sp);
+      showToast(`Нет свободных ячеек ${lvl} круга!`);
     }
+  };
+
+  const handleCastSpell = (sp) => {
+    setCastingSpell(sp);
   };
 
   return (
@@ -1390,559 +1387,606 @@ export default function CharacterSheetTab({
         </div>
       )}
 
-      {tokenSettingsOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setTokenSettingsOpen(false)}
-        >
+      {tokenSettingsOpen &&
+        createPortal(
           <div
-            onClick={(e) => e.stopPropagation()}
-            className="ud-settings-modal bg-slate-900 border border-amber-500/40 rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 shadow-2xl space-y-4"
+            className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+            onClick={() => setTokenSettingsOpen(false)}
           >
-            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <Settings className="w-4 h-4 text-amber-400" />
-                <h4 className="text-sm font-bold text-amber-300">
-                  Настройки
-                </h4>
-              </div>
-              <button
-                type="button"
-                onClick={() => setTokenSettingsOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Живой предпросмотр на тактической клетке */}
-            <div className="rounded-2xl bg-slate-950 border border-slate-800 p-4 flex flex-col items-center justify-center relative overflow-hidden">
-              <div
-                className="absolute inset-0 opacity-25 pointer-events-none"
-                style={{
-                  backgroundImage:
-                    'linear-gradient(to right, rgba(245,158,11,0.35) 1px, transparent 1px), linear-gradient(to bottom, rgba(245,158,11,0.35) 1px, transparent 1px)',
-                  backgroundSize: '32px 32px'
-                }}
-              />
-              <div className="relative z-10 flex flex-col items-center py-3">
-                {(activeChar.tokenShowName ?? true) && (
-                  <div
-                    className="mb-1.5 text-[11px] font-semibold text-slate-100 max-w-[140px] truncate"
-                    style={{ textShadow: '0 1px 3px rgba(2,6,23,0.98)' }}
-                  >
-                    {activeChar.name || 'Герой'}
-                  </div>
-                )}
-                <div
-                  ref={heroPreviewRef}
-                  onMouseDown={(e) => {
-                    if (!activeChar.avatar) return;
-                    e.preventDefault();
-                    heroImageDragRef.current = {
-                      startX: e.clientX,
-                      startY: e.clientY,
-                      origX: heroImageDraft?.x ?? activeChar.tokenImageX ?? 0,
-                      origY: heroImageDraft?.y ?? activeChar.tokenImageY ?? 0,
-                      sizePx: e.currentTarget.clientWidth || 112
-                    };
-                    setIsDraggingHeroImage(true);
-                  }}
-                  onTouchStart={(e) => {
-                    if (!activeChar.avatar || !e.touches?.[0]) return;
-                    heroImageDragRef.current = {
-                      startX: e.touches[0].clientX,
-                      startY: e.touches[0].clientY,
-                      origX: heroImageDraft?.x ?? activeChar.tokenImageX ?? 0,
-                      origY: heroImageDraft?.y ?? activeChar.tokenImageY ?? 0,
-                      sizePx: e.currentTarget.clientWidth || 112
-                    };
-                    setIsDraggingHeroImage(true);
-                  }}
-                  title={
-                    activeChar.avatar
-                      ? 'Перетаскивайте портрет мышкой и крутите колёсико для масштаба'
-                      : 'Загрузите портрет героя в листе персонажа'
-                  }
-                  className={`w-28 h-28 flex items-center justify-center select-none ${
-                    activeChar.avatar
-                      ? isDraggingHeroImage
-                        ? 'cursor-grabbing'
-                        : 'cursor-grab'
-                      : ''
-                  }`}
-                >
-                  <TokenFrameVisual
-                    avatar={activeChar.avatar}
-                    name={activeChar.name}
-                    color={activeChar.tokenColor || '#38bdf8'}
-                    tokenFrame={activeChar.tokenFrame || 'default'}
-                    customFrameUrl={activeChar.tokenCustomFrame || ''}
-                    frameScale={activeChar.tokenFrameScale ?? 1}
-                    imageScale={heroImageDraft?.scale ?? activeChar.tokenImageScale ?? 1}
-                    imageX={heroImageDraft?.x ?? activeChar.tokenImageX ?? 0}
-                    imageY={heroImageDraft?.y ?? activeChar.tokenImageY ?? 0}
-                    disableImageTransition={isDraggingHeroImage}
-                    showHpBar={activeChar.tokenShowHp ?? true}
-                    hpPct={Math.max(
-                      0,
-                      Math.min(100, ((activeChar.hpCurrent ?? 10) / (activeChar.hpMax || 10)) * 100)
-                    )}
-                    sizeClass="w-24 h-24"
-                    initialsClass="text-lg"
-                  />
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="ud-settings-modal bg-slate-900 border border-amber-500/40 rounded-2xl max-w-5xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden"
+            >
+              {/* Header */}
+              <div className="flex items-center justify-between gap-2 px-5 py-3.5 border-b border-slate-800 shrink-0">
+                <div className="flex items-center gap-2">
+                  <Settings className="w-4 h-4 text-amber-400" />
+                  <h4 className="text-sm font-bold text-amber-300">
+                    Настройки токена и оформления
+                  </h4>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setTokenSettingsOpen(false)}
+                  aria-label="Закрыть настройки"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <span className="relative z-10 text-[10px] text-slate-400 mt-1 text-center">
-                {activeChar.avatar
-                  ? 'Двигайте портрет в рамке мышкой и крутите колёсико для масштаба'
-                  : 'Так ваш токен видят все участники на боевом столе'}
-              </span>
-            </div>
 
-            {/* Выбор рамки токена */}
-            <div className="space-y-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                Рамка токена
-              </span>
-              <div className="ud-settings-frames grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-64 overflow-y-auto pr-1 py-1">
-                {TOKEN_FRAMES.map((frame) => {
-                  const active = (activeChar.tokenFrame || 'default') === frame.id;
-                  return (
-                    <button
-                      key={frame.id}
-                      type="button"
-                      onClick={() => onUpdateChar({ tokenFrame: frame.id })}
-                      className={`p-2 rounded-xl border text-left flex items-center gap-2.5 transition-all ${
-                        active
-                          ? 'bg-amber-500/15 border-amber-400 text-amber-200 shadow-sm'
-                          : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
-                      }`}
-                    >
-                      <div className="w-9 h-9 p-0.5 shrink-0">
-                        <TokenFrameVisual
-                          avatar={activeChar.avatar}
-                          name={activeChar.name}
-                          color={activeChar.tokenColor || '#38bdf8'}
-                          tokenFrame={frame.id}
-                          customFrameUrl={activeChar.tokenCustomFrame || ''}
-                          imageScale={activeChar.tokenImageScale ?? 1}
-                          imageX={activeChar.tokenImageX ?? 0}
-                          imageY={activeChar.tokenImageY ?? 0}
-                          compact
-                          initialsClass="text-[9px]"
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold truncate">{frame.label}</div>
-                        <div className="text-[10px] text-slate-400 truncate">
-                          {frame.description}
+              {/* Body: 2-column desktop layout */}
+              <div className="ud-settings-frames flex-1 overflow-y-auto p-4 sm:p-5">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                  {/* LEFT COLUMN: Always-visible Live Previews + Portrait Positioning + Toggles */}
+                  <div className="lg:col-span-5 lg:sticky lg:top-0 space-y-3.5">
+                    {/* Dual live preview: Battle Token + Square Header Portrait */}
+                    <div className="rounded-2xl bg-slate-950 border border-slate-800 p-4 flex flex-col items-center justify-center relative overflow-hidden">
+                      <div
+                        className="absolute inset-0 opacity-25 pointer-events-none"
+                        style={{
+                          backgroundImage:
+                            'linear-gradient(to right, rgba(245,158,11,0.35) 1px, transparent 1px), linear-gradient(to bottom, rgba(245,158,11,0.35) 1px, transparent 1px)',
+                          backgroundSize: '32px 32px'
+                        }}
+                      />
+                      <div className="relative z-10 w-full flex items-center justify-center gap-5 py-2">
+                        {/* Battle-table token preview (interactive drag + wheel) */}
+                        <div className="flex flex-col items-center">
+                          {(activeChar.tokenShowName ?? true) && (
+                            <div
+                              className="mb-1.5 text-[11px] font-semibold text-slate-100 max-w-[140px] truncate"
+                              style={{ textShadow: '0 1px 3px rgba(2,6,23,0.98)' }}
+                            >
+                              {activeChar.name || 'Герой'}
+                            </div>
+                          )}
+                          <div
+                            ref={heroPreviewRef}
+                            onMouseDown={(e) => {
+                              if (!activeChar.avatar) return;
+                              e.preventDefault();
+                              heroImageDragRef.current = {
+                                startX: e.clientX,
+                                startY: e.clientY,
+                                origX: heroImageDraft?.x ?? activeChar.tokenImageX ?? 0,
+                                origY: heroImageDraft?.y ?? activeChar.tokenImageY ?? 0,
+                                sizePx: e.currentTarget.clientWidth || 136
+                              };
+                              setIsDraggingHeroImage(true);
+                            }}
+                            onTouchStart={(e) => {
+                              if (!activeChar.avatar || !e.touches?.[0]) return;
+                              heroImageDragRef.current = {
+                                startX: e.touches[0].clientX,
+                                startY: e.touches[0].clientY,
+                                origX: heroImageDraft?.x ?? activeChar.tokenImageX ?? 0,
+                                origY: heroImageDraft?.y ?? activeChar.tokenImageY ?? 0,
+                                sizePx: e.currentTarget.clientWidth || 136
+                              };
+                              setIsDraggingHeroImage(true);
+                            }}
+                            title={
+                              activeChar.avatar
+                                ? 'Перетаскивайте портрет мышкой и крутите колёсико для масштаба'
+                                : 'Загрузите портрет героя в листе персонажа'
+                            }
+                            className={`w-36 h-36 flex items-center justify-center select-none ${
+                              activeChar.avatar
+                                ? isDraggingHeroImage
+                                  ? 'cursor-grabbing'
+                                  : 'cursor-grab'
+                                : ''
+                            }`}
+                          >
+                            <TokenFrameVisual
+                              avatar={activeChar.avatar}
+                              name={activeChar.name}
+                              color={activeChar.tokenColor || '#38bdf8'}
+                              tokenFrame={activeChar.tokenFrame || 'default'}
+                              customFrameUrl={activeChar.tokenCustomFrame || ''}
+                              frameScale={activeChar.tokenFrameScale ?? 1}
+                              imageScale={heroImageDraft?.scale ?? activeChar.tokenImageScale ?? 1}
+                              imageX={heroImageDraft?.x ?? activeChar.tokenImageX ?? 0}
+                              imageY={heroImageDraft?.y ?? activeChar.tokenImageY ?? 0}
+                              disableImageTransition={isDraggingHeroImage}
+                              showHpBar={activeChar.tokenShowHp ?? true}
+                              hpPct={Math.max(
+                                0,
+                                Math.min(100, ((activeChar.hpCurrent ?? 10) / (activeChar.hpMax || 10)) * 100)
+                              )}
+                              sizeClass="w-32 h-32"
+                              initialsClass="text-xl"
+                            />
+                          </div>
+                          <span className="text-[10px] font-semibold text-amber-300/80 mt-2">
+                            Токен на столе
+                          </span>
+                        </div>
+
+                        {/* Matching square header portrait preview */}
+                        <div className="flex flex-col items-center shrink-0">
+                          <div className="w-24 h-24 rounded-2xl bg-slate-900 border-2 border-amber-500/55 overflow-hidden shadow-inner flex items-center justify-center">
+                            {activeChar.avatar ? (
+                              <img
+                                src={activeChar.avatar}
+                                alt={activeChar.name || 'Портрет'}
+                                draggable={false}
+                                style={{
+                                  transform: `translate(${Number(heroImageDraft?.x ?? activeChar.tokenImageX ?? 0)}%, ${Number(heroImageDraft?.y ?? activeChar.tokenImageY ?? 0)}%) scale(${Number(heroImageDraft?.scale ?? activeChar.tokenImageScale ?? 1)})`,
+                                  transformOrigin: 'center center'
+                                }}
+                                className={`w-full h-full object-cover select-none pointer-events-none ${
+                                  isDraggingHeroImage ? '' : 'transition-transform duration-150'
+                                }`}
+                              />
+                            ) : (
+                              <Shield className="w-10 h-10 text-amber-500/40" />
+                            )}
+                          </div>
+                          <span className="text-[10px] font-semibold text-slate-400 mt-2">
+                            Портрет в листе
+                          </span>
                         </div>
                       </div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {(activeChar.tokenFrame || 'default') === 'custom' && (
-                <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] text-slate-400">
-                    Загрузите PNG-рамку с прозрачным фоном:
-                  </span>
-                  <label className="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold cursor-pointer flex items-center gap-1.5">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>{activeChar.tokenCustomFrame ? 'Заменить PNG' : 'Выбрать PNG'}</span>
-                    <input
-                      type="file"
-                      accept="image/png,image/webp,image/*"
-                      onChange={handleCustomFrameUpload}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-              )}
-
-              {(activeChar.tokenFrame || 'default') !== 'default' &&
-                (activeChar.tokenFrame || 'default') !== 'none' && (
-                  <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-semibold text-slate-300">
-                        Размер рамки
+                      <span className="relative z-10 text-[10px] text-slate-400 mt-1 text-center">
+                        {activeChar.avatar
+                          ? 'Двигайте портрет мышкой и крутите колёсико — или настройте ползунками ниже'
+                          : 'Загрузите портрет героя в шапке листа персонажа'}
                       </span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-amber-300">
-                          {Math.round((activeChar.tokenFrameScale ?? 1) * 100)}%
+                    </div>
+
+                    {/* Portrait position & zoom sliders right beneath the live preview */}
+                    <div className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                          Положение и масштаб портрета
                         </span>
                         <button
                           type="button"
-                          onClick={() => onUpdateChar({ tokenFrameScale: 1 })}
-                          className="text-[10px] text-slate-400 hover:text-amber-300 flex items-center gap-0.5"
-                          title="Сбросить размер рамки"
+                          onClick={() => {
+                            heroImageDraftRef.current = null;
+                            setHeroImageDraft(null);
+                            onUpdateChar({ tokenImageScale: 1, tokenImageX: 0, tokenImageY: 0 });
+                          }}
+                          className="text-[11px] text-amber-400 hover:text-amber-300 flex items-center gap-1"
                         >
-                          <RotateCcw className="w-3 h-3" /> 100%
+                          <RotateCcw className="w-3 h-3" /> Сброс
                         </button>
                       </div>
+                      <div className="space-y-2.5 text-[11px]">
+                        <div className="flex items-center gap-3">
+                          <span className="w-24 text-slate-400 shrink-0">Приближение</span>
+                          <input
+                            type="range"
+                            min={0.55}
+                            max={2.6}
+                            step={0.05}
+                            value={heroImageDraft?.scale ?? activeChar.tokenImageScale ?? 1}
+                            onChange={(e) =>
+                              onUpdateChar({ tokenImageScale: parseFloat(e.target.value) })
+                            }
+                            className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                          />
+                          <span className="w-11 text-right font-mono text-amber-300">
+                            {Number(heroImageDraft?.scale ?? activeChar.tokenImageScale ?? 1).toFixed(2)}×
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="w-24 text-slate-400 shrink-0">Сдвиг X</span>
+                          <input
+                            type="range"
+                            min={-60}
+                            max={60}
+                            step={1}
+                            value={heroImageDraft?.x ?? activeChar.tokenImageX ?? 0}
+                            onChange={(e) =>
+                              onUpdateChar({ tokenImageX: parseInt(e.target.value, 10) })
+                            }
+                            className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                          />
+                          <span className="w-11 text-right font-mono text-slate-300">
+                            {heroImageDraft?.x ?? activeChar.tokenImageX ?? 0}%
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="w-24 text-slate-400 shrink-0">Сдвиг Y</span>
+                          <input
+                            type="range"
+                            min={-60}
+                            max={60}
+                            step={1}
+                            value={heroImageDraft?.y ?? activeChar.tokenImageY ?? 0}
+                            onChange={(e) =>
+                              onUpdateChar({ tokenImageY: parseInt(e.target.value, 10) })
+                            }
+                            className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                          />
+                          <span className="w-11 text-right font-mono text-slate-300">
+                            {heroImageDraft?.y ?? activeChar.tokenImageY ?? 0}%
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                    <input
-                      type="range"
-                      min={0.65}
-                      max={1.75}
-                      step={0.02}
-                      value={activeChar.tokenFrameScale ?? 1}
-                      onChange={(e) =>
-                        onUpdateChar({ tokenFrameScale: parseFloat(e.target.value) })
-                      }
-                      className="w-full h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
-                    />
+
+                    {/* Display toggles */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateChar({ tokenShowName: !(activeChar.tokenShowName ?? true) })
+                        }
+                        className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-between transition-colors ${
+                          activeChar.tokenShowName ?? true
+                            ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
+                            : 'bg-slate-950 border-slate-800 text-slate-400'
+                        }`}
+                      >
+                        <span>Имя над токеном</span>
+                        <span className="font-mono text-[11px]">
+                          {activeChar.tokenShowName ?? true ? 'Вкл' : 'Скрыто'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateChar({ tokenShowHp: !(activeChar.tokenShowHp ?? true) })
+                        }
+                        className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-between transition-colors ${
+                          activeChar.tokenShowHp ?? true
+                            ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
+                            : 'bg-slate-950 border-slate-800 text-slate-400'
+                        }`}
+                      >
+                        <span>Дуга ХП</span>
+                        <span className="font-mono text-[11px]">
+                          {activeChar.tokenShowHp ?? true ? 'Вкл' : 'Скрыто'}
+                        </span>
+                      </button>
+                    </div>
                   </div>
-                )}
-            </div>
 
-            {/* Цвет контура */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Цвет контура
-                </span>
-                <span className="text-[10px] text-slate-500">
-                  {(activeChar.tokenColor || '#38bdf8') === 'transparent'
-                    ? 'Контур скрыт'
-                    : activeChar.tokenColor || '#38bdf8'}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {TOKEN_BORDER_COLORS.map((c) => {
-                  const isActive = (activeChar.tokenColor || '#38bdf8') === c.hex;
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      title={c.label}
-                      onClick={() => onUpdateChar({ tokenColor: c.hex })}
-                      style={
-                        c.hex === 'transparent'
-                          ? undefined
-                          : { backgroundColor: c.hex }
-                      }
-                      className={`h-7 rounded-full border transition-transform flex items-center justify-center ${
-                        c.hex === 'transparent'
-                          ? 'px-2.5 bg-slate-950 text-[11px] font-semibold text-slate-300'
-                          : 'w-7'
-                      } ${
-                        isActive
-                          ? 'border-white scale-110 ring-2 ring-amber-400/70'
-                          : 'border-slate-700 hover:scale-105'
-                      }`}
-                    >
-                      {c.hex === 'transparent' ? 'Без контура' : null}
-                    </button>
-                  );
-                })}
-                <label
-                  title="Выбрать произвольный цвет контура"
-                  className="ml-auto px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-[11px] font-semibold text-slate-300 flex items-center gap-1.5 cursor-pointer"
-                >
-                  <span>RGB</span>
-                  <input
-                    type="color"
-                    value={
-                      activeChar.tokenColor && activeChar.tokenColor !== 'transparent'
-                        ? activeChar.tokenColor
-                        : '#38bdf8'
-                    }
-                    onChange={(e) => onUpdateChar({ tokenColor: e.target.value })}
-                    className="w-5 h-5 rounded-full bg-transparent border-0 p-0 cursor-pointer"
-                  />
-                </label>
-              </div>
-            </div>
+                  {/* RIGHT COLUMN: Token Frames + Outline Color + Header Background */}
+                  <div className="lg:col-span-7 space-y-4">
+                    {/* Выбор рамки токена */}
+                    <div className="space-y-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                        Рамка токена
+                      </span>
+                      <div className="ud-settings-frames grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1 py-1">
+                        {TOKEN_FRAMES.map((frame) => {
+                          const active = (activeChar.tokenFrame || 'default') === frame.id;
+                          return (
+                            <button
+                              key={frame.id}
+                              type="button"
+                              onClick={() => onUpdateChar({ tokenFrame: frame.id })}
+                              className={`p-2 rounded-xl border text-left flex items-center gap-2.5 transition-all ${
+                                active
+                                  ? 'bg-amber-500/15 border-amber-400 text-amber-200 shadow-sm'
+                                  : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                              }`}
+                            >
+                              <div className="w-9 h-9 p-0.5 shrink-0">
+                                <TokenFrameVisual
+                                  avatar={activeChar.avatar}
+                                  name={activeChar.name}
+                                  color={activeChar.tokenColor || '#38bdf8'}
+                                  tokenFrame={frame.id}
+                                  customFrameUrl={activeChar.tokenCustomFrame || ''}
+                                  imageScale={activeChar.tokenImageScale ?? 1}
+                                  imageX={activeChar.tokenImageX ?? 0}
+                                  imageY={activeChar.tokenImageY ?? 0}
+                                  compact
+                                  initialsClass="text-[9px]"
+                                />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold truncate">{frame.label}</div>
+                                <div className="text-[10px] text-slate-400 truncate">
+                                  {frame.description}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
 
-            {/* Кадрирование портрета */}
-            <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Положение и масштаб портрета
-                </span>
+                      {(activeChar.tokenFrame || 'default') === 'custom' && (
+                        <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] text-slate-400">
+                            Загрузите PNG-рамку с прозрачным фоном:
+                          </span>
+                          <label className="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold cursor-pointer flex items-center gap-1.5">
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>{activeChar.tokenCustomFrame ? 'Заменить PNG' : 'Выбрать PNG'}</span>
+                            <input
+                              type="file"
+                              accept="image/png,image/webp,image/*"
+                              onChange={handleCustomFrameUpload}
+                              className="hidden"
+                            />
+                          </label>
+                        </div>
+                      )}
+
+                      {(activeChar.tokenFrame || 'default') !== 'default' &&
+                        (activeChar.tokenFrame || 'default') !== 'none' && (
+                          <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="font-semibold text-slate-300">
+                                Размер рамки
+                              </span>
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono text-amber-300">
+                                  {Math.round((activeChar.tokenFrameScale ?? 1) * 100)}%
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => onUpdateChar({ tokenFrameScale: 1 })}
+                                  className="text-[10px] text-slate-400 hover:text-amber-300 flex items-center gap-0.5"
+                                  title="Сбросить размер рамки"
+                                >
+                                  <RotateCcw className="w-3 h-3" /> 100%
+                                </button>
+                              </div>
+                            </div>
+                            <input
+                              type="range"
+                              min={0.65}
+                              max={1.75}
+                              step={0.02}
+                              value={activeChar.tokenFrameScale ?? 1}
+                              onChange={(e) =>
+                                onUpdateChar({ tokenFrameScale: parseFloat(e.target.value) })
+                              }
+                              className="w-full h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                            />
+                          </div>
+                        )}
+                    </div>
+
+                    {/* Цвет контура */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                          Цвет контура
+                        </span>
+                        <span className="text-[10px] text-slate-500">
+                          {(activeChar.tokenColor || '#38bdf8') === 'transparent'
+                            ? 'Контур скрыт'
+                            : activeChar.tokenColor || '#38bdf8'}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {TOKEN_BORDER_COLORS.map((c) => {
+                          const isActive = (activeChar.tokenColor || '#38bdf8') === c.hex;
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              title={c.label}
+                              onClick={() => onUpdateChar({ tokenColor: c.hex })}
+                              style={
+                                c.hex === 'transparent'
+                                  ? undefined
+                                  : { backgroundColor: c.hex }
+                              }
+                              className={`h-7 rounded-full border transition-transform flex items-center justify-center ${
+                                c.hex === 'transparent'
+                                  ? 'px-2.5 bg-slate-950 text-[11px] font-semibold text-slate-300'
+                                  : 'w-7'
+                              } ${
+                                isActive
+                                  ? 'border-white scale-110 ring-2 ring-amber-400/70'
+                                  : 'border-slate-700 hover:scale-105'
+                              }`}
+                            >
+                              {c.hex === 'transparent' ? 'Без контура' : null}
+                            </button>
+                          );
+                        })}
+                        <label
+                          title="Выбрать произвольный цвет контура"
+                          className="ml-auto px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-[11px] font-semibold text-slate-300 flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <span>RGB</span>
+                          <input
+                            type="color"
+                            value={
+                              activeChar.tokenColor && activeChar.tokenColor !== 'transparent'
+                                ? activeChar.tokenColor
+                                : '#38bdf8'
+                            }
+                            onChange={(e) => onUpdateChar({ tokenColor: e.target.value })}
+                            className="w-5 h-5 rounded-full bg-transparent border-0 p-0 cursor-pointer"
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    {/* Задний фон шапки листа персонажа */}
+                    <div className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                          Задний фон шапки
+                        </span>
+                        <div className="flex items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              headerBgDraftRef.current = null;
+                              setHeaderBgDraft(null);
+                              onUpdateChar({ headerBgScale: 1, headerBgX: 0, headerBgY: 0 });
+                            }}
+                            className="text-[11px] text-amber-400 hover:text-amber-300 flex items-center gap-1"
+                            title="Сбросить положение и масштаб фона"
+                          >
+                            <RotateCcw className="w-3 h-3" /> Сброс позиции
+                          </button>
+                          {activeChar.headerBgImage && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                headerBgDraftRef.current = null;
+                                setHeaderBgDraft(null);
+                                onUpdateChar({
+                                  headerBgImage: '',
+                                  headerBgScale: 1,
+                                  headerBgX: 0,
+                                  headerBgY: 0
+                                });
+                                showToast('Задний фон шапки сброшен.');
+                              }}
+                              className="text-[11px] text-slate-400 hover:text-rose-300 flex items-center gap-1"
+                              title="Вернуть стандартный фон"
+                            >
+                              Убрать фото
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div
+                        ref={headerBgPreviewRef}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          headerBgDragRef.current = {
+                            startX: e.clientX,
+                            startY: e.clientY,
+                            origX: headerBgDraft?.x ?? activeChar.headerBgX ?? 0,
+                            origY: headerBgDraft?.y ?? activeChar.headerBgY ?? 0,
+                            widthPx: rect.width || 360,
+                            heightPx: rect.height || 112
+                          };
+                          setIsDraggingHeaderBg(true);
+                        }}
+                        onTouchStart={(e) => {
+                          if (!e.touches?.[0]) return;
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          headerBgDragRef.current = {
+                            startX: e.touches[0].clientX,
+                            startY: e.touches[0].clientY,
+                            origX: headerBgDraft?.x ?? activeChar.headerBgX ?? 0,
+                            origY: headerBgDraft?.y ?? activeChar.headerBgY ?? 0,
+                            widthPx: rect.width || 360,
+                            heightPx: rect.height || 112
+                          };
+                          setIsDraggingHeaderBg(true);
+                        }}
+                        title="Перетаскивайте фон мышкой и крутите колёсико для масштаба"
+                        className={`relative h-24 sm:h-28 rounded-xl overflow-hidden border border-slate-800 bg-slate-900 select-none ${
+                          isDraggingHeaderBg ? 'cursor-grabbing' : 'cursor-grab'
+                        }`}
+                      >
+                        <img
+                          src={
+                            activeChar.headerBgImage ||
+                            '/assets/aistudio/Gemini_Generated_Image_qrbxjpqrbxjpqrbx_bce7d92e.jpeg'
+                          }
+                          alt="Предпросмотр заднего фона"
+                          draggable={false}
+                          style={{
+                            transform: `translate(${Number(headerBgDraft?.x ?? activeChar.headerBgX ?? 0)}%, ${Number(headerBgDraft?.y ?? activeChar.headerBgY ?? 0)}%) scale(${Number(headerBgDraft?.scale ?? activeChar.headerBgScale ?? 1)})`,
+                            transformOrigin: 'center center'
+                          }}
+                          className={`absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none ${
+                            isDraggingHeaderBg ? '' : 'transition-transform duration-150'
+                          }`}
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-0 bg-gradient-to-r from-slate-950/80 via-slate-950/55 to-slate-950/40 pointer-events-none"
+                        />
+                        <span className="relative z-10 absolute bottom-1.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-slate-950/65 text-[10px] text-slate-300 pointer-events-none whitespace-nowrap">
+                          Двигайте мышкой · колёсико — масштаб
+                        </span>
+                      </div>
+
+                      <div className="space-y-2 text-[11px]">
+                        <div className="flex items-center gap-3">
+                          <span className="w-24 text-slate-400 shrink-0">Приближение</span>
+                          <input
+                            type="range"
+                            min={1}
+                            max={2.6}
+                            step={0.05}
+                            value={headerBgDraft?.scale ?? activeChar.headerBgScale ?? 1}
+                            onChange={(e) =>
+                              onUpdateChar({ headerBgScale: parseFloat(e.target.value) })
+                            }
+                            className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                          />
+                          <span className="w-11 text-right font-mono text-amber-300">
+                            {Number(headerBgDraft?.scale ?? activeChar.headerBgScale ?? 1).toFixed(2)}×
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="w-24 text-slate-400 shrink-0">Сдвиг X</span>
+                          <input
+                            type="range"
+                            min={-60}
+                            max={60}
+                            step={1}
+                            value={headerBgDraft?.x ?? activeChar.headerBgX ?? 0}
+                            onChange={(e) =>
+                              onUpdateChar({ headerBgX: parseInt(e.target.value, 10) })
+                            }
+                            className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                          />
+                          <span className="w-11 text-right font-mono text-slate-300">
+                            {headerBgDraft?.x ?? activeChar.headerBgX ?? 0}%
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="w-24 text-slate-400 shrink-0">Сдвиг Y</span>
+                          <input
+                            type="range"
+                            min={-60}
+                            max={60}
+                            step={1}
+                            value={headerBgDraft?.y ?? activeChar.headerBgY ?? 0}
+                            onChange={(e) =>
+                              onUpdateChar({ headerBgY: parseInt(e.target.value, 10) })
+                            }
+                            className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                          />
+                          <span className="w-11 text-right font-mono text-slate-300">
+                            {headerBgDraft?.y ?? activeChar.headerBgY ?? 0}%
+                          </span>
+                        </div>
+                      </div>
+
+                      <label className="w-full px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5 transition-colors">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Загрузить задний фон</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleHeaderBgUpload}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="flex justify-end px-5 py-3 border-t border-slate-800 shrink-0">
                 <button
                   type="button"
-                  onClick={() => {
-                    heroImageDraftRef.current = null;
-                    setHeroImageDraft(null);
-                    onUpdateChar({ tokenImageScale: 1, tokenImageX: 0, tokenImageY: 0 });
-                  }}
-                  className="text-[11px] text-amber-400 hover:text-amber-300 flex items-center gap-1"
+                  onClick={() => setTokenSettingsOpen(false)}
+                  className="px-5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-300 font-bold text-xs transition-colors"
                 >
-                  <RotateCcw className="w-3 h-3" /> Сброс
+                  Готово
                 </button>
               </div>
-              <div className="space-y-2 text-[11px]">
-                <div className="flex items-center gap-3">
-                  <span className="w-20 text-slate-400 shrink-0">Приближение</span>
-                  <input
-                    type="range"
-                    min={0.55}
-                    max={2.6}
-                    step={0.05}
-                    value={heroImageDraft?.scale ?? activeChar.tokenImageScale ?? 1}
-                    onChange={(e) =>
-                      onUpdateChar({ tokenImageScale: parseFloat(e.target.value) })
-                    }
-                    className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
-                  />
-                  <span className="w-10 text-right font-mono text-amber-300">
-                    {Number(heroImageDraft?.scale ?? activeChar.tokenImageScale ?? 1).toFixed(2)}×
-                  </span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="w-20 text-slate-400 shrink-0">Сдвиг X</span>
-                  <input
-                    type="range"
-                    min={-60}
-                    max={60}
-                    step={1}
-                    value={heroImageDraft?.x ?? activeChar.tokenImageX ?? 0}
-                    onChange={(e) =>
-                      onUpdateChar({ tokenImageX: parseInt(e.target.value, 10) })
-                    }
-                    className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
-                  />
-                  <span className="w-10 text-right font-mono text-slate-300">
-                    {heroImageDraft?.x ?? activeChar.tokenImageX ?? 0}%
-                  </span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="w-20 text-slate-400 shrink-0">Сдвиг Y</span>
-                  <input
-                    type="range"
-                    min={-60}
-                    max={60}
-                    step={1}
-                    value={heroImageDraft?.y ?? activeChar.tokenImageY ?? 0}
-                    onChange={(e) =>
-                      onUpdateChar({ tokenImageY: parseInt(e.target.value, 10) })
-                    }
-                    className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
-                  />
-                  <span className="w-10 text-right font-mono text-slate-300">
-                    {heroImageDraft?.y ?? activeChar.tokenImageY ?? 0}%
-                  </span>
-                </div>
-              </div>
             </div>
-
-            {/* Отображение на боевом столе */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdateChar({ tokenShowName: !(activeChar.tokenShowName ?? true) })
-                }
-                className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-between transition-colors ${
-                  activeChar.tokenShowName ?? true
-                    ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
-                    : 'bg-slate-950 border-slate-800 text-slate-400'
-                }`}
-              >
-                <span>Имя над токеном</span>
-                <span className="font-mono text-[11px]">
-                  {activeChar.tokenShowName ?? true ? 'Вкл' : 'Скрыто'}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdateChar({ tokenShowHp: !(activeChar.tokenShowHp ?? true) })
-                }
-                className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-between transition-colors ${
-                  activeChar.tokenShowHp ?? true
-                    ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
-                    : 'bg-slate-950 border-slate-800 text-slate-400'
-                }`}
-              >
-                <span>Дуга ХП под токеном</span>
-                <span className="font-mono text-[11px]">
-                  {activeChar.tokenShowHp ?? true ? 'Вкл' : 'Скрыто'}
-                </span>
-              </button>
-            </div>
-
-            {/* Задний фон шапки листа персонажа (с сохранением полупрозрачности) */}
-            <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Задний фон шапки
-                </span>
-                <div className="flex items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      headerBgDraftRef.current = null;
-                      setHeaderBgDraft(null);
-                      onUpdateChar({ headerBgScale: 1, headerBgX: 0, headerBgY: 0 });
-                    }}
-                    className="text-[11px] text-amber-400 hover:text-amber-300 flex items-center gap-1"
-                    title="Сбросить положение и масштаб фона"
-                  >
-                    <RotateCcw className="w-3 h-3" /> Сброс позиции
-                  </button>
-                  {activeChar.headerBgImage && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        headerBgDraftRef.current = null;
-                        setHeaderBgDraft(null);
-                        onUpdateChar({
-                          headerBgImage: '',
-                          headerBgScale: 1,
-                          headerBgX: 0,
-                          headerBgY: 0
-                        });
-                        showToast('Задний фон шапки сброшен.');
-                      }}
-                      className="text-[11px] text-slate-400 hover:text-rose-300 flex items-center gap-1"
-                      title="Вернуть стандартный фон"
-                    >
-                      Убрать фото
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div
-                ref={headerBgPreviewRef}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  headerBgDragRef.current = {
-                    startX: e.clientX,
-                    startY: e.clientY,
-                    origX: headerBgDraft?.x ?? activeChar.headerBgX ?? 0,
-                    origY: headerBgDraft?.y ?? activeChar.headerBgY ?? 0,
-                    widthPx: rect.width || 360,
-                    heightPx: rect.height || 112
-                  };
-                  setIsDraggingHeaderBg(true);
-                }}
-                onTouchStart={(e) => {
-                  if (!e.touches?.[0]) return;
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  headerBgDragRef.current = {
-                    startX: e.touches[0].clientX,
-                    startY: e.touches[0].clientY,
-                    origX: headerBgDraft?.x ?? activeChar.headerBgX ?? 0,
-                    origY: headerBgDraft?.y ?? activeChar.headerBgY ?? 0,
-                    widthPx: rect.width || 360,
-                    heightPx: rect.height || 112
-                  };
-                  setIsDraggingHeaderBg(true);
-                }}
-                title="Перетаскивайте фон мышкой и крутите колёсико для масштаба"
-                className={`relative h-24 sm:h-28 rounded-xl overflow-hidden border border-slate-800 bg-slate-900 select-none ${
-                  isDraggingHeaderBg ? 'cursor-grabbing' : 'cursor-grab'
-                }`}
-              >
-                <img
-                  src={
-                    activeChar.headerBgImage ||
-                    '/assets/aistudio/Gemini_Generated_Image_qrbxjpqrbxjpqrbx_bce7d92e.jpeg'
-                  }
-                  alt="Предпросмотр заднего фона"
-                  draggable={false}
-                  style={{
-                    transform: `translate(${Number(headerBgDraft?.x ?? activeChar.headerBgX ?? 0)}%, ${Number(headerBgDraft?.y ?? activeChar.headerBgY ?? 0)}%) scale(${Number(headerBgDraft?.scale ?? activeChar.headerBgScale ?? 1)})`,
-                    transformOrigin: 'center center'
-                  }}
-                  className={`absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none ${
-                    isDraggingHeaderBg ? '' : 'transition-transform duration-150'
-                  }`}
-                />
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-0 bg-gradient-to-r from-slate-950/80 via-slate-950/55 to-slate-950/40 pointer-events-none"
-                />
-                <span className="relative z-10 absolute bottom-1.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-slate-950/65 text-[10px] text-slate-300 pointer-events-none whitespace-nowrap">
-                  Двигайте мышкой · колёсико — масштаб
-                </span>
-              </div>
-
-              <div className="space-y-2 text-[11px]">
-                <div className="flex items-center gap-3">
-                  <span className="w-20 text-slate-400 shrink-0">Приближение</span>
-                  <input
-                    type="range"
-                    min={1}
-                    max={2.6}
-                    step={0.05}
-                    value={headerBgDraft?.scale ?? activeChar.headerBgScale ?? 1}
-                    onChange={(e) =>
-                      onUpdateChar({ headerBgScale: parseFloat(e.target.value) })
-                    }
-                    className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
-                  />
-                  <span className="w-10 text-right font-mono text-amber-300">
-                    {Number(headerBgDraft?.scale ?? activeChar.headerBgScale ?? 1).toFixed(2)}×
-                  </span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="w-20 text-slate-400 shrink-0">Сдвиг X</span>
-                  <input
-                    type="range"
-                    min={-60}
-                    max={60}
-                    step={1}
-                    value={headerBgDraft?.x ?? activeChar.headerBgX ?? 0}
-                    onChange={(e) =>
-                      onUpdateChar({ headerBgX: parseInt(e.target.value, 10) })
-                    }
-                    className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
-                  />
-                  <span className="w-10 text-right font-mono text-slate-300">
-                    {headerBgDraft?.x ?? activeChar.headerBgX ?? 0}%
-                  </span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="w-20 text-slate-400 shrink-0">Сдвиг Y</span>
-                  <input
-                    type="range"
-                    min={-60}
-                    max={60}
-                    step={1}
-                    value={headerBgDraft?.y ?? activeChar.headerBgY ?? 0}
-                    onChange={(e) =>
-                      onUpdateChar({ headerBgY: parseInt(e.target.value, 10) })
-                    }
-                    className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
-                  />
-                  <span className="w-10 text-right font-mono text-slate-300">
-                    {headerBgDraft?.y ?? activeChar.headerBgY ?? 0}%
-                  </span>
-                </div>
-              </div>
-
-              <label className="w-full px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5 transition-colors">
-                <Upload className="w-3.5 h-3.5" />
-                <span>Загрузить задний фон</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleHeaderBgUpload}
-                  className="hidden"
-                />
-              </label>
-            </div>
-
-            <div className="flex justify-end pt-1">
-              <button
-                type="button"
-                onClick={() => setTokenSettingsOpen(false)}
-                className="px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-300 font-bold text-xs transition-colors"
-              >
-                Готово
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
 
       {shortRestModalOpen && (() => {
         const curHp = Number(activeChar.hpCurrent) || 0;
@@ -2962,6 +3006,14 @@ export default function CharacterSheetTab({
                                   К
                                 </span>
                               )}
+                              {sp.ritual && (
+                                <span
+                                  className="px-1.5 py-0.2 rounded bg-sky-500/20 border border-sky-500/40 text-sky-300 text-[10px] font-mono"
+                                  title="Можно сотворить как ритуал"
+                                >
+                                  Р
+                                </span>
+                              )}
                             </h5>
                             <span className="text-[11px] text-slate-400">
                               {lvl === 0 ? 'Заговор' : `${lvl} круг`} • {sp.school}
@@ -2973,7 +3025,11 @@ export default function CharacterSheetTab({
                           <button
                             onClick={() => handleCastSpell(sp)}
                             className="ud-cast-btn px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center gap-1 shadow-sm"
-                            title={lvl > 0 ? 'Сотворить (потратит 1 ячейку)' : 'Сотворить заговор'}
+                            title={
+                              lvl > 0
+                                ? 'Выбрать круг ячейки и сотворить заклинание'
+                                : 'Сотворить заговор'
+                            }
                           >
                             <Flame className="w-3.5 h-3.5 text-amber-300" /> Сотворить
                           </button>
@@ -3036,6 +3092,23 @@ export default function CharacterSheetTab({
             knownSpellNames={knownGrimoireSpellNames}
             characterClass={activeChar.className || ''}
           />
+
+          {castingSpell && (
+            <CastSpellModal
+              key={castingSpell.id}
+              spell={castingSpell}
+              onClose={() => setCastingSpell(null)}
+              currentSlots={currentSlots}
+              charLevel={charLevel}
+              spellAbilityKey={spellAbilityKey}
+              spellAbilityMod={spellAbilityMod}
+              spellAttackBonus={spellAttackBonus}
+              spellSaveDC={spellSaveDC}
+              onSpendSlot={spendSpellSlot}
+              onRoll={onRoll}
+              showToast={showToast}
+            />
+          )}
         </div>
       )}
 
