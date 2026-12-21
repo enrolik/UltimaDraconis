@@ -393,7 +393,7 @@ export default function TokenFrameVisual({
   imageScale = 1,
   imageX = 0,
   imageY = 0,
-  imageFit = 'cover',
+  imageFit = 'contain',
   disableImageTransition = false,
   allowBorderOnNone = false,
   isActiveTurn = false,

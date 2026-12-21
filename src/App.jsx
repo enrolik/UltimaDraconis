@@ -801,6 +801,7 @@ export default function App() {
         'tokenImageScale',
         'tokenImageX',
         'tokenImageY',
+        'tokenImageFit',
         'tokenShowName',
         'tokenShowHp'
       ]),
@@ -861,6 +862,7 @@ export default function App() {
                     tokenImageScale: latestChar.tokenImageScale ?? 1,
                     tokenImageX: latestChar.tokenImageX ?? 0,
                     tokenImageY: latestChar.tokenImageY ?? 0,
+                    tokenImageFit: latestChar.tokenImageFit || 'contain',
                     tokenShowName: latestChar.tokenShowName ?? true,
                     tokenShowHp: latestChar.tokenShowHp ?? true
                   });

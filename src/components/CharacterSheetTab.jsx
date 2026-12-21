@@ -22,6 +22,12 @@ import HeroSelectorModal from './HeroSelectorModal.jsx';
 import DiceFormulaText from './DiceFormulaText.jsx';
 import GrimoireModal from './GrimoireModal.jsx';
 import CastSpellModal from './CastSpellModal.jsx';
+import SorceryPointsPanel from './SorceryPointsPanel.jsx';
+import {
+  isSorcererClass,
+  getSorcererLevel,
+  getMaxSorceryPoints
+} from '../utils/spellCasting.js';
 
 const COIN_TYPES = [
   {
@@ -279,6 +285,13 @@ export default function CharacterSheetTab({
   const heroImageDragRef = useRef(null);
   const heroImageDraftRef = useRef(null);
   const heroWheelCommitRef = useRef(null);
+  const [imageEditTarget, setImageEditTarget] = useState('token');
+  const [isDraggingPortrait, setIsDraggingPortrait] = useState(false);
+  const [portraitDraft, setPortraitDraft] = useState(null);
+  const portraitPreviewRef = useRef(null);
+  const portraitDragRef = useRef(null);
+  const portraitDraftRef = useRef(null);
+  const portraitWheelCommitRef = useRef(null);
   const [isDraggingHeaderBg, setIsDraggingHeaderBg] = useState(false);
   const [headerBgDraft, setHeaderBgDraft] = useState(null);
   const headerBgPreviewRef = useRef(null);
@@ -370,8 +383,8 @@ export default function CharacterSheetTab({
       const basePx = dragInfo.sizePx || 112;
       const dxPct = Math.round(((clientX - dragInfo.startX) / basePx) * 100);
       const dyPct = Math.round(((clientY - dragInfo.startY) / basePx) * 100);
-      const nextX = Math.max(-60, Math.min(60, dragInfo.origX + dxPct));
-      const nextY = Math.max(-60, Math.min(60, dragInfo.origY + dyPct));
+      const nextX = Math.max(-80, Math.min(80, dragInfo.origX + dxPct));
+      const nextY = Math.max(-80, Math.min(80, dragInfo.origY + dyPct));
       const nextDraft = { ...(heroImageDraftRef.current || {}), x: nextX, y: nextY };
       heroImageDraftRef.current = nextDraft;
       setHeroImageDraft(nextDraft);
@@ -413,7 +426,7 @@ export default function CharacterSheetTab({
       const step = e.deltaY < 0 ? 0.08 : -0.08;
       const baseScale =
         heroImageDraftRef.current?.scale ?? activeCharRef.current?.tokenImageScale ?? 1;
-      const nextScale = Math.max(0.55, Math.min(2.6, Number((baseScale + step).toFixed(2))));
+      const nextScale = Math.max(0.5, Math.min(4, Number((baseScale + step).toFixed(2))));
       const nextDraft = { ...(heroImageDraftRef.current || {}), scale: nextScale };
       heroImageDraftRef.current = nextDraft;
       setHeroImageDraft(nextDraft);
@@ -437,6 +450,87 @@ export default function CharacterSheetTab({
     el.addEventListener('wheel', handleNativeWheel, { passive: false });
     return () => {
       el.removeEventListener('wheel', handleNativeWheel);
+    };
+  }, [tokenSettingsOpen, hasHeroAvatar]);
+
+  useEffect(() => {
+    if (!isDraggingPortrait) return;
+    const handleMove = (e) => {
+      const dragInfo = portraitDragRef.current;
+      if (!dragInfo) return;
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      const basePx = dragInfo.sizePx || 112;
+      const dxPct = Math.round(((clientX - dragInfo.startX) / basePx) * 100);
+      const dyPct = Math.round(((clientY - dragInfo.startY) / basePx) * 100);
+      const nextX = Math.max(-80, Math.min(80, dragInfo.origX + dxPct));
+      const nextY = Math.max(-80, Math.min(80, dragInfo.origY + dyPct));
+      const nextDraft = { ...(portraitDraftRef.current || {}), x: nextX, y: nextY };
+      portraitDraftRef.current = nextDraft;
+      setPortraitDraft(nextDraft);
+    };
+    const handleUp = () => {
+      const committed = portraitDraftRef.current;
+      portraitDragRef.current = null;
+      setIsDraggingPortrait(false);
+      if (committed && (typeof committed.x === 'number' || typeof committed.y === 'number')) {
+        const patch = {};
+        if (typeof committed.x === 'number') patch.portraitImageX = committed.x;
+        if (typeof committed.y === 'number') patch.portraitImageY = committed.y;
+        const remaining =
+          typeof committed.scale === 'number' ? { scale: committed.scale } : null;
+        portraitDraftRef.current = remaining;
+        setPortraitDraft(remaining);
+        onUpdateCharRef.current?.(patch);
+      }
+    };
+    window.addEventListener('mousemove', handleMove);
+    window.addEventListener('mouseup', handleUp);
+    window.addEventListener('touchmove', handleMove, { passive: true });
+    window.addEventListener('touchend', handleUp);
+    return () => {
+      window.removeEventListener('mousemove', handleMove);
+      window.removeEventListener('mouseup', handleUp);
+      window.removeEventListener('touchmove', handleMove);
+      window.removeEventListener('touchend', handleUp);
+    };
+  }, [isDraggingPortrait]);
+
+  useEffect(() => {
+    const el = portraitPreviewRef.current;
+    if (!el || !tokenSettingsOpen || !hasHeroAvatar) return;
+    const handleNativeWheel = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setImageEditTarget('portrait');
+      const step = e.deltaY < 0 ? 0.08 : -0.08;
+      const baseScale =
+        portraitDraftRef.current?.scale ?? activeCharRef.current?.portraitImageScale ?? 1;
+      const nextScale = Math.max(0.5, Math.min(4, Number((baseScale + step).toFixed(2))));
+      const nextDraft = { ...(portraitDraftRef.current || {}), scale: nextScale };
+      portraitDraftRef.current = nextDraft;
+      setPortraitDraft(nextDraft);
+
+      if (portraitWheelCommitRef.current) clearTimeout(portraitWheelCommitRef.current);
+      portraitWheelCommitRef.current = setTimeout(() => {
+        const latestScale = portraitDraftRef.current?.scale;
+        if (typeof latestScale === 'number') {
+          const remaining = portraitDraftRef.current
+            ? { ...portraitDraftRef.current }
+            : null;
+          if (remaining) delete remaining.scale;
+          const clean =
+            remaining && Object.keys(remaining).length > 0 ? remaining : null;
+          portraitDraftRef.current = clean;
+          setPortraitDraft(clean);
+          onUpdateCharRef.current?.({ portraitImageScale: latestScale });
+        }
+      }, 180);
+    };
+    el.addEventListener('wheel', handleNativeWheel, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', handleNativeWheel);
+      if (portraitWheelCommitRef.current) clearTimeout(portraitWheelCommitRef.current);
     };
   }, [tokenSettingsOpen, hasHeroAvatar]);
 
@@ -598,6 +692,14 @@ export default function CharacterSheetTab({
     Math.min(charLevel, activeChar.hitDiceCurrent ?? charLevel)
   );
   const conMod = getModifier(activeChar.stats?.con);
+  const isSorcerer = isSorcererClass(activeChar.className);
+  const sorcererLevel = getSorcererLevel(activeChar.className, charLevel);
+  const sorceryPointsMax = getMaxSorceryPoints(activeChar.className, charLevel);
+  const sorceryPointsUsed = Math.max(
+    0,
+    Math.min(sorceryPointsMax, Number(activeChar.sorceryPointsUsed) || 0)
+  );
+  const sorceryPointsRemaining = Math.max(0, sorceryPointsMax - sorceryPointsUsed);
   const xpInfo = getXpProgressInfo(charLevel, activeChar.xp);
 
   const applyCharacterLevelChange = (nextRawLevel, customXpOverride = null) => {
@@ -671,12 +773,27 @@ export default function CharacterSheetTab({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const dataUrl = await compressImageFile(file, 256, 0.8);
-      await onUpdateChar({ avatar: dataUrl });
-      showToast('Аватар токена обновлён!');
+      const dataUrl = await compressImageFile(file, 512, 0.82);
+      heroImageDraftRef.current = null;
+      setHeroImageDraft(null);
+      portraitDraftRef.current = null;
+      setPortraitDraft(null);
+      await onUpdateChar({
+        avatar: dataUrl,
+        tokenImageScale: 1,
+        tokenImageX: 0,
+        tokenImageY: 0,
+        tokenImageFit: 'contain',
+        portraitImageScale: 1,
+        portraitImageX: 0,
+        portraitImageY: 0,
+        portraitImageFit: 'contain'
+      });
+      showToast('Изображение загружено без обрезки! Настройте положение токена и портрета.');
     } catch {
       showToast('Не удалось загрузить изображение.');
     }
+    e.target.value = '';
   };
 
   const handleCustomFrameUpload = async (e) => {
@@ -983,13 +1100,15 @@ export default function CharacterSheetTab({
       hitDiceCurrent: charLevel,
       spellSlots: resetSlots,
       classResources: restoredResources,
+      ...(isSorcerer ? { sorceryPointsUsed: 0 } : {}),
       ...(exhaustionLevel > 0 ? { exhaustion: nextExhaustion } : {})
     });
     const exhSuffix = exhaustionLevel > 0 ? ' Снят 1 ур. истощения.' : '';
+    const spSuffix = isSorcerer && sorceryPointsMax > 0 ? ', единицы чародейства' : '';
     showToast(
       restoredCount > 0
-        ? `Долгий отдых завершён: хиты, кости хитов, ячейки и ресурсы класса (${restoredCount}) восстановлены!${exhSuffix}`
-        : `Долгий отдых завершён: хиты, кости хитов и ячейки заклинаний восстановлены!${exhSuffix}`
+        ? `Долгий отдых завершён: хиты, кости хитов, ячейки${spSuffix} и ресурсы класса (${restoredCount}) восстановлены!${exhSuffix}`
+        : `Долгий отдых завершён: хиты, кости хитов${spSuffix} и ячейки заклинаний восстановлены!${exhSuffix}`
     );
   };
 
@@ -1214,6 +1333,71 @@ export default function CharacterSheetTab({
     } else {
       showToast(`Нет свободных ячеек ${lvl} круга!`);
     }
+  };
+
+  const handleSetSorceryPointsUsed = (nextUsed) => {
+    const clamped = Math.max(0, Math.min(sorceryPointsMax, Number(nextUsed) || 0));
+    onUpdateChar({ sorceryPointsUsed: clamped });
+  };
+
+  const handleSpendSorceryPoints = (cost) => {
+    const amount = Math.max(0, Number(cost) || 0);
+    if (amount <= 0) return;
+    if (sorceryPointsRemaining < amount) {
+      showToast('Недостаточно единиц чародейства!');
+      return;
+    }
+    onUpdateChar({ sorceryPointsUsed: Math.min(sorceryPointsMax, sorceryPointsUsed + amount) });
+  };
+
+  const handleCreateSorcerySlot = (lvl, cost) => {
+    if (sorceryPointsRemaining < cost) {
+      showToast(`Нужно ${cost} ед. чародейства!`);
+      return;
+    }
+    const slot = currentSlots[lvl] || { max: 0, used: 0 };
+    const curUsed = Number(slot.used) || 0;
+    const curMax = Number(slot.max) || 0;
+    const nextSlot =
+      curUsed > 0
+        ? { ...slot, used: curUsed - 1 }
+        : { max: Math.min(9, curMax + 1), used: 0 };
+    onUpdateChar({
+      sorceryPointsUsed: Math.min(sorceryPointsMax, sorceryPointsUsed + cost),
+      spellSlots: {
+        ...currentSlots,
+        [lvl]: nextSlot
+      }
+    });
+    showToast(`Создана ячейка ${lvl} круга за ${cost} ед. чародейства!`);
+  };
+
+  const handleConvertSlotToPoints = (lvl) => {
+    const slot = currentSlots[lvl] || { max: 0, used: 0 };
+    const free = (Number(slot.max) || 0) - (Number(slot.used) || 0);
+    if (free <= 0) {
+      showToast(`Нет свободных ячеек ${lvl} круга.`);
+      return;
+    }
+    const gained = Math.min(lvl, sorceryPointsUsed);
+    onUpdateChar({
+      spellSlots: {
+        ...currentSlots,
+        [lvl]: { ...slot, used: (Number(slot.used) || 0) + 1 }
+      },
+      sorceryPointsUsed: Math.max(0, sorceryPointsUsed - lvl)
+    });
+    showToast(`Ячейка ${lvl} круга обращена в +${gained} ед. чародейства.`);
+  };
+
+  const handleToggleSpellFreeCast = (spellId, nextVal) => {
+    const updatedSpells = spellsList.map((s) =>
+      s.id === spellId ? { ...s, castFreeByDefault: Boolean(nextVal) } : s
+    );
+    onUpdateChar({ spells: updatedSpells });
+    setCastingSpell((prev) =>
+      prev && prev.id === spellId ? { ...prev, castFreeByDefault: Boolean(nextVal) } : prev
+    );
   };
 
   const handleCastSpell = (sp) => {
@@ -1444,6 +1628,7 @@ export default function CharacterSheetTab({
                           <div
                             ref={heroPreviewRef}
                             onMouseDown={(e) => {
+                              setImageEditTarget('token');
                               if (!activeChar.avatar) return;
                               e.preventDefault();
                               heroImageDragRef.current = {
@@ -1456,6 +1641,7 @@ export default function CharacterSheetTab({
                               setIsDraggingHeroImage(true);
                             }}
                             onTouchStart={(e) => {
+                              setImageEditTarget('token');
                               if (!activeChar.avatar || !e.touches?.[0]) return;
                               heroImageDragRef.current = {
                                 startX: e.touches[0].clientX,
@@ -1468,15 +1654,19 @@ export default function CharacterSheetTab({
                             }}
                             title={
                               activeChar.avatar
-                                ? 'Перетаскивайте портрет мышкой и крутите колёсико для масштаба'
+                                ? 'Настройка токена: двигайте мышкой и крутите колёсико'
                                 : 'Загрузите портрет героя в листе персонажа'
                             }
-                            className={`w-36 h-36 flex items-center justify-center select-none ${
+                            className={`w-36 h-36 rounded-full flex items-center justify-center select-none transition-shadow ${
+                              imageEditTarget === 'token'
+                                ? 'ring-2 ring-amber-400/75 ring-offset-2 ring-offset-slate-950'
+                                : 'opacity-85 hover:opacity-100'
+                            } ${
                               activeChar.avatar
                                 ? isDraggingHeroImage
                                   ? 'cursor-grabbing'
                                   : 'cursor-grab'
-                                : ''
+                                : 'cursor-pointer'
                             }`}
                           >
                             <TokenFrameVisual
@@ -1489,6 +1679,7 @@ export default function CharacterSheetTab({
                               imageScale={heroImageDraft?.scale ?? activeChar.tokenImageScale ?? 1}
                               imageX={heroImageDraft?.x ?? activeChar.tokenImageX ?? 0}
                               imageY={heroImageDraft?.y ?? activeChar.tokenImageY ?? 0}
+                              imageFit={activeChar.tokenImageFit || 'contain'}
                               disableImageTransition={isDraggingHeroImage}
                               showHpBar={activeChar.tokenShowHp ?? true}
                               hpPct={Math.max(
@@ -1499,114 +1690,321 @@ export default function CharacterSheetTab({
                               initialsClass="text-xl"
                             />
                           </div>
-                          <span className="text-[10px] font-semibold text-amber-300/80 mt-2">
+                          <button
+                            type="button"
+                            onClick={() => setImageEditTarget('token')}
+                            className={`text-[10px] font-semibold mt-2 transition-colors ${
+                              imageEditTarget === 'token'
+                                ? 'text-amber-300'
+                                : 'text-slate-400 hover:text-amber-200'
+                            }`}
+                          >
                             Токен на столе
-                          </span>
+                          </button>
                         </div>
 
-                        {/* Matching square header portrait preview */}
+                        {/* Matching square header portrait preview (independent controls + uncropped default) */}
                         <div className="flex flex-col items-center shrink-0">
-                          <div className="w-24 h-24 rounded-2xl bg-slate-900 border-2 border-amber-500/55 overflow-hidden shadow-inner flex items-center justify-center">
+                          <div
+                            ref={portraitPreviewRef}
+                            onMouseDown={(e) => {
+                              setImageEditTarget('portrait');
+                              if (!activeChar.avatar) return;
+                              e.preventDefault();
+                              portraitDragRef.current = {
+                                startX: e.clientX,
+                                startY: e.clientY,
+                                origX: portraitDraft?.x ?? activeChar.portraitImageX ?? 0,
+                                origY: portraitDraft?.y ?? activeChar.portraitImageY ?? 0,
+                                sizePx: e.currentTarget.clientWidth || 104
+                              };
+                              setIsDraggingPortrait(true);
+                            }}
+                            onTouchStart={(e) => {
+                              setImageEditTarget('portrait');
+                              if (!activeChar.avatar || !e.touches?.[0]) return;
+                              portraitDragRef.current = {
+                                startX: e.touches[0].clientX,
+                                startY: e.touches[0].clientY,
+                                origX: portraitDraft?.x ?? activeChar.portraitImageX ?? 0,
+                                origY: portraitDraft?.y ?? activeChar.portraitImageY ?? 0,
+                                sizePx: e.currentTarget.clientWidth || 104
+                              };
+                              setIsDraggingPortrait(true);
+                            }}
+                            title="Настройка портрета в листе: двигайте мышкой и крутите колёсико"
+                            className={`w-28 h-28 rounded-2xl bg-slate-900 border-2 border-amber-500/55 overflow-hidden shadow-inner flex items-center justify-center select-none transition-all ${
+                              imageEditTarget === 'portrait'
+                                ? 'ring-2 ring-amber-400/80 ring-offset-2 ring-offset-slate-950'
+                                : 'opacity-85 hover:opacity-100'
+                            } ${
+                              activeChar.avatar
+                                ? isDraggingPortrait
+                                  ? 'cursor-grabbing'
+                                  : 'cursor-grab'
+                                : 'cursor-pointer'
+                            }`}
+                          >
                             {activeChar.avatar ? (
                               <img
                                 src={activeChar.avatar}
                                 alt={activeChar.name || 'Портрет'}
                                 draggable={false}
                                 style={{
-                                  transform: `translate(${Number(heroImageDraft?.x ?? activeChar.tokenImageX ?? 0)}%, ${Number(heroImageDraft?.y ?? activeChar.tokenImageY ?? 0)}%) scale(${Number(heroImageDraft?.scale ?? activeChar.tokenImageScale ?? 1)})`,
+                                  transform: `translate(${Number(portraitDraft?.x ?? activeChar.portraitImageX ?? 0)}%, ${Number(portraitDraft?.y ?? activeChar.portraitImageY ?? 0)}%) scale(${Number(portraitDraft?.scale ?? activeChar.portraitImageScale ?? 1)})`,
                                   transformOrigin: 'center center'
                                 }}
-                                className={`w-full h-full object-cover select-none pointer-events-none ${
-                                  isDraggingHeroImage ? '' : 'transition-transform duration-150'
+                                className={`w-full h-full ${
+                                  (activeChar.portraitImageFit || 'contain') === 'cover'
+                                    ? 'object-cover'
+                                    : 'object-contain'
+                                } select-none pointer-events-none ${
+                                  isDraggingPortrait ? '' : 'transition-transform duration-150'
                                 }`}
                               />
                             ) : (
                               <Shield className="w-10 h-10 text-amber-500/40" />
                             )}
                           </div>
-                          <span className="text-[10px] font-semibold text-slate-400 mt-2">
+                          <button
+                            type="button"
+                            onClick={() => setImageEditTarget('portrait')}
+                            className={`text-[10px] font-semibold mt-2 transition-colors ${
+                              imageEditTarget === 'portrait'
+                                ? 'text-amber-300'
+                                : 'text-slate-400 hover:text-amber-200'
+                            }`}
+                          >
                             Портрет в листе
-                          </span>
+                          </button>
                         </div>
                       </div>
                       <span className="relative z-10 text-[10px] text-slate-400 mt-1 text-center">
                         {activeChar.avatar
-                          ? 'Двигайте портрет мышкой и крутите колёсико — или настройте ползунками ниже'
-                          : 'Загрузите портрет героя в шапке листа персонажа'}
+                          ? 'Нажмите на токен или портрет, чтобы настроить их отдельно'
+                          : 'Загрузите картинку героя в шапке листа персонажа'}
                       </span>
                     </div>
 
-                    {/* Portrait position & zoom sliders right beneath the live preview */}
+                    {/* Separate position & zoom sliders for Token vs Sheet Portrait */}
                     <div className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                          Положение и масштаб портрета
-                        </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-lg p-0.5">
+                          <button
+                            type="button"
+                            onClick={() => setImageEditTarget('token')}
+                            className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-colors ${
+                              imageEditTarget === 'token'
+                                ? 'bg-amber-500/25 text-amber-200'
+                                : 'text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            Токен
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setImageEditTarget('portrait')}
+                            className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-colors ${
+                              imageEditTarget === 'portrait'
+                                ? 'bg-amber-500/25 text-amber-200'
+                                : 'text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            Портрет
+                          </button>
+                        </div>
                         <button
                           type="button"
                           onClick={() => {
-                            heroImageDraftRef.current = null;
-                            setHeroImageDraft(null);
-                            onUpdateChar({ tokenImageScale: 1, tokenImageX: 0, tokenImageY: 0 });
+                            if (imageEditTarget === 'portrait') {
+                              portraitDraftRef.current = null;
+                              setPortraitDraft(null);
+                              onUpdateChar({
+                                portraitImageScale: 1,
+                                portraitImageX: 0,
+                                portraitImageY: 0,
+                                portraitImageFit: 'contain'
+                              });
+                            } else {
+                              heroImageDraftRef.current = null;
+                              setHeroImageDraft(null);
+                              onUpdateChar({
+                                tokenImageScale: 1,
+                                tokenImageX: 0,
+                                tokenImageY: 0,
+                                tokenImageFit: 'contain'
+                              });
+                            }
                           }}
                           className="text-[11px] text-amber-400 hover:text-amber-300 flex items-center gap-1"
                         >
                           <RotateCcw className="w-3 h-3" /> Сброс
                         </button>
                       </div>
-                      <div className="space-y-2.5 text-[11px]">
-                        <div className="flex items-center gap-3">
-                          <span className="w-24 text-slate-400 shrink-0">Приближение</span>
-                          <input
-                            type="range"
-                            min={0.55}
-                            max={2.6}
-                            step={0.05}
-                            value={heroImageDraft?.scale ?? activeChar.tokenImageScale ?? 1}
-                            onChange={(e) =>
-                              onUpdateChar({ tokenImageScale: parseFloat(e.target.value) })
-                            }
-                            className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
-                          />
-                          <span className="w-11 text-right font-mono text-amber-300">
-                            {Number(heroImageDraft?.scale ?? activeChar.tokenImageScale ?? 1).toFixed(2)}×
-                          </span>
+
+                      {imageEditTarget === 'token' ? (
+                        <div className="space-y-2.5 text-[11px]">
+                          <div className="flex items-center justify-between gap-2 pb-1">
+                            <span className="text-slate-400">Отображение фото</span>
+                            <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-lg p-0.5">
+                              <button
+                                type="button"
+                                onClick={() => onUpdateChar({ tokenImageFit: 'contain' })}
+                                className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors ${
+                                  (activeChar.tokenImageFit || 'contain') === 'contain'
+                                    ? 'bg-amber-500/25 text-amber-200'
+                                    : 'text-slate-400 hover:text-slate-200'
+                                }`}
+                              >
+                                Целиком
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onUpdateChar({ tokenImageFit: 'cover' })}
+                                className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors ${
+                                  (activeChar.tokenImageFit || 'contain') === 'cover'
+                                    ? 'bg-amber-500/25 text-amber-200'
+                                    : 'text-slate-400 hover:text-slate-200'
+                                }`}
+                              >
+                                Заполнить
+                              </button>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="w-24 text-slate-400 shrink-0">Приближение</span>
+                            <input
+                              type="range"
+                              min={0.5}
+                              max={4}
+                              step={0.05}
+                              value={heroImageDraft?.scale ?? activeChar.tokenImageScale ?? 1}
+                              onChange={(e) =>
+                                onUpdateChar({ tokenImageScale: parseFloat(e.target.value) })
+                              }
+                              className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                            />
+                            <span className="w-11 text-right font-mono text-amber-300">
+                              {Number(heroImageDraft?.scale ?? activeChar.tokenImageScale ?? 1).toFixed(2)}×
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="w-24 text-slate-400 shrink-0">Сдвиг X</span>
+                            <input
+                              type="range"
+                              min={-80}
+                              max={80}
+                              step={1}
+                              value={heroImageDraft?.x ?? activeChar.tokenImageX ?? 0}
+                              onChange={(e) =>
+                                onUpdateChar({ tokenImageX: parseInt(e.target.value, 10) })
+                              }
+                              className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                            />
+                            <span className="w-11 text-right font-mono text-slate-300">
+                              {heroImageDraft?.x ?? activeChar.tokenImageX ?? 0}%
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="w-24 text-slate-400 shrink-0">Сдвиг Y</span>
+                            <input
+                              type="range"
+                              min={-80}
+                              max={80}
+                              step={1}
+                              value={heroImageDraft?.y ?? activeChar.tokenImageY ?? 0}
+                              onChange={(e) =>
+                                onUpdateChar({ tokenImageY: parseInt(e.target.value, 10) })
+                              }
+                              className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                            />
+                            <span className="w-11 text-right font-mono text-slate-300">
+                              {heroImageDraft?.y ?? activeChar.tokenImageY ?? 0}%
+                            </span>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-3">
-                          <span className="w-24 text-slate-400 shrink-0">Сдвиг X</span>
-                          <input
-                            type="range"
-                            min={-60}
-                            max={60}
-                            step={1}
-                            value={heroImageDraft?.x ?? activeChar.tokenImageX ?? 0}
-                            onChange={(e) =>
-                              onUpdateChar({ tokenImageX: parseInt(e.target.value, 10) })
-                            }
-                            className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
-                          />
-                          <span className="w-11 text-right font-mono text-slate-300">
-                            {heroImageDraft?.x ?? activeChar.tokenImageX ?? 0}%
-                          </span>
+                      ) : (
+                        <div className="space-y-2.5 text-[11px]">
+                          <div className="flex items-center justify-between gap-2 pb-1">
+                            <span className="text-slate-400">Отображение фото</span>
+                            <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-lg p-0.5">
+                              <button
+                                type="button"
+                                onClick={() => onUpdateChar({ portraitImageFit: 'contain' })}
+                                className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors ${
+                                  (activeChar.portraitImageFit || 'contain') === 'contain'
+                                    ? 'bg-amber-500/25 text-amber-200'
+                                    : 'text-slate-400 hover:text-slate-200'
+                                }`}
+                              >
+                                Целиком
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onUpdateChar({ portraitImageFit: 'cover' })}
+                                className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors ${
+                                  (activeChar.portraitImageFit || 'contain') === 'cover'
+                                    ? 'bg-amber-500/25 text-amber-200'
+                                    : 'text-slate-400 hover:text-slate-200'
+                                }`}
+                              >
+                                Заполнить
+                              </button>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="w-24 text-slate-400 shrink-0">Приближение</span>
+                            <input
+                              type="range"
+                              min={0.5}
+                              max={4}
+                              step={0.05}
+                              value={portraitDraft?.scale ?? activeChar.portraitImageScale ?? 1}
+                              onChange={(e) =>
+                                onUpdateChar({ portraitImageScale: parseFloat(e.target.value) })
+                              }
+                              className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                            />
+                            <span className="w-11 text-right font-mono text-amber-300">
+                              {Number(portraitDraft?.scale ?? activeChar.portraitImageScale ?? 1).toFixed(2)}×
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="w-24 text-slate-400 shrink-0">Сдвиг X</span>
+                            <input
+                              type="range"
+                              min={-80}
+                              max={80}
+                              step={1}
+                              value={portraitDraft?.x ?? activeChar.portraitImageX ?? 0}
+                              onChange={(e) =>
+                                onUpdateChar({ portraitImageX: parseInt(e.target.value, 10) })
+                              }
+                              className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                            />
+                            <span className="w-11 text-right font-mono text-slate-300">
+                              {portraitDraft?.x ?? activeChar.portraitImageX ?? 0}%
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="w-24 text-slate-400 shrink-0">Сдвиг Y</span>
+                            <input
+                              type="range"
+                              min={-80}
+                              max={80}
+                              step={1}
+                              value={portraitDraft?.y ?? activeChar.portraitImageY ?? 0}
+                              onChange={(e) =>
+                                onUpdateChar({ portraitImageY: parseInt(e.target.value, 10) })
+                              }
+                              className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                            />
+                            <span className="w-11 text-right font-mono text-slate-300">
+                              {portraitDraft?.y ?? activeChar.portraitImageY ?? 0}%
+                            </span>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-3">
-                          <span className="w-24 text-slate-400 shrink-0">Сдвиг Y</span>
-                          <input
-                            type="range"
-                            min={-60}
-                            max={60}
-                            step={1}
-                            value={heroImageDraft?.y ?? activeChar.tokenImageY ?? 0}
-                            onChange={(e) =>
-                              onUpdateChar({ tokenImageY: parseInt(e.target.value, 10) })
-                            }
-                            className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
-                          />
-                          <span className="w-11 text-right font-mono text-slate-300">
-                            {heroImageDraft?.y ?? activeChar.tokenImageY ?? 0}%
-                          </span>
-                        </div>
-                      </div>
+                      )}
                     </div>
 
                     {/* Display toggles */}
@@ -1677,6 +2075,7 @@ export default function CharacterSheetTab({
                                   imageScale={activeChar.tokenImageScale ?? 1}
                                   imageX={activeChar.tokenImageX ?? 0}
                                   imageY={activeChar.tokenImageY ?? 0}
+                                  imageFit={activeChar.tokenImageFit || 'contain'}
                                   compact
                                   initialsClass="text-[9px]"
                                 />
@@ -2214,10 +2613,14 @@ export default function CharacterSheetTab({
                       src={activeChar.avatar}
                       alt={activeChar.name}
                       style={{
-                        transform: `translate(${Number(heroImageDraft?.x ?? activeChar.tokenImageX ?? 0)}%, ${Number(heroImageDraft?.y ?? activeChar.tokenImageY ?? 0)}%) scale(${Number(heroImageDraft?.scale ?? activeChar.tokenImageScale ?? 1)})`,
+                        transform: `translate(${Number(portraitDraft?.x ?? activeChar.portraitImageX ?? 0)}%, ${Number(portraitDraft?.y ?? activeChar.portraitImageY ?? 0)}%) scale(${Number(portraitDraft?.scale ?? activeChar.portraitImageScale ?? 1)})`,
                         transformOrigin: 'center center'
                       }}
-                      className="w-full h-full object-cover select-none"
+                      className={`w-full h-full ${
+                        (activeChar.portraitImageFit || 'contain') === 'cover'
+                          ? 'object-cover'
+                          : 'object-contain'
+                      } select-none`}
                     />
                   ) : (
                     <Shield className="w-10 h-10 text-amber-500/40" />
@@ -2226,15 +2629,18 @@ export default function CharacterSheetTab({
                 <div className="absolute inset-0 bg-black/65 opacity-0 group-hover:opacity-100 transition-opacity rounded-2xl flex flex-col items-center justify-center gap-1 p-1.5">
                   <label className="w-full py-1 rounded-lg hover:bg-amber-500/20 flex items-center justify-center gap-1 cursor-pointer text-[10px] font-serif font-semibold text-amber-300 transition-colors">
                     <Upload className="w-3.5 h-3.5 shrink-0" />
-                    <span>Токен</span>
+                    <span>Фото</span>
                     <input type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
                   </label>
                   {activeChar.avatar && (
                     <button
                       type="button"
-                      onClick={() => setTokenSettingsOpen(true)}
+                      onClick={() => {
+                        setImageEditTarget('portrait');
+                        setTokenSettingsOpen(true);
+                      }}
                       className="w-full py-1 rounded-lg hover:bg-slate-700/60 flex items-center justify-center gap-1 text-[10px] font-serif font-semibold text-slate-200 transition-colors"
-                      title="Настроить положение и масштаб фото"
+                      title="Настроить положение и масштаб портрета"
                     >
                       <Move className="w-3 h-3 shrink-0" />
                       <span>Позиция</span>
@@ -2720,6 +3126,18 @@ export default function CharacterSheetTab({
             </div>
           </div>
 
+          {isSorcerer && (
+            <SorceryPointsPanel
+              sorcererLevel={sorcererLevel}
+              maxPoints={sorceryPointsMax}
+              usedPoints={sorceryPointsUsed}
+              currentSlots={currentSlots}
+              onSetUsedPoints={handleSetSorceryPointsUsed}
+              onCreateSlot={handleCreateSorcerySlot}
+              onConvertSlotToPoints={handleConvertSlotToPoints}
+            />
+          )}
+
           <div className="ud-ornate bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <h4 className="text-xs font-bold uppercase tracking-wider text-purple-300 flex items-center gap-2">
@@ -3014,6 +3432,14 @@ export default function CharacterSheetTab({
                                   Р
                                 </span>
                               )}
+                              {sp.castFreeByDefault && lvl > 0 && (
+                                <span
+                                  className="px-1.5 py-0.2 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-semibold"
+                                  title="Сотворяется без траты ячеек (классовая способность / черта)"
+                                >
+                                  Способ.
+                                </span>
+                              )}
                             </h5>
                             <span className="text-[11px] text-slate-400">
                               {lvl === 0 ? 'Заговор' : `${lvl} круг`} • {sp.school}
@@ -3104,7 +3530,14 @@ export default function CharacterSheetTab({
               spellAbilityMod={spellAbilityMod}
               spellAttackBonus={spellAttackBonus}
               spellSaveDC={spellSaveDC}
+              isSorcerer={isSorcerer}
+              sorcererLevel={sorcererLevel}
+              sorceryPointsMax={sorceryPointsMax}
+              sorceryPointsRemaining={sorceryPointsRemaining}
               onSpendSlot={spendSpellSlot}
+              onSpendSorceryPoints={handleSpendSorceryPoints}
+              onCreateSorcerySlot={handleCreateSorcerySlot}
+              onToggleSpellFreeCast={handleToggleSpellFreeCast}
               onRoll={onRoll}
               showToast={showToast}
             />

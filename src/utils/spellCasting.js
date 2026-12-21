@@ -6,6 +6,111 @@ const normalizeName = (str) =>
     .toLowerCase()
     .replace(/ё/g, 'е');
 
+// Таблица «Гибкого сотворения заклинаний» (PHB, Чародей)
+export const SORCERY_SLOT_COSTS = {
+  1: 2,
+  2: 3,
+  3: 5,
+  4: 6,
+  5: 7
+};
+
+// Официальные варианты Метамагии PHB (D&D 5e)
+export const METAMAGIC_OPTIONS = [
+  {
+    id: 'careful',
+    name: 'Осторожное',
+    cost: 1,
+    short: 'Автоуспех спасбр. союзникам',
+    desc: 'Выбранные существа (до мод. ХАР) автоматически проходят спасбросок.'
+  },
+  {
+    id: 'distant',
+    name: 'Далёкое',
+    cost: 1,
+    short: 'Дист. ×2 (касание → 30 фт.)',
+    desc: 'Удваивает дистанцию заклинания; заклинания с касанием получают дистанцию 30 фт.'
+  },
+  {
+    id: 'empowered',
+    name: 'Усиленное',
+    cost: 1,
+    stackable: true,
+    short: 'Переброс костей урона',
+    desc: 'Можно перебросить до мод. ХАР костей урона (можно сочетать с другой метамагией).'
+  },
+  {
+    id: 'extended',
+    name: 'Продлённое',
+    cost: 1,
+    short: 'Длительность ×2 (до 24 ч.)',
+    desc: 'Удваивает длительность заклинания (от 1 мин. до максимума 24 часа).'
+  },
+  {
+    id: 'heightened',
+    name: 'Повышенное',
+    cost: 3,
+    short: 'Помеха цели на 1-й спасбр.',
+    desc: 'Одно существо получает помеху на свой первый спасбросок против заклинания.'
+  },
+  {
+    id: 'quickened',
+    name: 'Ускоренное',
+    cost: 2,
+    short: 'Действие → бонусное',
+    desc: 'Меняет время накладывания с «1 действие» на «1 бонусное действие».'
+  },
+  {
+    id: 'subtle',
+    name: 'Скрытное',
+    cost: 1,
+    short: 'Без В и С компонентов',
+    desc: 'Сотворяется без вербального и соматического компонентов.'
+  },
+  {
+    id: 'twinned',
+    name: 'Удвоенное',
+    cost: null,
+    short: '2-я цель (= круг, мин. 1)',
+    desc: 'Нацеливает на второе существо в пределах дистанции (не работает на «На себя» и заклинания с несколькими целями).'
+  }
+];
+
+export const isSorcererClass = (className) => {
+  const norm = normalizeName(className);
+  return norm.includes('чароде') || norm.includes('sorcerer');
+};
+
+export const getSorcererLevel = (className, charLevel = 1) => {
+  const norm = normalizeName(className);
+  if (!isSorcererClass(norm)) return 0;
+  // Поддержка мультикласса в формате «Чародей 5 / Колдун 2»
+  const match = norm.match(/(?:чароде[йяею]|sorcerer)\s*(\d{1,2})/);
+  if (match) {
+    return Math.max(1, Math.min(20, parseInt(match[1], 10)));
+  }
+  return Math.max(1, Math.min(20, Number(charLevel) || 1));
+};
+
+export const getMaxSorceryPoints = (className, charLevel = 1) => {
+  const sorcLvl = getSorcererLevel(className, charLevel);
+  return sorcLvl >= 2 ? sorcLvl : 0;
+};
+
+export const getMetamagicCost = (optionId, castLevel = 0) => {
+  const opt = METAMAGIC_OPTIONS.find((m) => m.id === optionId);
+  if (!opt) return 0;
+  if (optionId === 'twinned') {
+    return Math.max(1, Number(castLevel) || 0);
+  }
+  return opt.cost || 1;
+};
+
+export const isSelfRangeSpell = (rangeStr) => {
+  const norm = normalizeName(rangeStr);
+  return norm.startsWith('на себя') || norm.startsWith('себя') || norm.startsWith('self');
+};
+
 export const parseSingleDiceFormula = (raw) => {
   const clean = String(raw || '')
     .replace(/\s+/g, '')

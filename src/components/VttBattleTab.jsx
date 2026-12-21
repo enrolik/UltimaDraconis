@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { db, appId } from '../firebase.js';
 import {
+  ABILITIES,
   AOE_COLORS,
   TOKEN_BORDER_COLORS,
   TOKEN_CONDITIONS,
@@ -26,10 +27,19 @@ import {
   hasAnyWeatherEnabled,
   clearAllWeatherConfig
 } from '../constants/weather.js';
-import { compressImageFile, formatMod, getModifier, generateCode, createUniqueId, getNowTimestamp, rollSingleDie, getBreakdownSegmentStyle } from '../utils/dndHelpers.js';
+import { compressImageFile, formatMod, getModifier, getProficiencyBonus, generateCode, createUniqueId, getNowTimestamp, rollSingleDie, getBreakdownSegmentStyle } from '../utils/dndHelpers.js';
 import VttWeatherGpuOverlay from './VttWeatherGpuOverlay.jsx';
 import VttWeatherControls from './VttWeatherControls.jsx';
 import TokenFrameVisual from './TokenFrameVisual.jsx';
+import DiceFormulaText from './DiceFormulaText.jsx';
+import SpiritualWeaponVisual from './SpiritualWeaponVisual.jsx';
+import {
+  SPIRITUAL_WEAPON_FORMS,
+  SPIRITUAL_WEAPON_COLORS,
+  getSpiritualWeaponColorMeta,
+  getSpiritualWeaponDamageDice
+} from '../constants/spiritualWeapon.js';
+import SpiritualWeaponModal from './SpiritualWeaponModal.jsx';
 
 function WispToolIcon({ className = 'w-3.5 h-3.5' }) {
   return (
@@ -85,6 +95,104 @@ function hexToRgba(hex, alpha = 1) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+function buildMonsterStatblockSnapshot(monster) {
+  if (!monster) return null;
+  const rawStats = monster.stats || {};
+  return {
+    creatureType: monster.creatureType || monster.type || 'Существо',
+    size: monster.size || 'Средний',
+    cr: monster.cr || '1/4',
+    hpFormula: monster.hpFormula || '',
+    speed: monster.speed || '30 фт.',
+    stats: {
+      str: Number(rawStats.str ?? 10),
+      dex: Number(rawStats.dex ?? 10),
+      con: Number(rawStats.con ?? 10),
+      int: Number(rawStats.int ?? 10),
+      wis: Number(rawStats.wis ?? 10),
+      cha: Number(rawStats.cha ?? 10)
+    },
+    skills: monster.skills || '',
+    resistances: monster.resistances || '',
+    senses: monster.senses || '',
+    languages: monster.languages || '',
+    traits: monster.traits || '',
+    actions: Array.isArray(monster.actions)
+      ? monster.actions.map((act, idx) => ({
+          id: act?.id || `act_${idx}`,
+          name: act?.name || 'Действие',
+          bonus: act?.bonus || '',
+          damage: act?.damage || '',
+          desc: act?.desc || ''
+        }))
+      : []
+  };
+}
+
+function findNearestFreeTile({
+  originX,
+  originY,
+  sizeCells = 1,
+  existingTokens = [],
+  gridSize = 50,
+  offsetX = 0,
+  offsetY = 0,
+  maxRing = 16
+}) {
+  const gs = Math.max(10, Number(gridSize) || 50);
+  const szCells = Math.max(1, Number(sizeCells) || 1);
+  const baseCol = Math.max(0, Math.round((Number(originX || 0) - offsetX) / gs));
+  const baseRow = Math.max(0, Math.round((Number(originY || 0) - offsetY) / gs));
+  const pad = gs * 0.12;
+
+  const isRectFree = (cx, cy) => {
+    const cRight = cx + gs * szCells;
+    const cBottom = cy + gs * szCells;
+    return !existingTokens.some((t) => {
+      const tx = Number(t?.x) || 0;
+      const ty = Number(t?.y) || 0;
+      const tSize = gs * Math.max(1, Number(t?.size) || 1);
+      const tRight = tx + tSize;
+      const tBottom = ty + tSize;
+      return (
+        cx + pad < tRight &&
+        cRight - pad > tx &&
+        cy + pad < tBottom &&
+        cBottom - pad > ty
+      );
+    });
+  };
+
+  const startX = baseCol * gs + offsetX;
+  const startY = baseRow * gs + offsetY;
+  if (isRectFree(startX, startY)) {
+    return { x: Math.round(startX), y: Math.round(startY) };
+  }
+
+  for (let ring = 1; ring <= maxRing; ring++) {
+    const candidates = [];
+    for (let dc = -ring; dc <= ring; dc++) {
+      for (let dr = -ring; dr <= ring; dr++) {
+        if (Math.max(Math.abs(dc), Math.abs(dr)) !== ring) continue;
+        const col = baseCol + dc;
+        const row = baseRow + dr;
+        if (col < 0 || row < 0) continue;
+        candidates.push({ col, row, distSq: dc * dc + dr * dr });
+      }
+    }
+    candidates.sort((a, b) => a.distSq - b.distSq || a.row - b.row || a.col - b.col);
+    for (const c of candidates) {
+      const cx = c.col * gs + offsetX;
+      const cy = c.row * gs + offsetY;
+      if (isRectFree(cx, cy)) {
+        return { x: Math.round(cx), y: Math.round(cy) };
+      }
+    }
+  }
+
+  return { x: Math.round(startX), y: Math.round(startY) };
+}
+
 export default function VttBattleTab({
   user,
   effectiveUid,
@@ -100,7 +208,8 @@ export default function VttBattleTab({
   allRoomsList,
   tokens,
   roomLogs,
-  showToast
+  showToast,
+  onRoll
 }) {
   const actorUid = effectiveUid || user?.uid || '';
   const isOwnedByActor = (ownerId) =>
@@ -718,7 +827,7 @@ export default function VttBattleTab({
     tokenImageScale: 1,
     tokenImageX: 0,
     tokenImageY: 0,
-    tokenImageFit: 'cover',
+    tokenImageFit: 'contain',
     size: 1,
     hp: 7,
     ac: 15,
@@ -749,6 +858,8 @@ export default function VttBattleTab({
   const isPaintingPuddlesRef = useRef(false);
   const lastPuddlePaintPointRef = useRef(null);
   const [enemyModalOpen, setEnemyModalOpen] = useState(false);
+  const [spiritualWeaponModalOpen, setSpiritualWeaponModalOpen] = useState(false);
+  const [swAnimTick, setSwAnimTick] = useState(getNowTimestamp);
   const [queuePopoverPos, setQueuePopoverPos] = useState({ bottom: 96, left: 0 });
   const [nowTick, setNowTick] = useState(getNowTimestamp);
   const [mapImageBoundsEntry, setMapImageBoundsEntry] = useState(null);
@@ -815,8 +926,8 @@ export default function VttBattleTab({
       const dyPct = Math.round(((clientY - dragInfo.startY) / basePx) * 100);
       setEnemyForm((prev) => ({
         ...prev,
-        tokenImageX: Math.max(-60, Math.min(60, dragInfo.origX + dxPct)),
-        tokenImageY: Math.max(-60, Math.min(60, dragInfo.origY + dyPct))
+        tokenImageX: Math.max(-80, Math.min(80, dragInfo.origX + dxPct)),
+        tokenImageY: Math.max(-80, Math.min(80, dragInfo.origY + dyPct))
       }));
     };
     const handleUp = () => {
@@ -846,8 +957,8 @@ export default function VttBattleTab({
       setEnemyForm((prev) => ({
         ...prev,
         tokenImageScale: Math.max(
-          0.55,
-          Math.min(2.6, Number(((prev.tokenImageScale ?? 1) + step).toFixed(2)))
+          0.5,
+          Math.min(4, Number(((prev.tokenImageScale ?? 1) + step).toFixed(2)))
         )
       }));
     };
@@ -1331,6 +1442,7 @@ export default function VttBattleTab({
     if (!el || !roomCode || !hasRoomData) return;
 
     const handleNativeWheel = (e) => {
+      if (e.target?.closest?.('[data-vtt-ui]')) return;
       e.preventDefault();
       e.stopPropagation();
 
@@ -1443,10 +1555,48 @@ export default function VttBattleTab({
 
     if (!isHost && activeChar) {
       const tokenId = `player_${actorUid}_${activeChar.id}`;
-      const tokenRef = doc(db, 'artifacts', appId, 'public', 'data', `vtt_tokens_${code}`, tokenId);
+      const tokensCol = collection(db, 'artifacts', appId, 'public', 'data', `vtt_tokens_${code}`);
+      const tokenRef = doc(tokensCol, tokenId);
       const existing = await getDoc(tokenRef);
       const dexMod = getModifier(activeChar.stats?.dex);
       const autoInit = rollSingleDie(20) + dexMod + (Number(activeChar.initiativeBonus) || 0);
+
+      let spawnPos = existing.exists()
+        ? { x: existing.data().x ?? 100, y: existing.data().y ?? 100 }
+        : { x: 100, y: 100 };
+
+      if (!existing.exists()) {
+        const targetMaps = Array.isArray(targetRoom?.maps) ? targetRoom.maps : [];
+        const targetActiveMapId = targetRoom?.activeMapId || '';
+        const targetMapObj = targetActiveMapId
+          ? targetMaps.find((m) => m.id === targetActiveMapId) || null
+          : null;
+        const targetGs = Number(targetMapObj?.gridSize ?? targetRoom?.gridSize) || 50;
+        const targetOx = Number(targetMapObj?.gridOffsetX ?? targetRoom?.gridOffsetX) || 0;
+        const targetOy = Number(targetMapObj?.gridOffsetY ?? targetRoom?.gridOffsetY) || 0;
+        let existingTokens = [];
+        try {
+          const tokensSnap = await getDocs(tokensCol);
+          existingTokens = tokensSnap.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .filter((t) => {
+              if (t.type === 'player') return true;
+              const tMapId = t.mapId || targetActiveMapId || '';
+              return tMapId === targetActiveMapId;
+            });
+        } catch (err) {
+          console.error('Ошибка проверки занятых клеток при входе:', err);
+        }
+        spawnPos = findNearestFreeTile({
+          originX: 100,
+          originY: 100,
+          sizeCells: 1,
+          existingTokens,
+          gridSize: targetGs,
+          offsetX: targetOx,
+          offsetY: targetOy
+        });
+      }
 
       await setDoc(
         tokenRef,
@@ -1462,6 +1612,7 @@ export default function VttBattleTab({
           tokenImageScale: activeChar.tokenImageScale ?? 1,
           tokenImageX: activeChar.tokenImageX ?? 0,
           tokenImageY: activeChar.tokenImageY ?? 0,
+          tokenImageFit: activeChar.tokenImageFit || 'contain',
           tokenShowName: activeChar.tokenShowName ?? true,
           tokenShowHp: activeChar.tokenShowHp ?? true,
           size: 1,
@@ -1469,8 +1620,8 @@ export default function VttBattleTab({
           hpMax: activeChar.hpMax ?? 10,
           ac: activeChar.ac ?? 10,
           initiative: existing.exists() ? existing.data().initiative : autoInit,
-          x: existing.exists() ? existing.data().x : 100,
-          y: existing.exists() ? existing.data().y : 100
+          x: spawnPos.x,
+          y: spawnPos.y
         },
         { merge: true }
       );
@@ -1486,6 +1637,29 @@ export default function VttBattleTab({
     const dexMod = getModifier(activeChar.stats?.dex);
     const autoInit = rollSingleDie(20) + dexMod + (Number(activeChar.initiativeBonus) || 0);
 
+    let spawnPos = existing.exists()
+      ? { x: existing.data().x ?? 100, y: existing.data().y ?? 100 }
+      : { x: 100, y: 100 };
+
+    if (!existing.exists()) {
+      let originX = 100;
+      let originY = 100;
+      if (viewportRef.current) {
+        const rect = viewportRef.current.getBoundingClientRect();
+        originX = Math.max(0, (rect.width / 2 - pan.x) / zoom - activeGridSize / 2);
+        originY = Math.max(0, (rect.height / 2 - pan.y) / zoom - activeGridSize / 2);
+      }
+      spawnPos = findNearestFreeTile({
+        originX,
+        originY,
+        sizeCells: 1,
+        existingTokens: mapScopedTokens,
+        gridSize: activeGridSize,
+        offsetX: activeGridOffsetX,
+        offsetY: activeGridOffsetY
+      });
+    }
+
     await setDoc(
       tokenRef,
       {
@@ -1500,6 +1674,7 @@ export default function VttBattleTab({
         tokenImageScale: activeChar.tokenImageScale ?? 1,
         tokenImageX: activeChar.tokenImageX ?? 0,
         tokenImageY: activeChar.tokenImageY ?? 0,
+        tokenImageFit: activeChar.tokenImageFit || 'contain',
         tokenShowName: activeChar.tokenShowName ?? true,
         tokenShowHp: activeChar.tokenShowHp ?? true,
         size: 1,
@@ -1507,8 +1682,8 @@ export default function VttBattleTab({
         hpMax: activeChar.hpMax ?? 10,
         ac: activeChar.ac ?? 10,
         initiative: existing.exists() ? existing.data().initiative : autoInit,
-        x: existing.exists() ? existing.data().x : 100,
-        y: existing.exists() ? existing.data().y : 100
+        x: spawnPos.x,
+        y: spawnPos.y
       },
       { merge: true }
     );
@@ -1760,39 +1935,41 @@ export default function VttBattleTab({
   const handleAddEnemyToken = async (e) => {
     e.preventDefault();
     if (!user || !roomCode || !isRoomDM || !enemyForm.name.trim()) return;
-    let spawnX = 150;
-    let spawnY = 150;
+    const tokenSizeCells = Math.max(1, Number(enemyForm.size) || 1);
+    let originX = 150;
+    let originY = 150;
     if (viewportRef.current) {
       const rect = viewportRef.current.getBoundingClientRect();
-      const centerWorldX = (rect.width / 2 - pan.x) / zoom - activeGridSize / 2;
-      const centerWorldY = (rect.height / 2 - pan.y) / zoom - activeGridSize / 2;
-      const snappedSpawn = getSnappedTokenPos(
-        Math.max(0, centerWorldX),
-        Math.max(0, centerWorldY)
+      originX = Math.max(
+        0,
+        (rect.width / 2 - pan.x) / zoom - (activeGridSize * tokenSizeCells) / 2
       );
-      spawnX = snappedSpawn.x;
-      spawnY = snappedSpawn.y;
-      const isOccupied = (cx, cy) =>
-        mapScopedTokens.some(
-          (t) =>
-            Math.abs((t.x || 0) - cx) < activeGridSize * 0.4 &&
-            Math.abs((t.y || 0) - cy) < activeGridSize * 0.4
-        );
-      if (isOccupied(spawnX, spawnY)) {
-        for (let step = 1; step <= 6; step++) {
-          const candidateX = spawnX + step * activeGridSize;
-          if (!isOccupied(candidateX, spawnY)) {
-            spawnX = candidateX;
-            break;
-          }
-        }
-      }
+      originY = Math.max(
+        0,
+        (rect.height / 2 - pan.y) / zoom - (activeGridSize * tokenSizeCells) / 2
+      );
     }
+    const freePos = findNearestFreeTile({
+      originX,
+      originY,
+      sizeCells: tokenSizeCells,
+      existingTokens: mapScopedTokens,
+      gridSize: activeGridSize,
+      offsetX: activeGridOffsetX,
+      offsetY: activeGridOffsetY
+    });
+    const matchedMonster = selectedBestiaryId
+      ? (bestiaryEntries || []).find((m) => m.id === selectedBestiaryId) || null
+      : null;
+    const statblockSnapshot = matchedMonster
+      ? buildMonsterStatblockSnapshot(matchedMonster)
+      : null;
     const tokensCol = collection(db, 'artifacts', appId, 'public', 'data', `vtt_tokens_${roomCode}`);
     await addDoc(tokensCol, {
       ownerId: actorUid,
       type: 'enemy',
       mapId: viewedMapId || '',
+      ...(matchedMonster ? { monsterId: matchedMonster.id, statblock: statblockSnapshot } : {}),
       name: enemyForm.name,
       avatar: enemyForm.avatar || '',
       color: enemyForm.color || '#ef4444',
@@ -1803,11 +1980,11 @@ export default function VttBattleTab({
       tokenImageScale: Number(enemyForm.tokenImageScale) || 1,
       tokenImageX: Number(enemyForm.tokenImageX) || 0,
       tokenImageY: Number(enemyForm.tokenImageY) || 0,
-      tokenImageFit: enemyForm.tokenImageFit || 'cover',
+      tokenImageFit: enemyForm.tokenImageFit || 'contain',
       tokenContourOnNone: true,
       tokenShowName: true,
       tokenShowHp: true,
-      size: Number(enemyForm.size) || 1,
+      size: tokenSizeCells,
       hpCurrent: Number(enemyForm.hp) || 10,
       hpMax: Number(enemyForm.hp) || 10,
       ac: Number(enemyForm.ac) || 12,
@@ -1815,8 +1992,8 @@ export default function VttBattleTab({
       conditions: [],
       hideStats: true,
       hiddenForPlayers: false,
-      x: spawnX,
-      y: spawnY
+      x: freePos.x,
+      y: freePos.y
     });
     setEnemyForm((prev) => ({
       ...prev,
@@ -1824,7 +2001,7 @@ export default function VttBattleTab({
       tokenImageScale: 1,
       tokenImageX: 0,
       tokenImageY: 0,
-      tokenImageFit: 'cover'
+      tokenImageFit: 'contain'
     }));
     setSelectedBestiaryId('');
     setEnemyImagePanelOpen(false);
@@ -1859,7 +2036,7 @@ export default function VttBattleTab({
       tokenImageScale: 1,
       tokenImageX: 0,
       tokenImageY: 0,
-      tokenImageFit: 'cover',
+      tokenImageFit: 'contain',
       size: sizeNum,
       hp: Number(monster.hp) || 10,
       ac: Number(monster.ac) || 12,
@@ -1878,9 +2055,9 @@ export default function VttBattleTab({
         tokenImageScale: 1,
         tokenImageX: 0,
         tokenImageY: 0,
-        tokenImageFit: 'cover'
+        tokenImageFit: 'contain'
       }));
-      showToast('Портрет врага загружен!');
+      showToast('Портрет врага загружен без обрезки!');
     } catch {
       showToast('Не удалось обработать изображение.');
     }
@@ -2050,12 +2227,160 @@ export default function VttBattleTab({
     showToast('Лобби закрыто и удалено для всех участников.');
   };
 
-  const sortedCombatants = [...mapScopedTokens].sort(
-    (a, b) =>
-      (Number(b.initiative) || 0) - (Number(a.initiative) || 0) ||
-      (a.name || '').localeCompare(b.name || '') ||
-      String(a.id).localeCompare(String(b.id))
+  const hasSpiritualWeaponSpell = Boolean(
+    Array.isArray(activeChar?.spells) &&
+      activeChar.spells.some((s) => {
+        const sid = String(s?.id || s?.spellId || '').toLowerCase();
+        const sname = String(s?.name || '').toLowerCase();
+        return (
+          sid === 'spiritual_weapon' ||
+          /духовное\s+оружие|spiritual\s+weapon/i.test(sname)
+        );
+      })
   );
+  const swProfBonus = getProficiencyBonus(activeChar?.level || 1);
+  const swAbilityKey =
+    activeChar?.spellcastingAbility && activeChar.spellcastingAbility !== 'none'
+      ? activeChar.spellcastingAbility
+      : 'wis';
+  const swAbilityMod = getModifier(activeChar?.stats?.[swAbilityKey] ?? 10);
+  const swAttackBonus = swProfBonus + swAbilityMod;
+  const mySpiritualWeaponToken =
+    mapScopedTokens.find(
+      (t) =>
+        t.type === 'summon' &&
+        t.summonKind === 'spiritual_weapon' &&
+        isOwnedByActor(t.ownerId)
+    ) || null;
+
+  useEffect(() => {
+    const swTokens = mapScopedTokens.filter(
+      (t) => t.type === 'summon' && t.summonKind === 'spiritual_weapon'
+    );
+    if (swTokens.length === 0) return;
+    const now = getNowTimestamp();
+    let maxRemaining = 0;
+    swTokens.forEach((t) => {
+      const summonRem = 1550 - (now - (Number(t.summonedAt) || 0));
+      const attackRem = 620 - (now - (Number(t.attackedAt) || 0));
+      maxRemaining = Math.max(maxRemaining, summonRem, attackRem);
+    });
+    if (maxRemaining <= 0) return;
+    const timer = setTimeout(() => {
+      setSwAnimTick(getNowTimestamp());
+    }, maxRemaining + 40);
+    return () => clearTimeout(timer);
+  }, [mapScopedTokens, swAnimTick]);
+
+  const handleSummonSpiritualWeapon = async ({ form, color, slotLevel, name }) => {
+    if (!user || !actorUid || !roomCode) return;
+    const tokensCol = collection(db, 'artifacts', appId, 'public', 'data', `vtt_tokens_${roomCode}`);
+
+    // Replace existing Spiritual Weapon for this caster on the room (PHB rule)
+    const oldTokens = tokens.filter(
+      (t) =>
+        t.type === 'summon' &&
+        t.summonKind === 'spiritual_weapon' &&
+        isOwnedByActor(t.ownerId)
+    );
+    for (const old of oldTokens) {
+      try {
+        await deleteDoc(doc(tokensCol, old.id));
+      } catch (err) {
+        console.error('Ошибка замены Духовного оружия:', err);
+      }
+    }
+
+    const casterHeroToken = mapScopedTokens.find(
+      (t) => t.type === 'player' && isOwnedByActor(t.ownerId)
+    );
+    let originX = casterHeroToken ? Number(casterHeroToken.x) || 100 : 150;
+    let originY = casterHeroToken ? Number(casterHeroToken.y) || 100 : 150;
+    if (!casterHeroToken && viewportRef.current) {
+      const rect = viewportRef.current.getBoundingClientRect();
+      originX = Math.max(0, (rect.width / 2 - pan.x) / zoom - activeGridSize / 2);
+      originY = Math.max(0, (rect.height / 2 - pan.y) / zoom - activeGridSize / 2);
+    }
+
+    const freePos = findNearestFreeTile({
+      originX,
+      originY,
+      sizeCells: 1,
+      existingTokens: mapScopedTokens.filter((t) => !oldTokens.some((o) => o.id === t.id)),
+      gridSize: activeGridSize,
+      offsetX: activeGridOffsetX,
+      offsetY: activeGridOffsetY
+    });
+
+    const nowTs = getNowTimestamp();
+    const damageDice = getSpiritualWeaponDamageDice(slotLevel);
+    const createdRef = await addDoc(tokensCol, {
+      ownerId: actorUid,
+      ownerName: activeChar?.name || profile.displayName || 'Игрок',
+      type: 'summon',
+      summonKind: 'spiritual_weapon',
+      mapId: viewedMapId || '',
+      name: name || 'Духовное оружие',
+      weaponForm: form || 'halberd',
+      color: color || SPIRITUAL_WEAPON_COLORS[0].hex,
+      slotLevel: Number(slotLevel) || 2,
+      attackBonus: swAttackBonus,
+      abilityMod: swAbilityMod,
+      damageDice,
+      summonedAt: nowTs,
+      attackedAt: 0,
+      size: 1,
+      hpCurrent: 1,
+      hpMax: 1,
+      ac: 0,
+      initiative: -999,
+      conditions: [],
+      hideStats: false,
+      hiddenForPlayers: false,
+      tokenShowName: true,
+      tokenShowHp: false,
+      x: freePos.x,
+      y: freePos.y
+    });
+
+    setSwAnimTick(nowTs);
+    setSpiritualWeaponModalOpen(false);
+    setSelectedMapTokenId(createdRef.id);
+    const formLabel =
+      SPIRITUAL_WEAPON_FORMS.find((f) => f.id === form)?.label || 'Оружие';
+    showToast(`Призвано «${name || 'Духовное оружие'}» (${formLabel}, ${slotLevel} круг)!`);
+
+    try {
+      const logsCol = collection(db, 'artifacts', appId, 'public', 'data', `vtt_logs_${roomCode}`);
+      await addDoc(logsCol, {
+        type: 'system',
+        author: activeChar?.name || profile.displayName || 'Игрок',
+        text: `Призывает «${name || 'Духовное оружие'}» (${formLabel}, ${slotLevel} круг)!`,
+        timestamp: nowTs
+      });
+    } catch {}
+  };
+
+  const handleDismissSpiritualWeapon = async (tokenId) => {
+    if (!roomCode || !tokenId) return;
+    try {
+      const tokenRef = doc(db, 'artifacts', appId, 'public', 'data', `vtt_tokens_${roomCode}`, tokenId);
+      await deleteDoc(tokenRef);
+      if (selectedMapTokenId === tokenId) setSelectedMapTokenId(null);
+      showToast('Духовное оружие развеяно.');
+    } catch (err) {
+      console.error('Ошибка удаления Духовного оружия:', err);
+    }
+  };
+
+  const sortedCombatants = [...mapScopedTokens]
+    .filter((t) => t.type !== 'summon')
+    .sort(
+      (a, b) =>
+        (Number(b.initiative) || 0) - (Number(a.initiative) || 0) ||
+        (a.name || '').localeCompare(b.name || '') ||
+        String(a.id).localeCompare(String(b.id))
+    );
 
   const normalizedTurnIndex =
     sortedCombatants.length > 0
@@ -2536,7 +2861,7 @@ export default function VttBattleTab({
           clientX - tokenClickCandidateRef.current.startX,
           clientY - tokenClickCandidateRef.current.startY
         );
-        if (dist > 5) {
+        if (dist > 8) {
           tokenClickCandidateRef.current.moved = true;
           if (selectedMapTokenId) setSelectedMapTokenId(null);
         }
@@ -2601,7 +2926,10 @@ export default function VttBattleTab({
           delete copy[id];
           return copy;
         });
-        if (isRoomDM && clickInfo.type === 'enemy') {
+        if (
+          (isRoomDM && clickInfo.type === 'enemy') ||
+          (clickInfo.type === 'summon' && (isRoomDM || isOwnedByActor(tokens.find((t) => t.id === id)?.ownerId)))
+        ) {
           setSelectedMapTokenId((prev) => (prev === id ? null : id));
         } else if (selectedMapTokenId) {
           setSelectedMapTokenId(null);
@@ -3408,6 +3736,25 @@ export default function VttBattleTab({
   const selectedQueueToken = selectedQueueTokenId
     ? tokens.find((t) => t.id === selectedQueueTokenId) || null
     : null;
+  const selectedEnemyMapToken =
+    isRoomDM && selectedMapTokenId
+      ? mapScopedTokens.find((t) => t.id === selectedMapTokenId && t.type === 'enemy') || null
+      : null;
+  const selectedSummonMapToken = selectedMapTokenId
+    ? mapScopedTokens.find(
+        (t) =>
+          t.id === selectedMapTokenId &&
+          t.type === 'summon' &&
+          t.summonKind === 'spiritual_weapon' &&
+          (isRoomDM || isOwnedByActor(t.ownerId))
+      ) || null
+    : null;
+  const selectedEnemyLiveMonster = selectedEnemyMapToken?.monsterId
+    ? (bestiaryEntries || []).find((m) => m.id === selectedEnemyMapToken.monsterId) || null
+    : null;
+  const selectedEnemyStatblock = selectedEnemyLiveMonster
+    ? buildMonsterStatblockSnapshot(selectedEnemyLiveMonster)
+    : selectedEnemyMapToken?.statblock || null;
   const isViewerBlinded =
     !isRoomDM &&
     Boolean(myPrimaryToken && Array.isArray(myPrimaryToken.conditions) && myPrimaryToken.conditions.includes('blinded'));
@@ -3553,14 +3900,15 @@ export default function VttBattleTab({
                   <div
                     key={`${t.id}-auras`}
                     style={{
-                      transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`,
+                      left: `${pos.x}px`,
+                      top: `${pos.y}px`,
                       transition: isBeingDragged
-                        ? 'transform 0ms linear'
-                        : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+                        ? 'none'
+                        : 'left 260ms cubic-bezier(0.22, 1, 0.36, 1), top 260ms cubic-bezier(0.22, 1, 0.36, 1)',
                       width: `${tokenPx}px`,
                       height: `${tokenPx}px`
                     }}
-                    className="absolute top-0 left-0 z-[12] pointer-events-none will-change-transform"
+                    className="absolute z-[12] pointer-events-none"
                   >
                     {sortedAuras.map((aura) => {
                       if (!aura || !aura.id) return null;
@@ -3598,6 +3946,7 @@ export default function VttBattleTab({
                 );
               })}
 
+              {/* Слой токенов внутри сцены карты (без will-change-transform и translate3d, чтобы не плавали и не мылились при зуме) */}
               {mapScopedTokens.map((t, idx) => {
                 const pos = localTokenPos[t.id] || { x: t.x || 100, y: t.y || 100 };
                 const tokenPx = gs * (t.size || 1);
@@ -3621,17 +3970,15 @@ export default function VttBattleTab({
                 const hasCover = condList.includes('cover');
                 const isInvisible = condList.includes('invisible');
 
-                // Невидимость D&D 5e или скрытие Мастером: скрытый токен врага не виден игрокам
                 if (!isRoomDM && t.type === 'enemy' && (isInvisible || isHiddenFromPlayers)) {
                   return null;
                 }
-
-                // Слепота D&D 5e: ослеплённый игрок не видит другие токены на поле (видит только свой токен)
                 if (isViewerBlinded && !isOwnedByActor(t.ownerId)) {
                   return null;
                 }
 
                 const isHovered = hoveredTokenId === t.id;
+                const isSelected = selectedMapTokenId === t.id;
 
                 return (
                   <div
@@ -3641,18 +3988,18 @@ export default function VttBattleTab({
                     onMouseEnter={() => setHoveredTokenId(t.id)}
                     onMouseLeave={() => setHoveredTokenId((prev) => (prev === t.id ? null : prev))}
                     style={{
-                      transform: `translate3d(${pos.x}px, ${pos.y}px, 0) scale(${
-                        isBeingDragged ? 1.06 : 1
-                      })`,
+                      left: `${pos.x}px`,
+                      top: `${pos.y}px`,
+                      transform: isBeingDragged ? 'scale(1.06)' : undefined,
                       transition: isBeingDragged
-                        ? 'transform 0ms linear'
-                        : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+                        ? 'none'
+                        : 'left 260ms cubic-bezier(0.22, 1, 0.36, 1), top 260ms cubic-bezier(0.22, 1, 0.36, 1)',
                       width: `${tokenPx}px`,
                       height: `${tokenPx}px`,
-                      zIndex: isBeingDragged ? 28 : isHovered || selectedMapTokenId === t.id ? 22 : 16,
+                      zIndex: isBeingDragged ? 28 : isHovered || isSelected ? 22 : 16,
                       pointerEvents: isMapEntering ? 'none' : undefined
                     }}
-                    className={`absolute top-0 left-0 group will-change-transform ${
+                    className={`absolute group ${
                       tool === 'wisp'
                         ? 'cursor-none'
                         : tool === 'ruler'
@@ -3676,44 +4023,61 @@ export default function VttBattleTab({
                         <div className="absolute -inset-1.5 rounded-full border-2 border-amber-400 vtt-active-turn-ping pointer-events-none" />
                       )}
 
-                      {/* Аура отравления (зелёное свечение) */}
+                      {isSelected &&
+                        ((isRoomDM && t.type === 'enemy') || t.type === 'summon') && (
+                        <div
+                          className={`absolute -inset-1.5 rounded-full border-2 pointer-events-none ${
+                            t.type === 'summon'
+                              ? 'border-amber-300/90 shadow-[0_0_16px_rgba(251,191,36,0.55)]'
+                              : 'border-rose-400/90 shadow-[0_0_14px_rgba(244,63,94,0.45)]'
+                          }`}
+                        />
+                      )}
+
                       {isPoisoned && (
                         <div className="absolute -inset-1 rounded-full bg-emerald-500/25 ring-2 ring-emerald-400/70 pointer-events-none" />
                       )}
 
-                      {/* Аура концентрации (фиолетовое кольцо) */}
                       {hasConcentration && (
                         <div className="absolute -inset-2 rounded-full border border-dashed border-purple-400/90 pointer-events-none" />
                       )}
 
-                      {/* Аура укрытия (голубой щитовой контур) */}
                       {hasCover && (
                         <div className="absolute -inset-1 rounded-full ring-2 ring-sky-400/80 pointer-events-none" />
                       )}
 
-                      <TokenFrameVisual
-                        avatar={t.avatar || ''}
-                        name={t.name || ''}
-                        color={t.color || (t.type === 'enemy' ? '#ef4444' : '#38bdf8')}
-                        tokenFrame={t.tokenFrame || 'default'}
-                        customFrameUrl={t.tokenCustomFrame || ''}
-                        frameScale={t.tokenFrameScale ?? 1}
-                        imageScale={t.tokenImageScale ?? 1}
-                        imageX={t.tokenImageX ?? 0}
-                        imageY={t.tokenImageY ?? 0}
-                        imageFit={t.tokenImageFit || 'cover'}
-                        allowBorderOnNone={Boolean(t.tokenContourOnNone)}
-                        isActiveTurn={isActiveTurn}
-                        isBlinded={isBlinded}
-                        isInvisible={isInvisible}
-                        isProne={isProne}
-                        isDefeated={isDefeated}
-                        isDimmed={isRoomDM && isHiddenFromPlayers}
-                        showHpBar={showTokenHp}
-                        hpPct={hpPct}
-                      />
+                      {t.type === 'summon' && t.summonKind === 'spiritual_weapon' ? (
+                        <SpiritualWeaponVisual
+                          key={`${t.id}_${t.summonedAt || 0}_${t.attackedAt || 0}`}
+                          form={t.weaponForm || 'halberd'}
+                          color={t.color || '#fbbf24'}
+                          isSummoning={swAnimTick - (Number(t.summonedAt) || 0) < 1500}
+                          isAttacking={swAnimTick - (Number(t.attackedAt) || 0) < 580}
+                        />
+                      ) : (
+                        <TokenFrameVisual
+                          avatar={t.avatar || ''}
+                          name={t.name || ''}
+                          color={t.color || (t.type === 'enemy' ? '#ef4444' : '#38bdf8')}
+                          tokenFrame={t.tokenFrame || 'default'}
+                          customFrameUrl={t.tokenCustomFrame || ''}
+                          frameScale={t.tokenFrameScale ?? 1}
+                          imageScale={t.tokenImageScale ?? 1}
+                          imageX={t.tokenImageX ?? 0}
+                          imageY={t.tokenImageY ?? 0}
+                          imageFit={t.tokenImageFit || 'contain'}
+                          allowBorderOnNone={Boolean(t.tokenContourOnNone)}
+                          isActiveTurn={isActiveTurn}
+                          isBlinded={isBlinded}
+                          isInvisible={isInvisible}
+                          isProne={isProne}
+                          isDefeated={isDefeated}
+                          isDimmed={isRoomDM && isHiddenFromPlayers}
+                          showHpBar={showTokenHp}
+                          hpPct={hpPct}
+                        />
+                      )}
 
-                      {/* Индикатор скрытого токена для Мастера */}
                       {isRoomDM && isHiddenFromPlayers && !showEyeToggle && (
                         <span
                           className="absolute -top-1 -right-1 z-20 pointer-events-none"
@@ -3740,17 +4104,18 @@ export default function VttBattleTab({
                 return (
                   <div
                     style={{
-                      transform: `translate3d(${snapped.x}px, ${snapped.y}px, 0)`,
-                      transition: 'transform 120ms cubic-bezier(0.22, 1, 0.36, 1)',
+                      left: `${snapped.x}px`,
+                      top: `${snapped.y}px`,
+                      transition: 'left 120ms cubic-bezier(0.22, 1, 0.36, 1), top 120ms cubic-bezier(0.22, 1, 0.36, 1)',
                       width: `${cellPx}px`,
                       height: `${cellPx}px`
                     }}
-                    className="absolute top-0 left-0 z-15 rounded-xl border-2 border-dashed border-amber-400/75 bg-amber-400/10 pointer-events-none shadow-[0_0_16px_rgba(245,158,11,0.2)]"
+                    className="absolute z-15 rounded-xl border-2 border-dashed border-amber-400/75 bg-amber-400/10 pointer-events-none shadow-[0_0_16px_rgba(245,158,11,0.2)]"
                   />
                 );
               })()}
 
-              {/* Отдельный верхний слой подписей имён, значков состояний и дистанции всегда поверх всех токенов */}
+              {/* Верхний слой подписей имён, значков состояний и дистанции */}
               {mapScopedTokens.map((t, idx) => {
                 const pos = localTokenPos[t.id] || { x: t.x || 100, y: t.y || 100 };
                 const tokenPx = gs * (t.size || 1);
@@ -3761,7 +4126,9 @@ export default function VttBattleTab({
                   : 0;
                 const dragFeet = isBeingDragged ? Math.round((dragDistPx / gs) * 5) : 0;
                 const heroSpeed =
-                  isOwnedByActor(t.ownerId) && t.type === 'player' && activeChar?.speed
+                  t.type === 'summon' && t.summonKind === 'spiritual_weapon'
+                    ? 20
+                    : isOwnedByActor(t.ownerId) && t.type === 'player' && activeChar?.speed
                     ? Number(activeChar.speed)
                     : null;
                 const isOverSpeed = heroSpeed !== null && dragFeet > heroSpeed;
@@ -3777,7 +4144,6 @@ export default function VttBattleTab({
                 if (!isRoomDM && t.type === 'enemy' && (isInvisible || isHiddenFromPlayers)) {
                   return null;
                 }
-
                 if (isViewerBlinded && !isOwnedByActor(t.ownerId)) {
                   return null;
                 }
@@ -3786,15 +4152,16 @@ export default function VttBattleTab({
                   <div
                     key={`${t.id}-overlay`}
                     style={{
-                      transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`,
+                      left: `${pos.x}px`,
+                      top: `${pos.y}px`,
                       transition: isBeingDragged
-                        ? 'transform 0ms linear'
-                        : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+                        ? 'none'
+                        : 'left 260ms cubic-bezier(0.22, 1, 0.36, 1), top 260ms cubic-bezier(0.22, 1, 0.36, 1)',
                       width: `${tokenPx}px`,
                       height: `${tokenPx}px`,
                       zIndex: isHovered || isBeingDragged || showEyeToggle ? 45 : 35
                     }}
-                    className="absolute top-0 left-0 pointer-events-none will-change-transform"
+                    className="absolute pointer-events-none"
                   >
                     <div
                       style={
@@ -3806,7 +4173,6 @@ export default function VttBattleTab({
                         isMapEntering ? 'opacity-0' : tokensRevealKey ? 'vtt-token-reveal' : ''
                       }`}
                     >
-                      {/* Плавающий глазик без фона над токеном врага при клике Мастера */}
                       {showEyeToggle && (
                         <button
                           type="button"
@@ -3843,7 +4209,6 @@ export default function VttBattleTab({
                         </button>
                       )}
 
-                      {/* Компактная подпись имени над токеном поверх всех соседних токенов */}
                       {showTokenName && (
                         <div
                           className={`absolute left-1/2 -translate-x-1/2 truncate whitespace-nowrap text-[10px] leading-tight font-semibold pointer-events-none transition-all duration-150 ${
@@ -3852,7 +4217,7 @@ export default function VttBattleTab({
                               : `-top-4 max-w-[calc(100%+14px)] ${
                                   isActiveTurn
                                     ? 'text-amber-200 opacity-100'
-                                    : 'text-slate-100/85 opacity-85'
+                                    : 'text-slate-100/90 opacity-90'
                                 }`
                           }`}
                           style={{
@@ -3863,7 +4228,6 @@ export default function VttBattleTab({
                         </div>
                       )}
 
-                      {/* Компактные значки активных эффектов прямо под токеном */}
                       {condList.length > 0 && !isBeingDragged && (
                         <div className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 flex items-center gap-0.5 pointer-events-none">
                           {condList.map((cid) => {
@@ -3882,7 +4246,6 @@ export default function VttBattleTab({
                         </div>
                       )}
 
-                      {/* Пройденная дистанция при перетаскивании токена */}
                       {isBeingDragged && (
                         <div
                           className={`absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap px-2 py-0.5 rounded-lg border font-mono text-[11px] font-extrabold pointer-events-none shadow-lg ${
@@ -3917,9 +4280,11 @@ export default function VttBattleTab({
                 if (Math.hypot(ex - sx, ey - sy) < 2) return null;
                 const feet = Math.round((snapDistPx / gs) * 5);
                 const heroSpeed =
-                  isOwnedByActor(draggedToken.ownerId) &&
-                  draggedToken.type === 'player' &&
-                  activeChar?.speed
+                  draggedToken.type === 'summon' && draggedToken.summonKind === 'spiritual_weapon'
+                    ? 20
+                    : isOwnedByActor(draggedToken.ownerId) &&
+                      draggedToken.type === 'player' &&
+                      activeChar?.speed
                     ? Number(activeChar.speed)
                     : null;
                 const strokeCol = heroSpeed !== null && feet > heroSpeed ? '#f43f5e' : '#38bdf8';
@@ -4531,6 +4896,42 @@ export default function VttBattleTab({
                   >
                     <EyeOff className="w-4 h-4" />
                   </button>
+                  {hasSpiritualWeaponSpell && (
+                    <button
+                      type="button"
+                      data-active={spiritualWeaponModalOpen || Boolean(mySpiritualWeaponToken) ? 'true' : 'false'}
+                      onClick={() => {
+                        setSecretRequestOpen(false);
+                        setLeftDockPanel(null);
+                        if (mySpiritualWeaponToken) {
+                          setSelectedMapTokenId(mySpiritualWeaponToken.id);
+                        } else {
+                          setSpiritualWeaponModalOpen(true);
+                        }
+                      }}
+                      title={
+                        mySpiritualWeaponToken
+                          ? 'Духовное оружие призвано — нажмите для управления и атаки'
+                          : 'Призвать «Духовное оружие» на боевой стол'
+                      }
+                      className={`ud-vtt-rail-btn relative w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
+                        mySpiritualWeaponToken
+                          ? 'bg-amber-500/20 border border-amber-400/80 text-amber-200 shadow-[0_0_12px_rgba(251,191,36,0.35)]'
+                          : 'text-amber-300/90 hover:bg-slate-800 hover:text-amber-200 border border-transparent'
+                      }`}
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      {mySpiritualWeaponToken && (
+                        <span
+                          className="absolute top-1 right-1 w-2 h-2 rounded-full animate-pulse"
+                          style={{
+                            backgroundColor: mySpiritualWeaponToken.color || '#fbbf24',
+                            boxShadow: `0 0 8px ${mySpiritualWeaponToken.color || '#fbbf24'}`
+                          }}
+                        />
+                      )}
+                    </button>
+                  )}
                 </>
               )}
 
@@ -5588,6 +5989,592 @@ export default function VttBattleTab({
               </>
             )}
 
+            {/* Правая карточка характеристик врага для Мастера при клике по токену на карте */}
+            {isRoomDM && selectedEnemyMapToken && (() => {
+              const et = selectedEnemyMapToken;
+              const sb = selectedEnemyStatblock;
+              const condList = Array.isArray(et.conditions) ? et.conditions : [];
+              const hpCur = Number(et.hpCurrent ?? 0);
+              const hpMax = Math.max(1, Number(et.hpMax ?? 1));
+              const hpPct = Math.max(0, Math.min(100, (hpCur / hpMax) * 100));
+              const hpBarClass =
+                hpPct > 50 ? 'bg-emerald-400' : hpPct > 25 ? 'bg-amber-400' : 'bg-rose-500';
+              const isHidden = Boolean(et.hiddenForPlayers);
+
+              return (
+                <div
+                  data-vtt-ui="true"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onTouchStart={(e) => e.stopPropagation()}
+                  className={`absolute top-14 xl:top-3 right-3 ${
+                    isCombatActive ? 'bottom-[120px]' : 'bottom-3'
+                  } z-30 w-[calc(100vw-24px)] max-w-[336px] pointer-events-auto`}
+                >
+                  <aside className="ud-ornate relative w-full h-full flex flex-col bg-slate-950/95 backdrop-blur-xl border border-rose-500/40 rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,0.82)] text-slate-100 overflow-hidden">
+                  {/* Шапка существа */}
+                  <div className="flex items-start gap-3 p-3 border-b border-slate-800/90 bg-slate-900/70 shrink-0">
+                    <div className="w-14 h-14 rounded-xl bg-slate-950 border border-rose-500/50 overflow-hidden flex items-center justify-center shrink-0">
+                      {et.avatar ? (
+                        <img
+                          src={et.avatar}
+                          alt={et.name}
+                          className="w-full h-full object-contain"
+                        />
+                      ) : (
+                        <Skull className="w-7 h-7 text-rose-400/60" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h3 className="text-sm font-extrabold text-amber-300 leading-tight truncate">
+                          {et.name}
+                        </h3>
+                        {sb?.cr && (
+                          <span className="px-1.5 py-0.5 rounded bg-rose-950/80 border border-rose-500/40 text-rose-300 font-mono text-[10px] font-bold shrink-0">
+                            ПО {sb.cr}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] italic text-slate-400 mt-0.5 truncate">
+                        {sb
+                          ? `${sb.size} ${sb.creatureType}`
+                          : 'Враг без шаблона Бестиария'}
+                      </p>
+                      <div className="flex items-center gap-1 mt-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextHidden = !isHidden;
+                            updateToken(et.id, { hiddenForPlayers: nextHidden });
+                            showToast(
+                              nextHidden
+                                ? `Токен «${et.name}» скрыт для игроков`
+                                : `Токен «${et.name}» снова виден игрокам`
+                            );
+                          }}
+                          className={`px-2 py-0.5 rounded-lg border text-[10px] font-semibold flex items-center gap-1 transition-colors ${
+                            isHidden
+                              ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
+                              : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-amber-300'
+                          }`}
+                          title={isHidden ? 'Показать игрокам' : 'Скрыть от игроков'}
+                        >
+                          {isHidden ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                          <span>{isHidden ? 'Скрыт' : 'Виден'}</span>
+                        </button>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMapTokenId(null)}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors shrink-0"
+                      title="Закрыть лист врага"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Прокручиваемое тело статблока */}
+                  <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
+                    {/* КД, Инициатива, Скорость */}
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-2 text-center">
+                        <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">КД</div>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={et.ac ?? 10}
+                          onChange={(e) => {
+                            const raw = e.target.value.replace(/[^0-9]/g, '');
+                            updateToken(et.id, { ac: raw === '' ? 0 : parseInt(raw, 10) });
+                          }}
+                          className="w-full bg-transparent text-center font-mono text-sm font-extrabold text-sky-300 focus:outline-none focus:text-sky-200"
+                        />
+                      </div>
+                      <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-2 text-center">
+                        <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Иниц.</div>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={et.initiative ?? 0}
+                          onChange={(e) => {
+                            const raw = e.target.value.replace(/(?!^)-|[^0-9-]/g, '');
+                            updateToken(et.id, {
+                              initiative: raw === '' || raw === '-' ? 0 : parseInt(raw, 10)
+                            });
+                          }}
+                          className="w-full bg-transparent text-center font-mono text-sm font-extrabold text-amber-300 focus:outline-none focus:text-amber-200"
+                        />
+                      </div>
+                      <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-2 text-center">
+                        <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Скорость</div>
+                        <div className="font-semibold text-[11px] text-emerald-300 leading-5 truncate">
+                          {sb?.speed || '30 фт.'}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Хиты с быстрыми кнопками */}
+                    <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-bold text-rose-300 inline-flex items-center gap-1 flex-wrap">
+                          <span>Хиты</span>
+                          {sb?.hpFormula && (
+                            <span className="text-[10px] font-normal text-slate-400">
+                              (
+                              <DiceFormulaText
+                                text={sb.hpFormula}
+                                onRoll={onRoll}
+                                rollLabel={`${et.name}: Хиты`}
+                              />
+                              )
+                            </span>
+                          )}
+                        </span>
+                        <div className="flex items-center gap-1 font-mono tabular-nums">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={hpCur}
+                            onChange={(e) => {
+                              const raw = e.target.value.replace(/[^0-9]/g, '');
+                              updateToken(et.id, {
+                                hpCurrent: raw === '' ? 0 : Math.min(9999, parseInt(raw, 10))
+                              });
+                            }}
+                            className="w-11 px-1 py-0.5 rounded bg-slate-950 border border-slate-700 text-center text-xs font-extrabold text-rose-300 focus:outline-none focus:border-rose-400"
+                          />
+                          <span className="text-slate-500">/</span>
+                          <span className="text-xs font-bold text-slate-300">{hpMax}</span>
+                        </div>
+                      </div>
+                      <div className="w-full h-1.5 rounded-full bg-slate-950 overflow-hidden">
+                        <div
+                          className={`h-full transition-all duration-200 ${hpBarClass}`}
+                          style={{ width: `${hpPct}%` }}
+                        />
+                      </div>
+                      <div className="grid grid-cols-4 gap-1">
+                        {[-5, -1, 1, 5].map((delta) => (
+                          <button
+                            key={delta}
+                            type="button"
+                            onClick={() =>
+                              updateToken(et.id, {
+                                hpCurrent: Math.max(0, Math.min(hpMax, hpCur + delta))
+                              })
+                            }
+                            className={`py-1 rounded-lg border font-mono text-[11px] font-bold transition-colors ${
+                              delta < 0
+                                ? 'bg-rose-950/75 hover:bg-rose-900 border-rose-500/40 text-rose-200'
+                                : 'bg-emerald-950/75 hover:bg-emerald-900 border-emerald-500/40 text-emerald-200'
+                            }`}
+                          >
+                            {delta > 0 ? `+${delta}` : delta}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Состояния */}
+                    <div className="flex flex-wrap gap-1">
+                      {TOKEN_CONDITIONS.map((cond) => {
+                        const active = condList.includes(cond.id);
+                        return (
+                          <button
+                            key={cond.id}
+                            type="button"
+                            onClick={() => {
+                              const nextConds = active
+                                ? condList.filter((id) => id !== cond.id)
+                                : [...condList, cond.id];
+                              updateToken(et.id, { conditions: nextConds });
+                            }}
+                            title={cond.label}
+                            className={`px-1.5 py-0.5 rounded-lg border text-[10px] font-semibold flex items-center gap-1 transition-all ${
+                              active
+                                ? cond.badgeClass
+                                : 'bg-slate-900/70 border-slate-800 text-slate-500 hover:text-slate-200 hover:border-slate-600'
+                            }`}
+                          >
+                            <TokenConditionIcon id={cond.id} className="w-2.5 h-2.5" />
+                            <span>{cond.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {sb ? (
+                      <>
+                        {/* Характеристики */}
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {ABILITIES.map((ab) => {
+                            const score = Number(sb.stats?.[ab.key] ?? 10);
+                            const mod = getModifier(score);
+                            return (
+                              <button
+                                key={ab.key}
+                                type="button"
+                                onClick={() =>
+                                  onRoll?.(`${et.name} — ${ab.label}`, `1d20${formatMod(mod)}`)
+                                }
+                                className="bg-slate-900/90 hover:bg-slate-800 border border-slate-800 hover:border-amber-500/50 rounded-xl py-1.5 px-1 text-center transition-colors"
+                                title={`Бросить проверку: ${ab.label}`}
+                              >
+                                <span className="text-[9px] font-bold text-slate-400 block">
+                                  {ab.short}
+                                </span>
+                                <span className="text-sm font-extrabold text-amber-400 font-mono block leading-tight">
+                                  {formatMod(mod)}
+                                </span>
+                                <span className="text-[10px] font-mono text-slate-500">{score}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Навыки / Сопротивления / Чувства / Языки */}
+                        {(sb.skills || sb.resistances || sb.senses || sb.languages) && (
+                          <div className="bg-slate-900/70 border border-slate-800 rounded-xl p-2.5 space-y-1 text-[11px] text-slate-300 leading-snug">
+                            {sb.skills && (
+                              <div>
+                                <span className="font-bold text-amber-400">Навыки / спасы:</span>{' '}
+                                {sb.skills}
+                              </div>
+                            )}
+                            {sb.resistances && (
+                              <div>
+                                <span className="font-bold text-amber-400">Сопр. / имм.:</span>{' '}
+                                {sb.resistances}
+                              </div>
+                            )}
+                            {sb.senses && (
+                              <div>
+                                <span className="font-bold text-amber-400">Чувства:</span>{' '}
+                                {sb.senses}
+                              </div>
+                            )}
+                            {sb.languages && (
+                              <div>
+                                <span className="font-bold text-amber-400">Языки:</span>{' '}
+                                {sb.languages}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Особенности */}
+                        {sb.traits && (
+                          <div className="space-y-1">
+                            <h4 className="text-[10px] font-bold uppercase tracking-wider text-amber-400 border-b border-slate-800 pb-1">
+                              Особенности и Умения
+                            </h4>
+                            <p className="text-[11px] text-slate-300 leading-relaxed whitespace-pre-line">
+                              <DiceFormulaText
+                                text={sb.traits}
+                                onRoll={onRoll}
+                                rollLabel={`${et.name} — Умение`}
+                              />
+                            </p>
+                          </div>
+                        )}
+
+                        {/* Действия */}
+                        <div className="space-y-1.5">
+                          <h4 className="text-[10px] font-bold uppercase tracking-wider text-rose-400 border-b border-slate-800 pb-1">
+                            Действия
+                          </h4>
+                          {(sb.actions || []).length === 0 ? (
+                            <p className="text-[11px] text-slate-500">Действия не указаны.</p>
+                          ) : (
+                            <div className="space-y-1.5">
+                              {sb.actions.map((act, idx) => (
+                                <div
+                                  key={act.id || idx}
+                                  className="bg-slate-900/90 border border-slate-800 rounded-xl p-2 space-y-1.5"
+                                >
+                                  <div className="text-xs font-bold text-slate-100">{act.name}</div>
+                                  {act.desc && (
+                                    <p className="text-[11px] text-slate-400 leading-snug">
+                                      <DiceFormulaText
+                                        text={act.desc}
+                                        onRoll={onRoll}
+                                        rollLabel={`${et.name}: ${act.name}`}
+                                      />
+                                    </p>
+                                  )}
+                                  {(act.bonus || act.damage) && (
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      {act.bonus && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            onRoll?.(
+                                              `${et.name}: ${act.name} (Попадание)`,
+                                              `1d20${String(act.bonus).startsWith('+') || String(act.bonus).startsWith('-') ? act.bonus : `+${act.bonus}`}`
+                                            )
+                                          }
+                                          className="px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 font-mono text-[11px] font-bold transition-colors"
+                                        >
+                                          Попадание {act.bonus}
+                                        </button>
+                                      )}
+                                      {act.damage && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            onRoll?.(`${et.name}: ${act.name} (Урон)`, act.damage)
+                                          }
+                                          className="px-2 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 hover:bg-rose-500/30 font-mono text-[11px] font-bold transition-colors"
+                                        >
+                                          Урон {act.damage}
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="bg-slate-900/70 border border-dashed border-slate-700 rounded-xl p-3 space-y-2">
+                        <p className="text-[11px] text-slate-400 leading-snug">
+                          Этот враг добавлен без шаблона Бестиария. Привяжите существо, чтобы видеть его характеристики, умения и бросать атаки прямо с карты.
+                        </p>
+                        {(bestiaryEntries || []).length > 0 && (
+                          <select
+                            defaultValue=""
+                            onChange={(e) => {
+                              const monsterId = e.target.value;
+                              if (!monsterId) return;
+                              const monster = (bestiaryEntries || []).find((m) => m.id === monsterId);
+                              if (!monster) return;
+                              updateToken(et.id, {
+                                monsterId: monster.id,
+                                statblock: buildMonsterStatblockSnapshot(monster)
+                              });
+                              showToast(`Привязан шаблон «${monster.name}»`);
+                            }}
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-amber-400"
+                          >
+                            <option value="">Привязать из Бестиария...</option>
+                            {(bestiaryEntries || []).map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.name} (ПО {m.cr || '1/4'})
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  </aside>
+                </div>
+              );
+            })()}
+
+            {/* Правая карточка управления «Духовным оружием» при клике по токену */}
+            {selectedSummonMapToken && (() => {
+              const sw = selectedSummonMapToken;
+              const swColorMeta = getSpiritualWeaponColorMeta(sw.color);
+              const swFormMeta =
+                SPIRITUAL_WEAPON_FORMS.find((f) => f.id === sw.weaponForm) ||
+                SPIRITUAL_WEAPON_FORMS[0];
+              const atkBonus = Number(sw.attackBonus ?? swAttackBonus);
+              const abMod = Number(sw.abilityMod ?? swAbilityMod);
+              const dmgDice = sw.damageDice || getSpiritualWeaponDamageDice(sw.slotLevel || 2);
+              const dmgFormula = `${dmgDice}${abMod !== 0 ? formatMod(abMod) : ''}`;
+              const isJustSummoning = swAnimTick - (Number(sw.summonedAt) || 0) < 1500;
+              const isJustAttacking = swAnimTick - (Number(sw.attackedAt) || 0) < 580;
+
+              return (
+                <div
+                  data-vtt-ui="true"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onTouchStart={(e) => e.stopPropagation()}
+                  className={`absolute top-14 xl:top-3 right-3 ${
+                    isCombatActive ? 'bottom-[120px]' : 'bottom-3'
+                  } z-30 w-[calc(100vw-24px)] max-w-[308px] pointer-events-auto`}
+                >
+                  <aside
+                    className="ud-ornate relative w-full max-h-full flex flex-col bg-slate-950/95 backdrop-blur-xl border rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,0.82)] text-slate-100 overflow-hidden"
+                    style={{ borderColor: `${swColorMeta.hex}77` }}
+                  >
+                    <div className="flex items-start gap-3 p-3 border-b border-slate-800/90 bg-slate-900/75 shrink-0">
+                      <div className="w-14 h-14 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center shrink-0 overflow-hidden">
+                        <SpiritualWeaponVisual
+                          key={`panel_${sw.id}_${sw.summonedAt || 0}_${sw.attackedAt || 0}`}
+                          form={sw.weaponForm || 'halberd'}
+                          color={sw.color || '#fbbf24'}
+                          isSummoning={isJustSummoning}
+                          isAttacking={isJustAttacking}
+                          preview
+                          className="w-12 h-12"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <h3
+                          className="text-sm font-extrabold leading-tight truncate"
+                          style={{ color: swColorMeta.core }}
+                        >
+                          {sw.name || 'Духовное оружие'}
+                        </h3>
+                        <p className="text-[11px] text-slate-400 mt-0.5 truncate">
+                          {swFormMeta.label} • {sw.slotLevel || 2} круг
+                        </p>
+                        {sw.ownerName && (
+                          <p className="text-[10px] text-slate-500 truncate">
+                            Призыватель: {sw.ownerName}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedMapTokenId(null)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors shrink-0"
+                        title="Закрыть"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const ts = getNowTimestamp();
+                            updateToken(sw.id, { attackedAt: ts });
+                            setSwAnimTick(ts);
+                            onRoll?.(
+                              `${sw.name || 'Духовное оружие'} — Атака`,
+                              `1d20${formatMod(atkBonus)}`
+                            );
+                          }}
+                          className="py-2 px-2 rounded-xl border bg-amber-500/15 hover:bg-amber-500/25 border-amber-400/60 text-amber-200 font-mono text-xs font-extrabold flex flex-col items-center gap-0.5 transition-colors"
+                        >
+                          <span className="font-sans text-[10px] uppercase tracking-wider text-amber-300/85">
+                            Атака
+                          </span>
+                          <span>1d20{formatMod(atkBonus)}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onRoll?.(
+                              `${sw.name || 'Духовное оружие'} — Урон (силовое поле)`,
+                              dmgFormula
+                            )
+                          }
+                          className="py-2 px-2 rounded-xl border bg-sky-500/15 hover:bg-sky-500/25 border-sky-400/60 text-sky-200 font-mono text-xs font-extrabold flex flex-col items-center gap-0.5 transition-colors"
+                        >
+                          <span className="font-sans text-[10px] uppercase tracking-wider text-sky-300/85">
+                            Урон (поле)
+                          </span>
+                          <span>{dmgFormula}</span>
+                        </button>
+                      </div>
+
+                      <div className="text-[10px] text-slate-400 bg-slate-900/70 border border-slate-800 rounded-xl px-2.5 py-1.5 flex items-center justify-between">
+                        <span>Перемещение (бон. действ.)</span>
+                        <span className="font-mono font-bold text-slate-200">20 фт.</span>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Сменить форму
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {SPIRITUAL_WEAPON_FORMS.map((wf) => {
+                            const active = (sw.weaponForm || 'halberd') === wf.id;
+                            return (
+                              <button
+                                key={wf.id}
+                                type="button"
+                                onClick={() => updateToken(sw.id, { weaponForm: wf.id })}
+                                className={`py-1.5 px-1 rounded-lg border flex flex-col items-center gap-0.5 transition-all ${
+                                  active
+                                    ? 'bg-slate-900 text-white'
+                                    : 'bg-slate-950/80 border-slate-800 text-slate-400 hover:text-slate-200'
+                                }`}
+                                style={
+                                  active ? { borderColor: swColorMeta.hex } : undefined
+                                }
+                              >
+                                <div className="w-7 h-7 flex items-center justify-center">
+                                  <SpiritualWeaponVisual
+                                    form={wf.id}
+                                    color={active ? swColorMeta.hex : '#94a3b8'}
+                                    preview
+                                  />
+                                </div>
+                                <span className="text-[9px] font-semibold leading-none">
+                                  {wf.short}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Цвет энергии
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {SPIRITUAL_WEAPON_COLORS.map((c) => {
+                            const active = (sw.color || '#fbbf24') === c.hex;
+                            return (
+                              <button
+                                key={c.id}
+                                type="button"
+                                title={c.label}
+                                onClick={() => updateToken(sw.id, { color: c.hex })}
+                                style={{
+                                  backgroundColor: c.hex,
+                                  boxShadow: active
+                                    ? `0 0 0 2px #020617, 0 0 0 3.5px ${c.hex}`
+                                    : undefined
+                                }}
+                                className={`w-6 h-6 rounded-full transition-transform ${
+                                  active ? 'scale-110' : 'opacity-80 hover:opacity-100'
+                                }`}
+                              />
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-1.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const ts = getNowTimestamp();
+                            updateToken(sw.id, { summonedAt: ts });
+                            setSwAnimTick(ts);
+                          }}
+                          className="py-1.5 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-semibold text-amber-200 flex items-center justify-center gap-1 transition-colors"
+                        >
+                          <Sparkles className="w-3 h-3" />
+                          <span>Эффект</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDismissSpiritualWeapon(sw.id)}
+                          className="py-1.5 px-2 rounded-xl bg-rose-950/70 hover:bg-rose-900/80 border border-rose-500/40 text-[11px] font-semibold text-rose-200 flex items-center justify-center gap-1 transition-colors"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span>Развеять</span>
+                        </button>
+                      </div>
+                    </div>
+                  </aside>
+                </div>
+              );
+            })()}
+
             {/* Панель зума в нижнем левом углу */}
             <div
               data-vtt-ui="true"
@@ -5856,7 +6843,7 @@ export default function VttBattleTab({
                                       imageScale={c.tokenImageScale ?? 1}
                                       imageX={c.tokenImageX ?? 0}
                                       imageY={c.tokenImageY ?? 0}
-                                      imageFit={c.tokenImageFit || 'cover'}
+                                      imageFit={c.tokenImageFit || 'contain'}
                                       allowBorderOnNone={Boolean(c.tokenContourOnNone)}
                                       isActiveTurn={isCurrentTurn}
                                       isBlinded={condList.includes('blinded')}
@@ -6590,7 +7577,7 @@ export default function VttBattleTab({
                         imageScale={enemyForm.tokenImageScale ?? 1}
                         imageX={enemyForm.tokenImageX ?? 0}
                         imageY={enemyForm.tokenImageY ?? 0}
-                        imageFit={enemyForm.tokenImageFit || 'cover'}
+                        imageFit={enemyForm.tokenImageFit || 'contain'}
                         disableImageTransition={isDraggingEnemyImage}
                         allowBorderOnNone={true}
                         showHpBar={true}
@@ -6627,7 +7614,7 @@ export default function VttBattleTab({
                             tokenImageScale: 1,
                             tokenImageX: 0,
                             tokenImageY: 0,
-                            tokenImageFit: 'cover'
+                            tokenImageFit: 'contain'
                           }));
                         }}
                         className="p-2 rounded-xl bg-slate-900 hover:bg-rose-950/70 border border-slate-700 hover:border-rose-500/40 text-slate-400 hover:text-rose-300 transition-colors"
@@ -6675,7 +7662,8 @@ export default function VttBattleTab({
                                 ...prev,
                                 tokenImageScale: 1,
                                 tokenImageX: 0,
-                                tokenImageY: 0
+                                tokenImageY: 0,
+                                tokenImageFit: 'contain'
                               }))
                             }
                             className="text-[11px] text-amber-400 hover:text-amber-300 flex items-center gap-1 shrink-0"
@@ -6686,12 +7674,49 @@ export default function VttBattleTab({
                         </div>
 
                         <div className="space-y-2 text-[11px]">
+                          <div className="flex items-center justify-between gap-2 pb-1">
+                            <span className="text-slate-400">Отображение фото</span>
+                            <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-lg p-0.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEnemyForm((prev) => ({
+                                    ...prev,
+                                    tokenImageFit: 'contain'
+                                  }))
+                                }
+                                className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors ${
+                                  (enemyForm.tokenImageFit || 'contain') === 'contain'
+                                    ? 'bg-amber-500/25 text-amber-200'
+                                    : 'text-slate-400 hover:text-slate-200'
+                                }`}
+                              >
+                                Целиком
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEnemyForm((prev) => ({
+                                    ...prev,
+                                    tokenImageFit: 'cover'
+                                  }))
+                                }
+                                className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors ${
+                                  (enemyForm.tokenImageFit || 'contain') === 'cover'
+                                    ? 'bg-amber-500/25 text-amber-200'
+                                    : 'text-slate-400 hover:text-slate-200'
+                                }`}
+                              >
+                                Заполнить
+                              </button>
+                            </div>
+                          </div>
                           <div className="flex items-center gap-3">
                             <span className="w-20 text-slate-400 shrink-0">Приближение</span>
                             <input
                               type="range"
-                              min={0.55}
-                              max={2.6}
+                              min={0.5}
+                              max={4}
                               step={0.05}
                               value={enemyForm.tokenImageScale ?? 1}
                               onChange={(e) =>
@@ -6710,8 +7735,8 @@ export default function VttBattleTab({
                             <span className="w-20 text-slate-400 shrink-0">Сдвиг X</span>
                             <input
                               type="range"
-                              min={-60}
-                              max={60}
+                              min={-80}
+                              max={80}
                               step={1}
                               value={enemyForm.tokenImageX ?? 0}
                               onChange={(e) =>
@@ -6730,8 +7755,8 @@ export default function VttBattleTab({
                             <span className="w-20 text-slate-400 shrink-0">Сдвиг Y</span>
                             <input
                               type="range"
-                              min={-60}
-                              max={60}
+                              min={-80}
+                              max={80}
                               step={1}
                               value={enemyForm.tokenImageY ?? 0}
                               onChange={(e) =>
@@ -6816,6 +7841,7 @@ export default function VttBattleTab({
                                   imageScale={enemyForm.tokenImageScale ?? 1}
                                   imageX={enemyForm.tokenImageX ?? 0}
                                   imageY={enemyForm.tokenImageY ?? 0}
+                                  imageFit={enemyForm.tokenImageFit || 'contain'}
                                   allowBorderOnNone={true}
                                   compact
                                   initialsClass="text-[9px]"
@@ -7043,6 +8069,14 @@ export default function VttBattleTab({
             </div>,
             document.body
           )}
+        <SpiritualWeaponModal
+          open={spiritualWeaponModalOpen}
+          onClose={() => setSpiritualWeaponModalOpen(false)}
+          onSummon={handleSummonSpiritualWeapon}
+          spellAttackBonus={swAttackBonus}
+          spellAbilityMod={swAbilityMod}
+          existingToken={mySpiritualWeaponToken}
+        />
       </div>
     </div>
   );

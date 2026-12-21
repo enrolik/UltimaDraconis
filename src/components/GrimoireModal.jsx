@@ -92,7 +92,11 @@ const SOURCE_LABELS = {
   XGE: 'Руководство Занатара',
   TCE: 'Котёл Таши',
   EGW: 'Путеводитель по Дикогорью',
+  FTD: 'Сокровищница драконов Физбана',
+  SCC: 'Стриксхейвен',
   AI: 'Acquisitions Inc.',
+  AAG: 'Путеводитель астрального искателя',
+  BMT: 'Книга многих вещей',
   HB: 'Homebrew'
 };
 
@@ -102,7 +106,11 @@ const SOURCE_OPTIONS = [
   { value: 'XGE', label: 'Руководство Занатара' },
   { value: 'TCE', label: 'Котёл Таши' },
   { value: 'EGW', label: 'Путеводитель по Дикогорью' },
+  { value: 'FTD', label: 'Сокровищница драконов Физбана' },
+  { value: 'SCC', label: 'Стриксхейвен' },
   { value: 'AI', label: 'Acquisitions Inc.' },
+  { value: 'AAG', label: 'Путеводитель астрального искателя' },
+  { value: 'BMT', label: 'Книга многих вещей' },
   { value: 'HB', label: 'Homebrew' }
 ];
 
