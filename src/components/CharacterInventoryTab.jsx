@@ -1,15 +1,29 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import {
   ArrowLeftRight,
   Coins,
   Scale,
   Droplets,
   Utensils,
-  Sparkles,
-  Package
+  ChevronsUp,
+  Package,
+  Minus,
+  Plus,
+  Trash2,
+  EyeOff,
+  Shield
 } from 'lucide-react';
 import RichCharacterTextBlock from './RichCharacterTextBlock.jsx';
 import { AdventurerSatchelIcon } from './FantasyIcons.jsx';
+import { FantasySelect, FantasyNumberInput } from './FantasyControls.jsx';
+
+const CARRY_SIZE_OPTIONS = [
+  { value: 'Крошечный', label: 'Крошечный', hint: '×0.5' },
+  { value: 'Маленький', label: 'Маленький', hint: '×1' },
+  { value: 'Средний', label: 'Средний', hint: '×1' },
+  { value: 'Большой', label: 'Большой', hint: '×2' },
+  { value: 'Огромный', label: 'Огромный', hint: '×4' }
+];
 
 const COIN_VAULT_META = [
   {
@@ -290,8 +304,43 @@ export default function CharacterInventoryTab({
   const totalCoinsCount = wallet.pp + wallet.gp + wallet.sp + wallet.cp;
   const coinsWeightLb = Math.round((totalCoinsCount / 50) * 10) / 10;
   const gearWeightLb = Math.max(0, Number(activeChar.gearWeight) || 0);
-  const totalWeightLb = Math.round((coinsWeightLb + gearWeightLb) * 10) / 10;
+
+  const backpackItems = useMemo(
+    () => (Array.isArray(activeChar.backpackItems) ? activeChar.backpackItems : []),
+    [activeChar.backpackItems]
+  );
+
+  const compendiumItemsWeightLb = useMemo(
+    () =>
+      Math.round(
+        backpackItems.reduce(
+          (sum, it) =>
+            sum + Math.max(0, Number(it?.weight) || 0) * Math.max(1, Number(it?.quantity) || 1),
+          0
+        ) * 10
+      ) / 10,
+    [backpackItems]
+  );
+
+  const totalWeightLb = useMemo(
+    () => Math.round((coinsWeightLb + gearWeightLb + compendiumItemsWeightLb) * 10) / 10,
+    [coinsWeightLb, gearWeightLb, compendiumItemsWeightLb]
+  );
+
+  const trackEncumbrance = activeChar.trackEncumbrance !== false;
   const canConsolidate = wallet.cp >= 10 || wallet.sp >= 10 || wallet.gp >= 10;
+
+  const updateBackpackItem = (instanceId, updater) => {
+    const next = backpackItems.map((it) =>
+      it.instanceId === instanceId ? updater(it) : it
+    );
+    onUpdateChar({ backpackItems: next });
+  };
+
+  const removeBackpackItem = (instanceId) => {
+    const next = backpackItems.filter((it) => it.instanceId !== instanceId);
+    onUpdateChar({ backpackItems: next });
+  };
 
   const setCoinDirect = (key, rawVal) => {
     const cleaned = String(rawVal).replace(/\D/g, '');
@@ -437,32 +486,30 @@ export default function CharacterInventoryTab({
 
         <div className="relative z-10 space-y-5">
           {/* Header summary */}
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="space-y-1">
-              <h3 className="ud-section-title text-lg sm:text-xl font-bold text-amber-300 tracking-wide flex items-center gap-2.5">
-                <Coins className="w-5 h-5 shrink-0" />
-                <span>Сокровищница и Кошель</span>
-              </h3>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400 tabular-nums">
-                <span>
-                  Всего: <strong className="text-amber-300 font-mono">{totalGpFormatted} ЗМ</strong>
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>Монет: {totalCoinsCount.toLocaleString('ru-RU')} шт.</span>
-                <span aria-hidden="true">·</span>
-                <span>Вес кошеля: {coinsWeightLb} фунт.</span>
-              </div>
+          <div className="ud-bp-panel-header flex flex-col items-center text-center gap-2.5">
+            <h3 className="ud-bp-panel-title ud-section-title text-lg sm:text-xl font-bold text-amber-300 tracking-wide flex items-center justify-center gap-2.5 w-full">
+              <Coins className="w-5 h-5 shrink-0" />
+              <span>Сокровищница и Кошель</span>
+            </h3>
+            <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-slate-400 tabular-nums">
+              <span>
+                Всего: <strong className="text-amber-300 font-mono">{totalGpFormatted} ЗМ</strong>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>Монет: {totalCoinsCount.toLocaleString('ru-RU')} шт.</span>
+              <span aria-hidden="true">·</span>
+              <span>Вес кошеля: {coinsWeightLb} фунт.</span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
               {canConsolidate && (
                 <button
                   type="button"
                   onClick={handleConsolidateAll}
-                  className="px-3.5 py-2 rounded-xl bg-slate-950/70 hover:bg-slate-900 border border-amber-400/45 hover:border-amber-300 text-amber-200 text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                  className="px-3.5 py-2 rounded-xl bg-slate-950/70 hover:bg-slate-900 border border-amber-400/45 hover:border-amber-300 text-amber-200 text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
                   title="Перевести лишние ММ → СМ → ЗМ → ПМ по курсу 10 к 1"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                  <ChevronsUp className="w-4 h-4 text-amber-300" />
                   <span>Укрупнить всё</span>
                 </button>
               )}
@@ -470,7 +517,7 @@ export default function CharacterInventoryTab({
                 type="button"
                 onClick={() => setConverterOpen((prev) => !prev)}
                 aria-expanded={converterOpen}
-                className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
                   converterOpen
                     ? 'bg-amber-500/20 border-amber-400 text-amber-200'
                     : 'bg-slate-950/70 border-slate-700/80 text-slate-200 hover:border-amber-400/60 hover:text-amber-200'
@@ -478,6 +525,24 @@ export default function CharacterInventoryTab({
               >
                 <ArrowLeftRight className="w-3.5 h-3.5" />
                 <span>Обменник</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onUpdateChar({ trackEncumbrance: !trackEncumbrance })}
+                aria-pressed={trackEncumbrance}
+                className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+                  trackEncumbrance
+                    ? 'bg-emerald-500/15 border-emerald-400/55 text-emerald-200 hover:bg-emerald-500/25'
+                    : 'bg-slate-950/70 border-amber-500/45 text-amber-200 hover:border-amber-400 hover:bg-amber-500/15'
+                }`}
+                title={
+                  trackEncumbrance
+                    ? 'Скрыть панель «Нагрузка и припасы»'
+                    : 'Показать панель «Нагрузка и припасы»'
+                }
+              >
+                <Scale className="w-3.5 h-3.5" />
+                <span>{trackEncumbrance ? 'Нагрузка: Вкл' : 'Нагрузка: Выкл'}</span>
               </button>
             </div>
           </div>
@@ -714,19 +779,151 @@ export default function CharacterInventoryTab({
 
       {/* GEAR & CARRY CAPACITY SPLIT */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        {/* Equipment rich chronicle */}
-        <div className="lg:col-span-8 ud-ornate bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 sm:p-6 flex flex-col space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="ud-section-title text-base sm:text-lg font-bold text-amber-300 flex items-center gap-2">
-                <AdventurerSatchelIcon className="w-5 h-5 shrink-0" />
-                <span>Снаряжение и Инвентарь</span>
-              </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Доспехи, оружие, зелья, магические реликвии и походная экипировка
-              </p>
-            </div>
+        {/* Equipment rich chronicle + compendium items */}
+        <div
+          className={`${
+            trackEncumbrance ? 'lg:col-span-8' : 'lg:col-span-12'
+          } ud-ornate bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 sm:p-6 flex flex-col space-y-4`}
+        >
+          <div className="ud-bp-panel-header flex flex-col items-center text-center gap-1.5">
+            <h3 className="ud-bp-panel-title ud-section-title text-base sm:text-lg font-bold text-amber-300 flex items-center justify-center gap-2 w-full">
+              <AdventurerSatchelIcon className="w-5 h-5 shrink-0" />
+              <span>Снаряжение и Инвентарь</span>
+            </h3>
+            <p className="text-xs text-slate-400">
+              Доспехи, оружие, зелья, магические реликвии и походная экипировка
+            </p>
+            {!trackEncumbrance && (
+              <button
+                type="button"
+                onClick={() => onUpdateChar({ trackEncumbrance: true })}
+                className="mt-1 px-3 py-1 rounded-xl bg-slate-950/75 hover:bg-slate-900 border border-amber-500/35 hover:border-amber-400/70 text-[11px] font-semibold text-amber-200/90 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                title="Включить учёт нагрузки, веса и суточного пайка"
+              >
+                <Scale className="w-3.5 h-3.5" />
+                <span>Включить нагрузку и припасы</span>
+              </button>
+            )}
           </div>
+
+          {backpackItems.length > 0 && (
+            <div className="ud-bp-items-block space-y-2 pb-3 border-b border-slate-800/70">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                <span className="font-bold uppercase tracking-wider text-amber-300/90 flex items-center gap-1.5">
+                  <Package className="w-3.5 h-3.5" />
+                  Предметы из компендиума ({backpackItems.length})
+                </span>
+                {trackEncumbrance && (
+                  <span className="font-mono tabular-nums text-slate-300">
+                    Вес списка: <strong className="text-amber-300">{compendiumItemsWeightLb}</strong> фунт.
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-1.5 max-h-64 overflow-y-auto pr-0.5 ud-homm-scroll">
+                {backpackItems.map((it) => {
+                  const qty = Math.max(1, Number(it.quantity) || 1);
+                  const unitW = Math.max(0, Number(it.weight) || 0);
+                  const subW = Math.round(unitW * qty * 10) / 10;
+                  const canEquip = Boolean(it.equippable);
+                  return (
+                    <div
+                      key={it.instanceId || it.id}
+                      data-equipped={it.equipped ? 'true' : 'false'}
+                      className="ud-bp-item-row flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3 py-2 rounded-xl border transition-colors"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-bold text-slate-100 truncate">
+                            {it.name}
+                          </span>
+                          {it.category && (
+                            <span className="text-[10px] text-slate-400">{it.category}</span>
+                          )}
+                          {it.rarity && (
+                            <span className="text-[10px] text-amber-300/90 font-semibold">
+                              · {it.rarity}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[10.5px] font-mono text-slate-400 flex flex-wrap items-center gap-2 mt-0.5">
+                          {it.damage && <span className="text-rose-300">{it.damage}</span>}
+                          {it.ac && <span className="text-sky-300">КД {it.ac}</span>}
+                          <span>
+                            {subW} фунт.{qty > 1 ? ` (${unitW} × ${qty})` : ''}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {canEquip && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateBackpackItem(it.instanceId, (prev) => ({
+                                ...prev,
+                                equipped: !prev.equipped
+                              }))
+                            }
+                            data-active={it.equipped ? 'true' : 'false'}
+                            className="ud-bp-equip-btn px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                            title="Отметить предмет как надетый / в руках"
+                          >
+                            <Shield className="w-3 h-3" />
+                            <span>{it.equipped ? 'Надето' : 'Надеть'}</span>
+                          </button>
+                        )}
+
+                        <div className="inline-flex items-center rounded-lg border border-slate-700/80 bg-slate-950/75 overflow-hidden">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              qty <= 1
+                                ? removeBackpackItem(it.instanceId)
+                                : updateBackpackItem(it.instanceId, (prev) => ({
+                                    ...prev,
+                                    quantity: Math.max(1, (Number(prev.quantity) || 1) - 1)
+                                  }))
+                            }
+                            className="w-6 h-6 flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                            aria-label="Уменьшить количество"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span className="px-1.5 text-[11px] font-mono font-bold text-amber-200 tabular-nums">
+                            {qty}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateBackpackItem(it.instanceId, (prev) => ({
+                                ...prev,
+                                quantity: (Number(prev.quantity) || 1) + 1
+                              }))
+                            }
+                            className="w-6 h-6 flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                            aria-label="Увеличить количество"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => removeBackpackItem(it.instanceId)}
+                          className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-950/50 transition-colors cursor-pointer"
+                          title="Удалить предмет из рюкзака"
+                          aria-label="Удалить предмет"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="flex-1">
             <RichCharacterTextBlock
@@ -734,113 +931,130 @@ export default function CharacterInventoryTab({
               value={activeChar.equipment || ''}
               onChange={(val) => onUpdateChar({ equipment: val })}
               placeholder="Перечислите доспехи, оружие, зелья, магические предметы и походное снаряжение..."
-              minHeight={290}
+              minHeight={260}
               onRoll={onRoll}
               rollLabel="Снаряжение и Инвентарь"
             />
           </div>
         </div>
 
-        {/* Carrying Capacity & Supplies panel */}
-        <div className="lg:col-span-4 ud-ornate bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 sm:p-6 flex flex-col justify-between space-y-5">
-          <div className="space-y-4">
-            <h3 className="ud-section-title text-base font-bold text-amber-300 flex items-center gap-2">
-              <Scale className="w-4 h-4 shrink-0" />
-              <span>Нагрузка и Припасы</span>
-            </h3>
-
-            <CarryGauge currentWeight={totalWeightLb} maxCapacity={carryCapacity} />
-
-            {/* Weight breakdown */}
-            <div className="space-y-2.5 pt-2 border-t border-slate-800/70 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-400 flex items-center gap-1.5">
-                  <Coins className="w-3.5 h-3.5 text-amber-300/80" /> Вес монет
-                </span>
-                <span className="font-mono tabular-nums font-bold text-slate-100">
-                  {coinsWeightLb} фунт.
-                </span>
+        {/* Carrying Capacity & Supplies panel (Optional per character!) */}
+        {trackEncumbrance && (
+          <div className="lg:col-span-4 ud-ornate bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 sm:p-6 flex flex-col justify-between space-y-5">
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <h3 className="ud-bp-panel-title ud-section-title text-base font-bold text-amber-300 flex items-center justify-center gap-2 w-full text-center">
+                  <Scale className="w-4 h-4 shrink-0" />
+                  <span>Нагрузка и Припасы</span>
+                </h3>
+                <div className="flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => onUpdateChar({ trackEncumbrance: false })}
+                    className="text-[10.5px] text-slate-500 hover:text-amber-300 inline-flex items-center gap-1 transition-colors cursor-pointer"
+                    title="Скрыть панель нагрузки, если ваша кампания не использует перевес"
+                  >
+                    <EyeOff className="w-3 h-3" />
+                    <span>Отключить систему нагрузки</span>
+                  </button>
+                </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <label
-                  htmlFor="ud-gear-weight-input"
-                  className="text-slate-400 flex items-center gap-1.5"
-                >
-                  <Package className="w-3.5 h-3.5 text-sky-300/80" /> Вес снаряжения
+              <CarryGauge currentWeight={totalWeightLb} maxCapacity={carryCapacity} />
+
+              {/* Weight breakdown */}
+              <div className="space-y-2.5 pt-2 border-t border-slate-800/70 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-400 flex items-center gap-1.5">
+                    <Coins className="w-3.5 h-3.5 text-amber-300/80" /> Вес монет
+                  </span>
+                  <span className="font-mono tabular-nums font-bold text-slate-100">
+                    {coinsWeightLb} фунт.
+                  </span>
+                </div>
+
+                {backpackItems.length > 0 && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-400 flex items-center gap-1.5">
+                      <Package className="w-3.5 h-3.5 text-amber-300/80" /> Вес предметов
+                    </span>
+                    <span className="font-mono tabular-nums font-bold text-amber-200">
+                      {compendiumItemsWeightLb} фунт.
+                    </span>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-400 flex items-center gap-1.5">
+                    <Package className="w-3.5 h-3.5 text-sky-300/80" /> Прочий вес
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <FantasyNumberInput
+                      accent="gold"
+                      compact
+                      stepper
+                      step={0.5}
+                      min={0}
+                      max={9999}
+                      value={activeChar.gearWeight ?? 0}
+                      onChange={(val) => onUpdateChar({ gearWeight: Math.max(0, Number(val) || 0) })}
+                      className="w-24"
+                      inputClassName="text-xs py-1"
+                      title="Дополнительный вес снаряжения в фунтах"
+                    />
+                    <span className="text-slate-500">фунт.</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/60">
+                  <span className="text-slate-400">Толкать / тащить</span>
+                  <span className="font-mono tabular-nums font-semibold text-slate-200">
+                    до {pushDragLift} фунт.
+                  </span>
+                </div>
+              </div>
+
+              {/* Creature size */}
+              <div className="space-y-1.5 pt-2 border-t border-slate-800/70">
+                <label className="text-xs font-semibold text-slate-400 block">
+                  Размер существа
                 </label>
-                <div className="flex items-center gap-1.5">
-                  <input
-                    id="ud-gear-weight-input"
-                    type="number"
-                    min={0}
-                    max={9999}
-                    step={0.5}
-                    value={activeChar.gearWeight ?? ''}
-                    placeholder="0"
-                    onChange={(e) => {
-                      const raw = e.target.value;
-                      onUpdateChar({
-                        gearWeight: raw === '' ? '' : Math.max(0, Number(raw) || 0)
-                      });
-                    }}
-                    className="w-20 px-2 py-1 rounded-lg bg-slate-950/70 border border-slate-700/80 font-mono tabular-nums text-xs text-right text-slate-100 focus:outline-none focus:border-amber-400"
-                  />
-                  <span className="text-slate-500">фунт.</span>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/60">
-                <span className="text-slate-400">Толкать / тащить</span>
-                <span className="font-mono tabular-nums font-semibold text-slate-200">
-                  до {pushDragLift} фунт.
-                </span>
+                <FantasySelect
+                  accent="gold"
+                  value={creatureSize}
+                  options={CARRY_SIZE_OPTIONS}
+                  onChange={(val) => onUpdateChar({ size: val })}
+                  triggerClassName="py-2 rounded-xl"
+                  title="Размер существа (влияет на переносимый вес)"
+                />
               </div>
             </div>
 
-            {/* Creature size */}
-            <div className="space-y-1.5 pt-2 border-t border-slate-800/70">
-              <label className="text-xs font-semibold text-slate-400 block">
-                Размер существа
-              </label>
-              <select
-                value={creatureSize}
-                onChange={(e) => onUpdateChar({ size: e.target.value })}
-                className="ud-gear-select w-full px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-700/80 text-xs font-semibold text-slate-200 focus:outline-none focus:border-amber-400"
-              >
-                <option value="Крошечный">Крошечный (×0.5)</option>
-                <option value="Маленький">Маленький (×1)</option>
-                <option value="Средний">Средний (×1)</option>
-                <option value="Большой">Большой (×2)</option>
-                <option value="Огромный">Огромный (×4)</option>
-              </select>
+            {/* Daily rations */}
+            <div className="pt-3 border-t border-slate-800/70 space-y-2">
+              <div className="text-xs font-semibold text-slate-400">Суточный паёк</div>
+              <div className="grid grid-cols-2 gap-2.5 text-xs">
+                <div className="rounded-xl bg-slate-950/55 border border-slate-800/80 px-3 py-2 flex items-center gap-2">
+                  <Utensils className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-[10px] text-slate-400">Еда</div>
+                    <div className="font-semibold text-slate-100 truncate">{dailyFoodWater.food}</div>
+                  </div>
+                </div>
+                <div className="rounded-xl bg-slate-950/55 border border-slate-800/80 px-3 py-2 flex items-center gap-2">
+                  <Droplets className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-[10px] text-slate-400">Вода</div>
+                    <div className="font-semibold text-slate-100 truncate">{dailyFoodWater.water}</div>
+                  </div>
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-500 pt-1">
+                50 монет = 1 фунт · 1 ПМ = 10 ЗМ = 100 СМ = 1000 ММ
+              </p>
             </div>
           </div>
-
-          {/* Daily rations */}
-          <div className="pt-3 border-t border-slate-800/70 space-y-2">
-            <div className="text-xs font-semibold text-slate-400">Суточный паёк</div>
-            <div className="grid grid-cols-2 gap-2.5 text-xs">
-              <div className="rounded-xl bg-slate-950/55 border border-slate-800/80 px-3 py-2 flex items-center gap-2">
-                <Utensils className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-[10px] text-slate-400">Еда</div>
-                  <div className="font-semibold text-slate-100 truncate">{dailyFoodWater.food}</div>
-                </div>
-              </div>
-              <div className="rounded-xl bg-slate-950/55 border border-slate-800/80 px-3 py-2 flex items-center gap-2">
-                <Droplets className="w-3.5 h-3.5 text-sky-300 shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-[10px] text-slate-400">Вода</div>
-                  <div className="font-semibold text-slate-100 truncate">{dailyFoodWater.water}</div>
-                </div>
-              </div>
-            </div>
-            <p className="text-[11px] text-slate-500 pt-1">
-              50 монет = 1 фунт · 1 ПМ = 10 ЗМ = 100 СМ = 1000 ММ
-            </p>
-          </div>
-        </div>
+        )}
       </div>
     </div>
   );

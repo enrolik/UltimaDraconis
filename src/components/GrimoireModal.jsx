@@ -498,7 +498,9 @@ export default function GrimoireModal({
   knownSpellIds = [],
   knownSpellNames = [],
   characterClass = '',
-  spells: spellsProp
+  spells: spellsProp,
+  embedded = false,
+  onBackToCharacter = null
 }) {
   const [loadedSpells, setLoadedSpells] = useState(() => spellsProp || cachedSpells || []);
   const [loadError, setLoadError] = useState('');
@@ -514,8 +516,9 @@ export default function GrimoireModal({
   const scrollRef = useRef(null);
 
   const spells = spellsProp || cachedSpells || loadedSpells;
+  const active = isOpen || embedded;
   const isLoadingSpells = Boolean(
-    isOpen && !spellsProp && !cachedSpells && loadedSpells.length === 0 && !loadError
+    active && !spellsProp && !cachedSpells && loadedSpells.length === 0 && !loadError
   );
 
   // Smart default filter: character's spellcasting class, otherwise circle 1
@@ -544,7 +547,7 @@ export default function GrimoireModal({
 
   // Dynamic import of static JSON on first open (cached globally, 0 DB requests)
   useEffect(() => {
-    if (!isOpen || spellsProp || cachedSpells) return undefined;
+    if (!active || spellsProp || cachedSpells) return undefined;
     let cancelled = false;
     import('../data/spells.json')
       .then((mod) => {
@@ -563,7 +566,7 @@ export default function GrimoireModal({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, spellsProp]);
+  }, [active, spellsProp]);
 
   const classOptions = useMemo(
     () => [
@@ -643,34 +646,36 @@ export default function GrimoireModal({
   );
 
   useEffect(() => {
-    if (!isOpen) return undefined;
+    if (!active) return undefined;
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
-        e.stopPropagation();
         if (openDropdownId) {
+          e.stopPropagation();
           setOpenDropdownId(null);
         } else if (activeSpell) {
+          e.stopPropagation();
           setActiveSpell(null);
-        } else {
+        } else if (!embedded) {
+          e.stopPropagation();
           onClose?.();
         }
       }
     };
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const prevOverflow = !embedded ? document.body.style.overflow : '';
+    if (!embedded) document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      if (!embedded) document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, openDropdownId, activeSpell, onClose]);
+  }, [active, embedded, openDropdownId, activeSpell, onClose]);
 
   // Scroll back to the top row cleanly whenever any filter/search changes
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = 0;
     }
-  }, [filterKey, isOpen]);
+  }, [filterKey, active]);
 
   const baseFiltered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -757,21 +762,18 @@ export default function GrimoireModal({
     return Math.max(matched, knownNameSet.size);
   }, [spells, isSpellKnown, knownNameSet]);
 
-  if (!isOpen || typeof document === 'undefined') return null;
+  if (!active || (!embedded && typeof document === 'undefined')) return null;
 
   const activeSpellKnown = isSpellKnown(activeSpell);
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[10000] bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 md:p-6"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Гримуар заклинаний"
-      onMouseDown={onClose}
-    >
+  const shellContent = (
       <div
-        className="ud-homm-shell relative w-full max-w-[1220px] h-[min(880px,94vh)] flex flex-col gap-2"
-        onMouseDown={(e) => e.stopPropagation()}
+        className={`ud-homm-shell relative w-full ${
+          embedded
+            ? 'h-[min(860px,82vh)] min-h-[600px]'
+            : 'max-w-[1220px] h-[min(880px,94vh)]'
+        } flex flex-col gap-2`}
+        onMouseDown={embedded ? undefined : (e) => e.stopPropagation()}
       >
         {/* Top bar above the book: Title + Search + Class filter + Filters toggle + Known count + Close */}
         <header className="ud-homm-topbar relative z-40 px-4 py-2 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
@@ -854,15 +856,28 @@ export default function GrimoireModal({
               <span className="font-mono font-bold text-[#f8e7bc]">{knownCount}</span>
             </div>
 
-            <button
-              type="button"
-              onClick={onClose}
-              className="ud-homm-icon-btn w-8 h-8 flex items-center justify-center transition-colors"
-              title="Закрыть Гримуар (Esc)"
-              aria-label="Закрыть Гримуар"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            {embedded ? (
+              onBackToCharacter && (
+                <button
+                  type="button"
+                  onClick={onBackToCharacter}
+                  className="ud-homm-filter-btn px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
+                  title="Вернуться к листу персонажа"
+                >
+                  <span>← К персонажу</span>
+                </button>
+              )
+            ) : (
+              <button
+                type="button"
+                onClick={onClose}
+                className="ud-homm-icon-btn w-8 h-8 flex items-center justify-center transition-colors"
+                title="Закрыть Гримуар (Esc)"
+                aria-label="Закрыть Гримуар"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </header>
 
@@ -1543,6 +1558,21 @@ export default function GrimoireModal({
           </div>
         )}
       </div>
+  );
+
+  if (embedded) {
+    return shellContent;
+  }
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[10000] bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 md:p-6"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Гримуар заклинаний"
+      onMouseDown={onClose}
+    >
+      {shellContent}
     </div>,
     document.body
   );

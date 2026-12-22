@@ -1,12 +1,13 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   collection, doc, setDoc, getDoc, updateDoc, deleteDoc, addDoc, onSnapshot
 } from 'firebase/firestore';
 import {
   Image as ImageIcon, X, Shield, BookOpen, Edit3, Plus, Trash2,
-  Upload, Scroll, Users, Compass, Search, Copy, Eye, EyeOff,
-  Link2, LayoutGrid, Network, Star, ArrowRight, Maximize2, MapPin
+  Upload, Scroll, Users, Compass, Search, Eye, EyeOff,
+  Link2, LayoutGrid, Network, Star, ArrowRight, Maximize2, MapPin,
+  UserPlus, Check
 } from 'lucide-react';
 import { db, appId } from '../firebase.js';
 import { ABILITIES, ATLAS_NODE_SHAPES } from '../constants/dnd.js';
@@ -64,6 +65,53 @@ export default function LoreChronicleTab({
   const [lightboxImage, setLightboxImage] = useState(null);
   const [inspectorIconPickerOpen, setInspectorIconPickerOpen] = useState(false);
   const [atlasEditMode, setAtlasEditMode] = useState(false);
+  const [inviteCopied, setInviteCopied] = useState(false);
+  const inviteTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (inviteTimerRef.current) clearTimeout(inviteTimerRef.current);
+  }, []);
+
+  const handleCopyWorldInvite = useCallback((codeValue) => {
+    if (!codeValue) return;
+    const done = () => {
+      setInviteCopied(true);
+      if (inviteTimerRef.current) clearTimeout(inviteTimerRef.current);
+      inviteTimerRef.current = setTimeout(() => setInviteCopied(false), 2200);
+      showToast('Код приглашения скопирован — отправьте его игрокам!');
+    };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(codeValue).then(done).catch(() => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = codeValue;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          done();
+        } catch {
+          showToast('Не удалось скопировать код');
+        }
+      });
+    } else {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = codeValue;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        done();
+      } catch {
+        showToast('Не удалось скопировать код');
+      }
+    }
+  }, [showToast]);
 
   const [formState, setFormState] = useState({
     category: 'npc',
@@ -1285,20 +1333,25 @@ export default function LoreChronicleTab({
                   <Plus className="w-4 h-4" /> Добавить запись
                 </button>
               )}
-              <span className="px-2.5 py-1 rounded-xl bg-slate-950/80 backdrop-blur-sm border border-amber-500/35 font-mono text-xs text-amber-300 flex items-center gap-1.5">
-                Код: {activeWorld.code || activeWorld.id}
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(activeWorld.code || activeWorld.id);
-                    showToast('Код мира скопирован!');
-                  }}
-                  className="text-slate-400 hover:text-white"
-                  title="Скопировать код мира"
-                >
-                  <Copy className="w-3 h-3" />
-                </button>
-              </span>
+              <button
+                type="button"
+                data-copied={inviteCopied ? 'true' : 'false'}
+                onClick={() => handleCopyWorldInvite(activeWorld.code || activeWorld.id)}
+                className="ud-invite-btn px-3.5 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer"
+                title="Скопировать код мира для приглашения игроков"
+              >
+                {inviteCopied ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                    <span>Скопировано!</span>
+                  </>
+                ) : (
+                  <>
+                    <UserPlus className="w-3.5 h-3.5 shrink-0" />
+                    <span>Пригласить</span>
+                  </>
+                )}
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -2443,8 +2496,28 @@ export default function LoreChronicleTab({
                   В этом мире пока нет листов других игроков
                 </p>
                 <p className="text-xs text-slate-500 max-w-md mx-auto">
-                  Передайте игрокам код мира ({activeWorld.code || activeWorld.id}), чтобы они присоединились к хронике — после этого их листы персонажей сразу появятся здесь.
+                  Нажмите «Пригласить» и отправьте код игрокам, чтобы они присоединились к хронике — после этого их листы персонажей сразу появятся здесь.
                 </p>
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    data-copied={inviteCopied ? 'true' : 'false'}
+                    onClick={() => handleCopyWorldInvite(activeWorld.code || activeWorld.id)}
+                    className="ud-invite-btn inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl font-bold text-xs transition-all cursor-pointer"
+                  >
+                    {inviteCopied ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 shrink-0" />
+                        <span>Скопировано!</span>
+                      </>
+                    ) : (
+                      <>
+                        <UserPlus className="w-3.5 h-3.5 shrink-0" />
+                        <span>Пригласить игроков</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-hidden">

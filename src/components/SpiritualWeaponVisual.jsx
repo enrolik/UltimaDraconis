@@ -196,8 +196,9 @@ export default function SpiritualWeaponVisual({
       {isSummoning && (
         <div
           aria-hidden="true"
-          className="sw-summon-pillar absolute left-1/2 -translate-x-1/2 bottom-[8%] w-[92%] h-[290%] rounded-full pointer-events-none"
+          className="sw-summon-pillar absolute left-[4%] right-[4%] bottom-[8%] h-[270%] rounded-full pointer-events-none"
           style={{
+            transformOrigin: '50% 100%',
             background: `linear-gradient(180deg, transparent 0%, ${glowColor}22 25%, ${glowColor}99 72%, ${coreColor}ee 96%, transparent 100%)`,
             filter: 'blur(3px)'
           }}

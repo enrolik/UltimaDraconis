@@ -6,10 +6,11 @@ import {
 import {
   LogOut, DoorOpen, Image as ImageIcon, CloudRain, CloudSun, Volume2, VolumeX, X,
   BookOpen, Skull, Sword, Crown, Check, Trash2, Upload, Eye,
-  Users, Copy, EyeOff, Move, Ruler, Pencil, Circle, Triangle, Minus,
+  Users, UserPlus, EyeOff, Move, Ruler, Pencil, Circle, Triangle, Minus,
   Square, Grid, ZoomOut, ZoomIn, RotateCcw, SkipForward, MessageSquare, Settings, Crosshair,
   SlidersHorizontal, ChevronDown, Hand, Send, Plus,
-  Shield, FlaskConical, ArrowDownToLine, Sparkles, Ghost, CircleDot, Wand2
+  Shield, FlaskConical, ArrowDownToLine, Sparkles, Ghost, CircleDot, Wand2,
+  Heart, Dices, Maximize2, ArrowRight, MapPin
 } from 'lucide-react';
 import { db, appId } from '../firebase.js';
 import {
@@ -260,7 +261,10 @@ export default function VttBattleTab({
   tokens,
   roomLogs,
   showToast,
-  onRoll
+  onRoll,
+  onOpenBestiaryPicker = null,
+  pendingBattleSpawns = null,
+  onConsumeBattleSpawns = null
 }) {
   const actorUid = effectiveUid || user?.uid || '';
   const isOwnedByActor = (ownerId) =>
@@ -882,7 +886,9 @@ export default function VttBattleTab({
     size: 1,
     hp: 7,
     ac: 15,
-    initiative: 12
+    initiative: 12,
+    quantity: 1,
+    hiddenForPlayers: true
   });
   const [isDraggingEnemyImage, setIsDraggingEnemyImage] = useState(false);
   const [enemyImagePanelOpen, setEnemyImagePanelOpen] = useState(false);
@@ -890,25 +896,64 @@ export default function VttBattleTab({
   const enemyImageDragRef = useRef(null);
   const enemyPreviewStageRef = useRef(null);
   const enemyAvatarInputRef = useRef(null);
+  const processedSpawnNonceRef = useRef(null);
 
   const [editingMapId, setEditingMapId] = useState(null);
   const [editingMapTitle, setEditingMapTitle] = useState('');
-  const [selectedBestiaryId, setSelectedBestiaryId] = useState('');
-  const [bestiaryDropdownOpen, setBestiaryDropdownOpen] = useState(false);
-  const bestiaryDropdownRef = useRef(null);
   const [selectedQueueTokenId, setSelectedQueueTokenId] = useState(null);
   const [selectedMapTokenId, setSelectedMapTokenId] = useState(null);
   const [expandedEnemySpellId, setExpandedEnemySpellId] = useState(null);
   const [hoveredTokenId, setHoveredTokenId] = useState(null);
   const [leftDockPanel, setLeftDockPanel] = useState(null);
+  const [lobbyInviteCopied, setLobbyInviteCopied] = useState(false);
+  const lobbyInviteTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (lobbyInviteTimerRef.current) clearTimeout(lobbyInviteTimerRef.current);
+  }, []);
+
+  const handleCopyLobbyInvite = useCallback(() => {
+    if (!roomCode) return;
+    const done = () => {
+      setLobbyInviteCopied(true);
+      if (lobbyInviteTimerRef.current) clearTimeout(lobbyInviteTimerRef.current);
+      lobbyInviteTimerRef.current = setTimeout(() => setLobbyInviteCopied(false), 2200);
+      showToast('Код приглашения скопирован — отправьте его игрокам!');
+    };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(roomCode).then(done).catch(() => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = roomCode;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          done();
+        } catch {
+          showToast('Не удалось скопировать код');
+        }
+      });
+    } else {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = roomCode;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        done();
+      } catch {
+        showToast('Не удалось скопировать код');
+      }
+    }
+  }, [roomCode, showToast]);
   const [mapSettingsTab, setMapSettingsTab] = useState('maps');
   const [weatherSubTab, setWeatherSubTab] = useState(null);
-  const [puddleBrushActive, setPuddleBrushActive] = useState(false);
-  const [puddleBrushErase, setPuddleBrushErase] = useState(false);
-  const [puddleBrushRadius, setPuddleBrushRadius] = useState(75);
-  const [puddleCursorWorld, setPuddleCursorWorld] = useState(null);
-  const isPaintingPuddlesRef = useRef(false);
-  const lastPuddlePaintPointRef = useRef(null);
   const [enemyModalOpen, setEnemyModalOpen] = useState(false);
   const [spiritualWeaponModalOpen, setSpiritualWeaponModalOpen] = useState(false);
   const [swAnimTick, setSwAnimTick] = useState(getNowTimestamp);
@@ -1429,21 +1474,6 @@ export default function VttBattleTab({
       committedCameraRef.current = { pan, zoom };
     }
   }, [pan, zoom, currentMapKey]);
-
-  useEffect(() => {
-    if (!bestiaryDropdownOpen) return;
-    const handleOutside = (e) => {
-      if (bestiaryDropdownRef.current && !bestiaryDropdownRef.current.contains(e.target)) {
-        setBestiaryDropdownOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('touchstart', handleOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('touchstart', handleOutside);
-    };
-  }, [bestiaryDropdownOpen]);
 
   useEffect(() => {
     if (!roomCode || !hasRoomData) return;
@@ -1984,102 +2014,155 @@ export default function VttBattleTab({
     e.target.value = '';
   };
 
-  const handleAddEnemyToken = async (e) => {
-    e.preventDefault();
-    if (!user || !roomCode || !isRoomDM || !enemyForm.name.trim()) return;
-    const tokenSizeCells = Math.max(1, Number(enemyForm.size) || 1);
-    let originX = 150;
-    let originY = 150;
-    if (viewportRef.current) {
-      const rect = viewportRef.current.getBoundingClientRect();
-      originX = Math.max(
-        0,
-        (rect.width / 2 - pan.x) / zoom - (activeGridSize * tokenSizeCells) / 2
+  const spawnEnemyBatch = useCallback(
+    async ({
+      baseName,
+      avatar = '',
+      color = '#ef4444',
+      tokenFrame = 'none',
+      tokenFrameScale = 1,
+      tokenCustomFrame = '',
+      tokenImageScale = 1,
+      tokenImageX = 0,
+      tokenImageY = 0,
+      tokenImageFit = 'contain',
+      size = 1,
+      hp = 10,
+      ac = 12,
+      initiativeBase = null,
+      dexMod = 0,
+      quantity = 1,
+      hiddenForPlayers = true,
+      monster = null
+    }) => {
+      if (!user || !roomCode || !isRoomDM) return 0;
+      const count = Math.max(1, Math.min(12, Number(quantity) || 1));
+      const tokenSizeCells = Math.max(1, Number(size) || 1);
+      let originX = 150;
+      let originY = 150;
+      if (viewportRef.current) {
+        const rect = viewportRef.current.getBoundingClientRect();
+        originX = Math.max(
+          0,
+          (rect.width / 2 - pan.x) / zoom - (activeGridSize * tokenSizeCells) / 2
+        );
+        originY = Math.max(
+          0,
+          (rect.height / 2 - pan.y) / zoom - (activeGridSize * tokenSizeCells) / 2
+        );
+      }
+
+      const cleanBaseName = String(baseName || 'Существо').trim() || 'Существо';
+      const existingSamePrefix = mapScopedTokens.filter((t) => {
+        const tn = String(t?.name || '').trim();
+        return tn === cleanBaseName || tn.startsWith(`${cleanBaseName} `);
+      }).length;
+
+      const statblockSnapshot = monster ? buildMonsterStatblockSnapshot(monster) : null;
+      const tokensCol = collection(
+        db,
+        'artifacts',
+        appId,
+        'public',
+        'data',
+        `vtt_tokens_${roomCode}`
       );
-      originY = Math.max(
-        0,
-        (rect.height / 2 - pan.y) / zoom - (activeGridSize * tokenSizeCells) / 2
-      );
+      const placedTokens = [...mapScopedTokens];
+
+      for (let i = 0; i < count; i++) {
+        const freePos = findNearestFreeTile({
+          originX,
+          originY,
+          sizeCells: tokenSizeCells,
+          existingTokens: placedTokens,
+          gridSize: activeGridSize,
+          offsetX: activeGridOffsetX,
+          offsetY: activeGridOffsetY
+        });
+        placedTokens.push({ x: freePos.x, y: freePos.y, size: tokenSizeCells });
+
+        const displayName =
+          count > 1 || existingSamePrefix > 0
+            ? `${cleanBaseName} ${existingSamePrefix + i + 1}`
+            : cleanBaseName;
+        const initValue =
+          initiativeBase !== null && initiativeBase !== undefined
+            ? Number(initiativeBase) || 10
+            : rollSingleDie(20) + dexMod;
+
+        await addDoc(tokensCol, {
+          ownerId: actorUid,
+          type: 'enemy',
+          mapId: viewedMapId || '',
+          ...(monster
+            ? {
+                monsterId: monster.id,
+                statblock: statblockSnapshot,
+                ...(statblockSnapshot?.legendaryActionsMax > 0
+                  ? { legendaryActionsRemaining: statblockSnapshot.legendaryActionsMax }
+                  : {}),
+                monsterSpellSlotsUsed: {},
+                monsterInnateUsesUsed: {}
+              }
+            : {}),
+          name: displayName,
+          avatar: avatar || '',
+          color: color || '#ef4444',
+          tokenFrame: tokenFrame === 'default' ? 'none' : tokenFrame || 'none',
+          tokenFrameScale: Number(tokenFrameScale) || 1,
+          tokenCustomFrame: tokenCustomFrame || '',
+          tokenImageScale: Number(tokenImageScale) || 1,
+          tokenImageX: Number(tokenImageX) || 0,
+          tokenImageY: Number(tokenImageY) || 0,
+          tokenImageFit: tokenImageFit || 'contain',
+          tokenContourOnNone: true,
+          tokenShowName: true,
+          tokenShowHp: true,
+          size: tokenSizeCells,
+          hpCurrent: Math.max(1, Number(hp) || 10),
+          hpMax: Math.max(1, Number(hp) || 10),
+          ac: Math.max(0, Number(ac) || 12),
+          initiative: initValue,
+          conditions: [],
+          hideStats: true,
+          hiddenForPlayers: Boolean(hiddenForPlayers),
+          x: freePos.x,
+          y: freePos.y
+        });
+      }
+      return count;
+    },
+    [
+      user,
+      roomCode,
+      isRoomDM,
+      pan.x,
+      pan.y,
+      zoom,
+      activeGridSize,
+      activeGridOffsetX,
+      activeGridOffsetY,
+      mapScopedTokens,
+      actorUid,
+      viewedMapId
+    ]
+  );
+
+  // Обработка существа, выбранного из общего Бестиария Компендиума
+  useEffect(() => {
+    if (!pendingBattleSpawns?.monster || !pendingBattleSpawns?.nonce) return;
+    if (processedSpawnNonceRef.current === pendingBattleSpawns.nonce) return;
+    if (!user || !roomCode || !hasRoomData) return;
+    if (!isRoomDM) {
+      processedSpawnNonceRef.current = pendingBattleSpawns.nonce;
+      showToast('Только Мастер комнаты может добавлять существ на стол.');
+      onConsumeBattleSpawns?.();
+      return;
     }
-    const freePos = findNearestFreeTile({
-      originX,
-      originY,
-      sizeCells: tokenSizeCells,
-      existingTokens: mapScopedTokens,
-      gridSize: activeGridSize,
-      offsetX: activeGridOffsetX,
-      offsetY: activeGridOffsetY
-    });
-    const matchedMonster = selectedBestiaryId
-      ? (bestiaryEntries || []).find((m) => m.id === selectedBestiaryId) || null
-      : null;
-    const statblockSnapshot = matchedMonster
-      ? buildMonsterStatblockSnapshot(matchedMonster)
-      : null;
-    const tokensCol = collection(db, 'artifacts', appId, 'public', 'data', `vtt_tokens_${roomCode}`);
-    await addDoc(tokensCol, {
-      ownerId: actorUid,
-      type: 'enemy',
-      mapId: viewedMapId || '',
-      ...(matchedMonster
-        ? {
-            monsterId: matchedMonster.id,
-            statblock: statblockSnapshot,
-            ...(statblockSnapshot?.legendaryActionsMax > 0
-              ? { legendaryActionsRemaining: statblockSnapshot.legendaryActionsMax }
-              : {}),
-            monsterSpellSlotsUsed: {},
-            monsterInnateUsesUsed: {}
-          }
-        : {}),
-      name: enemyForm.name,
-      avatar: enemyForm.avatar || '',
-      color: enemyForm.color || '#ef4444',
-      tokenFrame:
-        enemyForm.tokenFrame === 'default' ? 'none' : enemyForm.tokenFrame || 'none',
-      tokenFrameScale: Number(enemyForm.tokenFrameScale) || 1,
-      tokenCustomFrame: enemyForm.tokenCustomFrame || '',
-      tokenImageScale: Number(enemyForm.tokenImageScale) || 1,
-      tokenImageX: Number(enemyForm.tokenImageX) || 0,
-      tokenImageY: Number(enemyForm.tokenImageY) || 0,
-      tokenImageFit: enemyForm.tokenImageFit || 'contain',
-      tokenContourOnNone: true,
-      tokenShowName: true,
-      tokenShowHp: true,
-      size: tokenSizeCells,
-      hpCurrent: Number(enemyForm.hp) || 10,
-      hpMax: Number(enemyForm.hp) || 10,
-      ac: Number(enemyForm.ac) || 12,
-      initiative: Number(enemyForm.initiative) || 10,
-      conditions: [],
-      hideStats: true,
-      hiddenForPlayers: false,
-      x: freePos.x,
-      y: freePos.y
-    });
-    setEnemyForm((prev) => ({
-      ...prev,
-      avatar: '',
-      tokenImageScale: 1,
-      tokenImageX: 0,
-      tokenImageY: 0,
-      tokenImageFit: 'contain'
-    }));
-    setSelectedBestiaryId('');
-    setEnemyImagePanelOpen(false);
-    setEnemyFramePanelOpen(false);
-    setEnemyModalOpen(false);
-    showToast(`Добавлен токен: ${enemyForm.name}`);
-  };
 
-  const handleSelectFromBestiary = (monsterId) => {
-    setSelectedBestiaryId(monsterId);
-    if (!monsterId) return;
-    const monster = (bestiaryEntries || []).find((m) => m.id === monsterId);
-    if (!monster) return;
-
+    processedSpawnNonceRef.current = pendingBattleSpawns.nonce;
+    const { monster, quantity = 1, hiddenForPlayers = true } = pendingBattleSpawns;
     const dexMod = getModifier(monster.stats?.dex ?? 10);
-    const rolledInit = rollSingleDie(20) + dexMod;
     const sizeNum =
       monster.size === 'Огромный' || monster.size === 'Громадный'
         ? 3
@@ -2087,14 +2170,13 @@ export default function VttBattleTab({
         ? 2
         : 1;
 
-    setEnemyForm((prev) => ({
-      ...prev,
-      name: monster.name || 'Существо',
+    spawnEnemyBatch({
+      baseName: monster.name || 'Существо',
       avatar: monster.avatar || '',
-      color: prev.color || '#ef4444',
-      tokenFrame: prev.tokenFrame === 'default' ? 'none' : prev.tokenFrame || 'none',
-      tokenFrameScale: prev.tokenFrameScale ?? 1,
-      tokenCustomFrame: prev.tokenCustomFrame || '',
+      color: '#ef4444',
+      tokenFrame: 'none',
+      tokenFrameScale: 1,
+      tokenCustomFrame: '',
       tokenImageScale: 1,
       tokenImageX: 0,
       tokenImageY: 0,
@@ -2102,9 +2184,76 @@ export default function VttBattleTab({
       size: sizeNum,
       hp: Number(monster.hp) || 10,
       ac: Number(monster.ac) || 12,
-      initiative: rolledInit
+      initiativeBase: null,
+      dexMod,
+      quantity,
+      hiddenForPlayers,
+      monster
+    })
+      .then((addedCount) => {
+        const suffix = addedCount > 1 ? ` ×${addedCount}` : '';
+        const visLabel = hiddenForPlayers ? ' (скрыто от игроков)' : '';
+        showToast(`На карту добавлено: ${monster.name}${suffix}${visLabel}`);
+      })
+      .catch((err) => {
+        console.error('Ошибка добавления существа из Бестиария:', err);
+        showToast('Не удалось добавить существо на карту.');
+      })
+      .finally(() => {
+        onConsumeBattleSpawns?.();
+      });
+  }, [
+    pendingBattleSpawns,
+    user,
+    roomCode,
+    hasRoomData,
+    isRoomDM,
+    spawnEnemyBatch,
+    showToast,
+    onConsumeBattleSpawns
+  ]);
+
+  const handleAddEnemyToken = async (e) => {
+    e.preventDefault();
+    if (!user || !roomCode || !isRoomDM || !enemyForm.name.trim()) return;
+    const qty = Math.max(1, Math.min(12, Number(enemyForm.quantity) || 1));
+    const hidden = enemyForm.hiddenForPlayers !== false;
+    await spawnEnemyBatch({
+      baseName: enemyForm.name,
+      avatar: enemyForm.avatar || '',
+      color: enemyForm.color || '#ef4444',
+      tokenFrame: enemyForm.tokenFrame || 'none',
+      tokenFrameScale: enemyForm.tokenFrameScale ?? 1,
+      tokenCustomFrame: enemyForm.tokenCustomFrame || '',
+      tokenImageScale: enemyForm.tokenImageScale ?? 1,
+      tokenImageX: enemyForm.tokenImageX ?? 0,
+      tokenImageY: enemyForm.tokenImageY ?? 0,
+      tokenImageFit: enemyForm.tokenImageFit || 'contain',
+      size: Number(enemyForm.size) || 1,
+      hp: Number(enemyForm.hp) || 10,
+      ac: Number(enemyForm.ac) || 12,
+      initiativeBase: Number(enemyForm.initiative) || 10,
+      quantity: qty,
+      hiddenForPlayers: hidden,
+      monster: null
+    });
+    setEnemyForm((prev) => ({
+      ...prev,
+      avatar: '',
+      tokenImageScale: 1,
+      tokenImageX: 0,
+      tokenImageY: 0,
+      tokenImageFit: 'contain',
+      quantity: 1
     }));
-    showToast(`Загружен шаблон «${monster.name}» (инициатива ${rolledInit})`);
+    setEnemyImagePanelOpen(false);
+    setEnemyFramePanelOpen(false);
+    setEnemyModalOpen(false);
+    showToast(
+      `На карту добавлено: ${enemyForm.name}${qty > 1 ? ` ×${qty}` : ''}${
+        hidden ? ' (скрыто от игроков)' : ''
+      }`
+    );
   };
 
   const processEnemyAvatarFile = async (file) => {
@@ -2651,68 +2800,12 @@ export default function VttBattleTab({
     return { x: Math.round(targetPos.x), y: Math.round(targetPos.y) };
   };
 
-  const isPuddleBrushPaintingActive =
-    isDmModeActive &&
-    leftDockPanel === 'weather' &&
-    weatherSubTab === 'rain' &&
-    puddleBrushActive;
-
-  const applyPuddleBrushAt = (wx, wy, forceAdd = false) => {
-    const rx = Math.round(wx);
-    const ry = Math.round(wy);
-    if (puddleBrushErase) {
-      commitWeatherUpdate((prev) => {
-        const list = prev.rain?.puddleZones || [];
-        const filtered = list.filter(
-          (z) => Math.hypot(z.x - rx, z.y - ry) > (z.r + puddleBrushRadius * 0.55)
-        );
-        if (filtered.length === list.length) return prev;
-        return { ...prev, rain: { ...prev.rain, puddleZones: filtered } };
-      });
-      return;
-    }
-
-    const lastPt = lastPuddlePaintPointRef.current;
-    if (!forceAdd && lastPt && Math.hypot(rx - lastPt.x, ry - lastPt.y) < puddleBrushRadius * 0.34) {
-      return;
-    }
-    lastPuddlePaintPointRef.current = { x: rx, y: ry };
-    commitWeatherUpdate((prev) => {
-      const list = prev.rain?.puddleZones || [];
-      if (list.length >= 250) return prev;
-      return {
-        ...prev,
-        rain: {
-          ...prev.rain,
-          puddleZones: [
-            ...list,
-            {
-              id: createUniqueId('pz'),
-              x: rx,
-              y: ry,
-              r: puddleBrushRadius,
-              seed: Number((Math.random() * 1000).toFixed(2))
-            }
-          ]
-        }
-      };
-    });
-  };
-
   const handlePointerDownCanvas = (e) => {
     if (e.button !== 0 && e.type !== 'touchstart') return;
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
     const rawWorld = screenToWorld(clientX, clientY);
     const worldPos = { x: Math.round(rawWorld.x), y: Math.round(rawWorld.y) };
-
-    if (isPuddleBrushPaintingActive) {
-      isPaintingPuddlesRef.current = true;
-      lastPuddlePaintPointRef.current = null;
-      setPuddleCursorWorld(worldPos);
-      applyPuddleBrushAt(rawWorld.x, rawWorld.y, true);
-      return;
-    }
 
     if (tool === 'move' && selectedDrawingId) {
       setSelectedDrawingId(null);
@@ -2878,21 +2971,6 @@ export default function VttBattleTab({
     const rawWorld = screenToWorld(clientX, clientY);
     const worldPos = { x: Math.round(rawWorld.x), y: Math.round(rawWorld.y) };
 
-    if (isPuddleBrushPaintingActive) {
-      const overUi = Boolean(e.target?.closest?.('[data-vtt-ui]'));
-      if (overUi) {
-        if (puddleCursorWorld) setPuddleCursorWorld(null);
-      } else {
-        setPuddleCursorWorld(worldPos);
-        if (isPaintingPuddlesRef.current) {
-          applyPuddleBrushAt(rawWorld.x, rawWorld.y, false);
-        }
-      }
-      if (isPaintingPuddlesRef.current) return;
-    } else if (puddleCursorWorld) {
-      setPuddleCursorWorld(null);
-    }
-
     if (tool === 'wisp' && !e.touches && viewportRef.current) {
       const overUi = Boolean(e.target?.closest?.('[data-vtt-ui]'));
       if (overUi) {
@@ -3050,11 +3128,6 @@ export default function VttBattleTab({
   };
 
   const handlePointerUp = async () => {
-    if (isPaintingPuddlesRef.current) {
-      isPaintingPuddlesRef.current = false;
-      lastPuddlePaintPointRef.current = null;
-      return;
-    }
     if (editingDrawingAction) {
       const finishedEdit = localDrawingOverride;
       setEditingDrawingAction(null);
@@ -3937,16 +4010,13 @@ export default function VttBattleTab({
             onMouseUp={handlePointerUp}
             onMouseLeave={() => {
               setWispCursorPos(null);
-              setPuddleCursorWorld(null);
               handlePointerUp();
             }}
             onTouchStart={handlePointerDownCanvas}
             onTouchMove={handlePointerMove}
             onTouchEnd={handlePointerUp}
             className={`relative w-full flex-1 min-h-[58dvh] md:min-h-0 bg-slate-950 overflow-hidden select-none overscroll-contain touch-none shadow-inner ${
-              isPuddleBrushPaintingActive
-                ? 'cursor-crosshair'
-                : tool === 'wisp'
+              tool === 'wisp'
                 ? wispCursorPos
                   ? 'cursor-none'
                   : 'cursor-crosshair'
@@ -4613,10 +4683,6 @@ export default function VttBattleTab({
               zoom={zoom}
               gridSize={activeGridSize}
               mapBounds={{ width: gridAreaWidth, height: gridAreaHeight }}
-              puddleBrushActive={isPuddleBrushPaintingActive}
-              puddleBrushErase={puddleBrushErase}
-              puddleBrushRadius={puddleBrushRadius}
-              cursorWorldPos={puddleCursorWorld}
               onLightningStrike={handleLightningAudioStrike}
             />
 
@@ -4767,7 +4833,6 @@ export default function VttBattleTab({
                     <button
                       key={item.id}
                       onClick={() => {
-                        setPuddleBrushActive(false);
                         setTool(item.id);
                         if (item.id !== 'wisp') setWispCursorPos(null);
                       }}
@@ -4964,7 +5029,6 @@ export default function VttBattleTab({
                     type="button"
                     data-active={leftDockPanel === 'map_settings' ? 'true' : 'false'}
                     onClick={() => {
-                      setPuddleBrushActive(false);
                       setLeftDockPanel((prev) =>
                         prev === 'map_settings' ? null : 'map_settings'
                       );
@@ -4984,13 +5048,7 @@ export default function VttBattleTab({
                     data-active={leftDockPanel === 'weather' ? 'true' : 'false'}
                     data-enabled={isAnyWeatherActive ? 'true' : 'false'}
                     onClick={() => {
-                      setLeftDockPanel((prev) => {
-                        if (prev === 'weather') {
-                          setPuddleBrushActive(false);
-                          return null;
-                        }
-                        return 'weather';
-                      });
+                      setLeftDockPanel((prev) => (prev === 'weather' ? null : 'weather'));
                     }}
                     title="Погода и атмосфера"
                     className={`ud-vtt-rail-btn relative w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
@@ -5011,7 +5069,6 @@ export default function VttBattleTab({
                     type="button"
                     data-active={enemyModalOpen ? 'true' : 'false'}
                     onClick={() => {
-                      setPuddleBrushActive(false);
                       setLeftDockPanel(null);
                       setEnemyImagePanelOpen(false);
                       setEnemyFramePanelOpen(false);
@@ -5349,202 +5406,228 @@ export default function VttBattleTab({
                 data-vtt-ui="true"
                 onMouseDown={(e) => e.stopPropagation()}
                 onTouchStart={(e) => e.stopPropagation()}
-                className="absolute left-16 top-1/2 -translate-y-1/2 z-30 w-[calc(100vw-80px)] max-w-[348px] max-h-[68vh] flex flex-col bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 rounded-2xl p-3.5 space-y-2.5 shadow-2xl text-slate-100"
+                className="absolute left-16 top-1/2 -translate-y-1/2 z-30 w-[calc(100vw-80px)] max-w-[368px]"
               >
-                <div className="flex items-center justify-between gap-2 shrink-0">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5 truncate">
-                    <Users className="w-4 h-4 shrink-0" />
-                    <span className="truncate">Игроки в лобби ({membersList.length})</span>
-                  </h3>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(roomCode);
-                        showToast(`Код лобби ${roomCode} скопирован!`);
-                      }}
-                      className="px-2 py-1 rounded-lg bg-slate-950/90 hover:bg-slate-800 border border-slate-800 font-mono text-[10px] font-bold text-amber-300 flex items-center gap-1 transition-colors"
-                      title={`Скопировать код комнаты: ${roomCode}`}
-                    >
-                      <span>{roomCode}</span>
-                      <Copy className="w-3 h-3 text-slate-400" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleStepOutToMenu}
-                      className="p-1.5 rounded-lg bg-slate-950/90 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-amber-300 transition-colors"
-                      title="Сменить лобби"
-                      aria-label="Сменить лобби"
-                    >
-                      <DoorOpen className="w-3.5 h-3.5" />
-                    </button>
-                    {isDmModeActive ? (
-                      <button
-                        type="button"
-                        onClick={handleCloseRoom}
-                        className="p-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/75 border border-rose-500/40 text-rose-300 transition-colors"
-                        title="Закрыть лобби для всех"
-                        aria-label="Закрыть лобби для всех"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={handleLeaveLobbyPermanently}
-                        className="p-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 text-rose-300 transition-colors"
-                        title="Покинуть лобби"
-                        aria-label="Покинуть лобби"
-                      >
-                        <LogOut className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                <div className="ud-ornate ud-lobby-panel max-h-[70vh] flex flex-col bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 rounded-2xl p-4 space-y-3 shadow-2xl text-slate-100">
+                  {/* Заголовок без обрезания + кнопка закрытия */}
+                  <div className="relative flex items-center justify-center shrink-0 pt-0.5">
+                    <h3 className="ud-lobby-title flex items-center justify-center gap-2 w-full text-xs font-bold uppercase tracking-[0.12em] text-amber-300 px-7">
+                      <Users className="w-4 h-4 text-amber-400 shrink-0" />
+                      <span className="whitespace-nowrap">Игроки в лобби</span>
+                    </h3>
                     <button
                       type="button"
                       onClick={() => setLeftDockPanel(null)}
-                      className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/70 transition-colors"
+                      className="absolute right-0 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/70 transition-colors cursor-pointer"
                       title="Закрыть"
+                      aria-label="Закрыть"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                </div>
 
-                <div className="flex items-center justify-between text-[11px] text-slate-400 px-1 shrink-0">
-                  <span className="flex items-center gap-1.5 truncate">
-                    <Crown className="w-3.5 h-3.5 text-purple-400 shrink-0" />
-                    <span className="truncate">
-                      Мастер:{' '}
-                      <strong className="text-slate-200 font-semibold">
-                        {hostMemberEntry?.playerName || hostMemberEntry?.name || roomData.hostName || 'Ведущий'}
-                      </strong>
-                    </span>
-                  </span>
-                  <span
-                    className={`flex items-center gap-1 text-[10px] shrink-0 ${
-                      isHostOnline ? 'text-emerald-400' : 'text-slate-500'
-                    }`}
-                  >
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        isHostOnline ? 'bg-emerald-400' : 'bg-slate-600'
-                      }`}
-                    />
-                    {isHostOnline ? 'онлайн' : 'офлайн'}
-                  </span>
-                </div>
+                  {/* Панель действий: Пригласить + управление лобби */}
+                  <div className="ud-lobby-actions flex items-center justify-between gap-2 shrink-0 pb-2.5">
+                    <button
+                      type="button"
+                      data-copied={lobbyInviteCopied ? 'true' : 'false'}
+                      onClick={handleCopyLobbyInvite}
+                      className="ud-invite-btn flex-1 px-3 py-1.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                      title="Скопировать код приглашения в буфер обмена"
+                    >
+                      {lobbyInviteCopied ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 shrink-0" />
+                          <span>Код скопирован!</span>
+                        </>
+                      ) : (
+                        <>
+                          <UserPlus className="w-3.5 h-3.5 shrink-0" />
+                          <span>Пригласить игроков</span>
+                        </>
+                      )}
+                    </button>
 
-                {membersList.length === 0 ? (
-                  <p className="text-xs text-slate-500 italic px-1">
-                    Игроки ещё не подключились — передайте им код {roomCode}
-                  </p>
-                ) : (
-                  <div className="space-y-1.5 overflow-y-auto pr-0.5">
-                    {membersList.map((m, idx) => {
-                      const online = isMemberOnline(m);
-                      const playerToken =
-                        tokens.find(
-                          (t) =>
-                            t.ownerId === m.uid &&
-                            t.type === 'player' &&
-                            (!m.characterId || t.id === `player_${m.uid}_${m.characterId}`)
-                        ) ||
-                        tokens.find((t) => t.ownerId === m.uid && t.type === 'player') ||
-                        null;
-                      const primaryLabel = m.characterName || playerToken?.name || m.name || 'Игрок';
-                      const secondaryLabel =
-                        m.playerName && m.playerName !== primaryLabel ? m.playerName : '';
-                      const isSelf = isOwnedByActor(m.uid);
-
-                      return (
-                        <div
-                          key={m.uid || `${primaryLabel}_${idx}`}
-                          className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-950/85 border transition-colors ${
-                            isSelf ? 'border-sky-500/40' : 'border-slate-800/90'
-                          }`}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleStepOutToMenu}
+                        className="ud-lobby-icon-btn p-1.5 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-slate-700/80 text-slate-300 hover:text-amber-300 transition-colors cursor-pointer"
+                        title="Сменить лобби"
+                        aria-label="Сменить лобби"
+                      >
+                        <DoorOpen className="w-3.5 h-3.5" />
+                      </button>
+                      {isDmModeActive ? (
+                        <button
+                          type="button"
+                          onClick={handleCloseRoom}
+                          className="ud-lobby-icon-btn p-1.5 rounded-xl bg-rose-950/60 hover:bg-rose-900/75 border border-rose-500/40 text-rose-300 transition-colors cursor-pointer"
+                          title="Закрыть лобби для всех"
+                          aria-label="Закрыть лобби для всех"
                         >
-                          <button
-                            type="button"
-                            onClick={() => playerToken && !isDmPreviewingMap && focusTokenOnMap(playerToken)}
-                            disabled={!playerToken || isDmPreviewingMap}
-                            title={
-                              isDmPreviewingMap
-                                ? 'Игрок находится на активной карте игроков'
-                                : playerToken
-                                ? 'Показать токен на карте'
-                                : 'Токен ещё не на карте'
-                            }
-                            className={`flex items-center gap-2 min-w-0 flex-1 text-left ${
-                              playerToken ? 'hover:opacity-90 cursor-pointer' : 'cursor-default'
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleLeaveLobbyPermanently}
+                          className="ud-lobby-icon-btn p-1.5 rounded-xl bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 text-rose-300 transition-colors cursor-pointer"
+                          title="Покинуть лобби"
+                          aria-label="Покинуть лобби"
+                        >
+                          <LogOut className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Плашка Мастера */}
+                  <div className="ud-lobby-host-row flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[11px] text-slate-300 shrink-0">
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      <Crown className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                      <span className="truncate">
+                        Мастер:{' '}
+                        <strong className="text-slate-100 font-semibold">
+                          {hostMemberEntry?.playerName || hostMemberEntry?.name || roomData.hostName || 'Ведущий'}
+                        </strong>
+                      </span>
+                    </span>
+                    <span
+                      className={`flex items-center gap-1 text-[10px] font-medium shrink-0 ${
+                        isHostOnline ? 'text-emerald-400' : 'text-slate-500'
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          isHostOnline ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.75)]' : 'bg-slate-600'
+                        }`}
+                      />
+                      {isHostOnline ? 'онлайн' : 'офлайн'}
+                    </span>
+                  </div>
+
+                  {membersList.length === 0 ? (
+                    <div className="ud-lobby-empty rounded-xl px-3 py-4 text-center space-y-1">
+                      <Users className="w-6 h-6 mx-auto text-amber-400/45" />
+                      <p className="text-xs text-slate-400">
+                        Игроки ещё не подключились
+                      </p>
+                      <p className="text-[10.5px] text-slate-500">
+                        Нажмите «Пригласить игроков», чтобы скопировать код
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 overflow-y-auto pr-0.5 ud-homm-scroll">
+                      {membersList.map((m, idx) => {
+                        const online = isMemberOnline(m);
+                        const playerToken =
+                          tokens.find(
+                            (t) =>
+                              t.ownerId === m.uid &&
+                              t.type === 'player' &&
+                              (!m.characterId || t.id === `player_${m.uid}_${m.characterId}`)
+                          ) ||
+                          tokens.find((t) => t.ownerId === m.uid && t.type === 'player') ||
+                          null;
+                        const primaryLabel = m.characterName || playerToken?.name || m.name || 'Игрок';
+                        const secondaryLabel =
+                          m.playerName && m.playerName !== primaryLabel ? m.playerName : '';
+                        const isSelf = isOwnedByActor(m.uid);
+
+                        return (
+                          <div
+                            key={m.uid || `${primaryLabel}_${idx}`}
+                            data-self={isSelf ? 'true' : 'false'}
+                            className={`ud-lobby-member-card flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border transition-all ${
+                              isSelf
+                                ? 'bg-slate-950/90 border-sky-500/45'
+                                : 'bg-slate-950/80 border-slate-800/90'
                             }`}
                           >
-                            <div className="relative w-7 h-7 rounded-full bg-slate-900 border border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
-                              {playerToken?.avatar ? (
-                                <img
-                                  src={playerToken.avatar}
-                                  alt={primaryLabel}
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                <span className="text-[10px] font-bold text-sky-300 uppercase">
-                                  {primaryLabel.slice(0, 2)}
-                                </span>
-                              )}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="text-xs font-bold text-slate-100 truncate">
-                                {primaryLabel}
-                                {isSelf && (
-                                  <span className="ml-1 text-[10px] font-normal text-sky-400">(вы)</span>
-                                )}
-                              </div>
-                              {secondaryLabel && (
-                                <div className="text-[10px] text-slate-400 truncate">
-                                  Игрок: {secondaryLabel}
-                                </div>
-                              )}
-                            </div>
-                          </button>
-
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <span
-                              className={`flex items-center gap-1 text-[10px] font-medium ${
-                                online ? 'text-emerald-400' : 'text-slate-500'
+                            <button
+                              type="button"
+                              onClick={() => playerToken && !isDmPreviewingMap && focusTokenOnMap(playerToken)}
+                              disabled={!playerToken || isDmPreviewingMap}
+                              title={
+                                isDmPreviewingMap
+                                  ? 'Игрок находится на активной карте игроков'
+                                  : playerToken
+                                  ? 'Показать токен на карте'
+                                  : 'Токен ещё не на карте'
+                              }
+                              className={`flex items-center gap-2.5 min-w-0 flex-1 text-left ${
+                                playerToken ? 'hover:opacity-90 cursor-pointer' : 'cursor-default'
                               }`}
                             >
-                              <span
-                                className={`w-1.5 h-1.5 rounded-full ${
-                                  online ? 'bg-emerald-400' : 'bg-slate-600'
-                                }`}
-                              />
-                              {online ? 'онлайн' : 'офлайн'}
-                            </span>
-                            {isDmModeActive && (
-                              <button
-                                type="button"
-                                onClick={() => removeLobbyMember(m.uid)}
-                                className="p-0.5 rounded text-slate-600 hover:text-rose-400 transition-colors"
-                                title="Убрать игрока из списка"
-                              >
-                                <X className="w-3 h-3" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                              <div className="ud-lobby-avatar relative w-8 h-8 rounded-full bg-slate-900 border border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
+                                {playerToken?.avatar ? (
+                                  <img
+                                    src={playerToken.avatar}
+                                    alt={primaryLabel}
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <span className="text-[10px] font-bold text-amber-300 uppercase">
+                                    {primaryLabel.slice(0, 2)}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs font-bold text-slate-100 truncate">
+                                  {primaryLabel}
+                                  {isSelf && (
+                                    <span className="ml-1 text-[10px] font-normal text-sky-400">(вы)</span>
+                                  )}
+                                </div>
+                                {secondaryLabel && (
+                                  <div className="text-[10px] text-slate-400 truncate">
+                                    Игрок: {secondaryLabel}
+                                  </div>
+                                )}
+                              </div>
+                            </button>
 
-                {!isRoomDM && activeChar && !hasActiveCharToken && (
-                  <button
-                    type="button"
-                    onClick={spawnMyActiveToken}
-                    className="w-full py-1.5 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 text-xs font-bold transition-colors shrink-0"
-                  >
-                    Выставить «{activeChar.name}» на карту
-                  </button>
-                )}
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span
+                                className={`flex items-center gap-1 text-[10px] font-medium ${
+                                  online ? 'text-emerald-400' : 'text-slate-500'
+                                }`}
+                              >
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    online ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.75)]' : 'bg-slate-600'
+                                  }`}
+                                />
+                                {online ? 'онлайн' : 'офлайн'}
+                              </span>
+                              {isDmModeActive && (
+                                <button
+                                  type="button"
+                                  onClick={() => removeLobbyMember(m.uid)}
+                                  className="p-0.5 rounded text-slate-600 hover:text-rose-400 transition-colors cursor-pointer"
+                                  title="Убрать игрока из списка"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {!isRoomDM && activeChar && !hasActiveCharToken && (
+                    <button
+                      type="button"
+                      onClick={spawnMyActiveToken}
+                      className="w-full py-1.5 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 text-xs font-bold transition-colors shrink-0 cursor-pointer"
+                    >
+                      Выставить «{activeChar.name}» на карту
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 
@@ -6254,7 +6337,6 @@ export default function VttBattleTab({
                     activeWeatherTab={weatherSubTab}
                     setActiveWeatherTab={setWeatherSubTab}
                     onCloseDock={() => {
-                      setPuddleBrushActive(false);
                       setLeftDockPanel(null);
                     }}
                     weatherSoundEnabled={weatherSoundEnabled}
@@ -6274,12 +6356,6 @@ export default function VttBattleTab({
                         ensureWeatherAudioContext();
                       }
                     }}
-                    puddleBrushActive={puddleBrushActive}
-                    setPuddleBrushActive={setPuddleBrushActive}
-                    puddleBrushErase={puddleBrushErase}
-                    setPuddleBrushErase={setPuddleBrushErase}
-                    puddleBrushRadius={puddleBrushRadius}
-                    setPuddleBrushRadius={setPuddleBrushRadius}
                   />
                 )}
               </>
@@ -6336,7 +6412,7 @@ export default function VttBattleTab({
                           ? `${sb.size} ${sb.creatureType}`
                           : 'Враг без шаблона Бестиария'}
                       </p>
-                      <div className="flex items-center gap-1 mt-1.5">
+                      <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
                         <button
                           type="button"
                           onClick={() => {
@@ -6348,7 +6424,7 @@ export default function VttBattleTab({
                                 : `Токен «${et.name}» снова виден игрокам`
                             );
                           }}
-                          className={`px-2 py-0.5 rounded-lg border text-[10px] font-semibold flex items-center gap-1 transition-colors ${
+                          className={`px-2 py-0.5 rounded-lg border text-[10px] font-semibold flex items-center gap-1 transition-colors cursor-pointer ${
                             isHidden
                               ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
                               : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-amber-300'
@@ -6357,6 +6433,20 @@ export default function VttBattleTab({
                         >
                           {isHidden ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
                           <span>{isHidden ? 'Скрыт' : 'Виден'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const removedName = et.name;
+                            deleteToken(et.id);
+                            setSelectedMapTokenId(null);
+                            showToast(`Токен «${removedName}» удалён с карты`);
+                          }}
+                          className="px-2 py-0.5 rounded-lg border border-rose-500/40 bg-rose-950/60 hover:bg-rose-900/75 text-rose-300 text-[10px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                          title="Удалить токен с карты"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span>Удалить</span>
                         </button>
                       </div>
                     </div>
@@ -6643,10 +6733,10 @@ export default function VttBattleTab({
                           );
                           const legActions = Array.isArray(sb.legendaryActions) ? sb.legendaryActions : [];
                           return (
-                            <div className="space-y-1.5 pt-1">
-                              <div className="flex items-center justify-between gap-2 border-b border-amber-500/35 pb-1">
-                                <h4 className="text-[10px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1">
-                                  <Crown className="w-3 h-3" /> Легенд. действия
+                            <div className="ud-statblock-leg space-y-1.5 pt-1">
+                              <div className="ud-statblock-leg-header flex items-center justify-between gap-2 border-b border-amber-500/35 pb-1">
+                                <h4 className="text-[10px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1 ud-bestiary-leg-title">
+                                  <Crown className="w-3 h-3 ud-bestiary-leg-icon" /> Легенд. действия
                                 </h4>
                                 <div className="flex items-center gap-1.5">
                                   <div className="flex items-center gap-1" title="Нажмите на кристалл, чтобы отметить или вернуть очко">
@@ -6660,15 +6750,11 @@ export default function VttBattleTab({
                                             const nextVal = filled ? i : i + 1;
                                             updateToken(et.id, { legendaryActionsRemaining: nextVal });
                                           }}
-                                          className="w-3.5 h-3.5 flex items-center justify-center transition-transform active:scale-90"
+                                          className="w-3.5 h-3.5 flex items-center justify-center transition-transform active:scale-90 cursor-pointer"
                                           title={`${filled ? 'Потратить' : 'Восстановить'} (${i + 1}/${maxLA})`}
                                         >
                                           <span
-                                            className={`block w-2.5 h-2.5 rotate-45 border transition-all ${
-                                              filled
-                                                ? 'bg-amber-400 border-amber-200 shadow-[0_0_6px_rgba(251,191,36,0.75)]'
-                                                : 'bg-slate-900 border-slate-600'
-                                            }`}
+                                            className={`ud-bestiary-leg-pip ${filled ? 'is-active' : ''}`}
                                           />
                                         </button>
                                       );
@@ -6700,12 +6786,12 @@ export default function VttBattleTab({
                                   const cost = Math.max(1, Number(act.cost) || 1);
                                   const canSpend = remLA >= cost;
                                   return (
-                                    <div
-                                      key={act.id || idx}
-                                      className={`bg-slate-900/90 border rounded-xl p-2 space-y-1.5 ${
-                                        canSpend ? 'border-amber-500/30' : 'border-slate-800/80 opacity-60'
-                                      }`}
-                                    >
+                                      <div
+                                        key={act.id || idx}
+                                        className={`ud-bestiary-leg-card bg-slate-900/90 border rounded-xl p-2 space-y-1.5 ${
+                                          canSpend ? 'border-amber-500/30' : 'border-slate-800/80 opacity-60'
+                                        }`}
+                                      >
                                       <div className="flex items-center justify-between gap-2">
                                         <span className="text-xs font-bold text-amber-200">{act.name}</span>
                                         <span className="font-mono text-[10px] text-amber-400/90 shrink-0">
@@ -6753,7 +6839,7 @@ export default function VttBattleTab({
                                               );
                                             } catch {}
                                           }}
-                                          className="px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/55 disabled:opacity-40 text-amber-200 font-bold text-[10px] transition-colors"
+                                          className="ud-bestiary-add-btn px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/55 disabled:opacity-40 text-amber-200 font-bold text-[10px] transition-colors cursor-pointer"
                                         >
                                           Использовать (−{cost})
                                         </button>
@@ -6794,13 +6880,13 @@ export default function VttBattleTab({
                             Object.values(innateUsed).some((v) => Number(v) > 0);
 
                           return (
-                            <div className="space-y-1.5 pt-1">
-                              <div className="flex items-center justify-between gap-2 border-b border-purple-500/35 pb-1">
-                                <h4 className="text-[10px] font-bold uppercase tracking-wider text-purple-300 flex items-center gap-1">
-                                  <Wand2 className="w-3 h-3" /> Заклинания
+                            <div className="ud-statblock-spells space-y-1.5 pt-1">
+                              <div className="ud-statblock-spells-header flex items-center justify-between gap-2 border-b border-purple-500/35 pb-1">
+                                <h4 className="text-[10px] font-bold uppercase tracking-wider text-purple-300 flex items-center gap-1 ud-bestiary-spells-title">
+                                  <Wand2 className="w-3 h-3 ud-bestiary-spells-icon" /> Заклинания
                                 </h4>
                                 <div className="flex items-center gap-1.5 text-[10px] font-mono">
-                                  <span className="text-purple-200">Сл {sc.saveDc ?? 13}</span>
+                                  <span className="text-purple-200 ud-bestiary-spells-accent">Сл {sc.saveDc ?? 13}</span>
                                   {sc.attackBonus && <span className="text-amber-300">{sc.attackBonus}</span>}
                                   {hasSpentAny && (
                                     <button
@@ -6844,10 +6930,8 @@ export default function VttBattleTab({
                                                   }
                                                 });
                                               }}
-                                              className={`w-3 h-3 rounded-sm border transition-colors ${
-                                                available
-                                                  ? 'bg-purple-400 border-purple-200 shadow-[0_0_5px_rgba(192,132,252,0.65)]'
-                                                  : 'bg-slate-950 border-slate-700'
+                                              className={`ud-statblock-slot-pip w-3 h-3 border transition-all cursor-pointer ${
+                                                available ? 'is-active' : ''
                                               }`}
                                               title={`${slot.lvl} круг: ${available ? 'потратить' : 'вернуть'}`}
                                             />
@@ -6879,7 +6963,7 @@ export default function VttBattleTab({
                                   return (
                                     <div
                                       key={spellKey}
-                                      className={`bg-slate-900/90 border rounded-xl p-2 space-y-1.5 ${
+                                      className={`ud-bestiary-spell-card bg-slate-900/90 border rounded-xl p-2 space-y-1.5 ${
                                         canCast ? 'border-purple-500/25' : 'border-slate-800/80 opacity-60'
                                       }`}
                                     >
@@ -6976,7 +7060,7 @@ export default function VttBattleTab({
                                               );
                                             } catch {}
                                           }}
-                                          className="px-2 py-1 rounded-lg bg-purple-500/20 hover:bg-purple-500/35 border border-purple-400/55 disabled:opacity-40 text-purple-100 font-bold text-[10px] transition-colors"
+                                          className="ud-bestiary-pick-btn px-2 py-1 rounded-lg bg-purple-500/20 hover:bg-purple-500/35 border border-purple-400/55 disabled:opacity-40 text-purple-100 font-bold text-[10px] transition-colors cursor-pointer"
                                         >
                                           Сотворить
                                         </button>
@@ -8290,174 +8374,98 @@ export default function VttBattleTab({
           createPortal(
             <div
               onMouseDown={() => setEnemyModalOpen(false)}
-              className="fixed inset-0 z-[9998] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+              className="fixed inset-0 z-[9998] bg-black/78 backdrop-blur-sm flex items-center justify-center p-4"
             >
-              <form
-                onSubmit={handleAddEnemyToken}
+              <div
                 onMouseDown={(e) => e.stopPropagation()}
                 onTouchStart={(e) => e.stopPropagation()}
-                className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-slate-900 border border-amber-500/40 rounded-2xl p-5 space-y-4 shadow-2xl text-slate-100"
+                className="ud-ornate ud-enemy-modal w-full max-w-lg rounded-2xl bg-slate-900 border border-amber-500/40 shadow-2xl overflow-hidden text-slate-100"
               >
-                <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
-                  <div className="flex items-center gap-2">
-                    <Skull className="w-4 h-4 text-amber-400" />
-                    <h3 className="text-sm font-bold text-amber-300">
-                      Добавить Существо / Врага
+                <form
+                  onSubmit={handleAddEnemyToken}
+                  className="ud-homm-scroll max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-4 font-serif"
+                >
+                  {/* Centered sculpted header with side gold hairlines (inspired by Passive Senses) */}
+                  <div className="relative flex items-center justify-center pt-0.5 pb-1">
+                    <h3 className="ud-enemy-modal-title w-full text-center text-sm sm:text-base font-bold uppercase tracking-[0.14em] text-amber-200 flex items-center justify-center gap-2">
+                      <Skull className="w-4 h-4 text-amber-400 shrink-0" />
+                      <span>Добавить существо</span>
                     </h3>
+                    <button
+                      type="button"
+                      onClick={() => setEnemyModalOpen(false)}
+                      className="absolute right-0 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-amber-200 hover:bg-slate-800/80 transition-colors cursor-pointer"
+                      aria-label="Закрыть"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
                   </div>
+
+                  {/* Altar CTA: Jump straight to Compendium Bestiary in Battle Pick Mode */}
                   <button
                     type="button"
-                    onClick={() => setEnemyModalOpen(false)}
-                    className="p-1 rounded-lg text-slate-400 hover:text-white"
+                    onClick={() => {
+                      setEnemyModalOpen(false);
+                      onOpenBestiaryPicker?.();
+                    }}
+                    className="ud-enemy-bestiary-cta w-full px-3.5 py-3 rounded-xl flex items-center justify-between gap-3 text-left transition-all cursor-pointer group"
                   >
-                    <X className="w-4 h-4" />
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="ud-enemy-bestiary-emblem w-10 h-10 rounded-full flex items-center justify-center shrink-0">
+                        <BookOpen className="w-4 h-4 text-amber-300" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs sm:text-sm font-bold text-amber-200 group-hover:text-amber-100 truncate">
+                          Выбрать из Бестиария
+                        </div>
+                        <div className="text-[11px] text-slate-400 truncate">
+                          {bestiaryEntries.length > 0
+                            ? `${bestiaryEntries.length} существ · фильтры, количество и скрытое размещение`
+                            : 'Открыть общий Бестиарий SRD 5.2 и ваших существ'}
+                        </div>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-amber-400 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
                   </button>
-                </div>
 
-                <div ref={bestiaryDropdownRef} className="relative">
-                  {(() => {
-                    const selectedMonster = bestiaryEntries.find((m) => m.id === selectedBestiaryId);
-                    const hasEntries = bestiaryEntries.length > 0;
-                    return (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => hasEntries && setBestiaryDropdownOpen((prev) => !prev)}
-                          disabled={!hasEntries}
-                          className={`w-full px-3 py-2 rounded-xl bg-slate-950 border text-left flex items-center justify-between gap-2 transition-all ${
-                            hasEntries
-                              ? 'hover:border-amber-500/50 border-slate-800 cursor-pointer'
-                              : 'border-slate-800/60 opacity-60 cursor-not-allowed'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-7 h-7 rounded-lg bg-slate-900 border border-slate-700/80 overflow-hidden flex items-center justify-center shrink-0">
-                              {selectedMonster?.avatar ? (
-                                <img
-                                  src={selectedMonster.avatar}
-                                  alt=""
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                <BookOpen className="w-3.5 h-3.5 text-amber-400" />
-                              )}
-                            </div>
-                            <div className="min-w-0">
-                              <div className="text-xs font-bold text-amber-300 truncate">
-                                {selectedMonster
-                                  ? selectedMonster.name
-                                  : hasEntries
-                                  ? 'Выбрать из Бестиария кампании'
-                                  : 'Бестиарий кампании пуст'}
-                              </div>
-                              <div className="text-[10px] text-slate-400 truncate">
-                                {selectedMonster
-                                  ? `КД ${selectedMonster.ac ?? 12} • ХП ${selectedMonster.hp ?? 10}${
-                                      selectedMonster.cr ? ` • ПО ${selectedMonster.cr}` : ''
-                                    }`
-                                  : hasEntries
-                                  ? `Доступно шаблонов: ${bestiaryEntries.length}`
-                                  : 'Добавьте существ во вкладке «Бестиарий»'}
-                              </div>
-                            </div>
-                          </div>
-                          {hasEntries && (
-                            <ChevronDown
-                              className={`w-4 h-4 text-amber-400 shrink-0 transition-transform duration-200 ${
-                                bestiaryDropdownOpen ? 'rotate-180' : ''
-                              }`}
-                            />
-                          )}
-                        </button>
+                  {/* Divider */}
+                  <div className="ud-enemy-divider flex items-center gap-3 text-[10px] uppercase tracking-[0.18em] text-slate-500">
+                    <span className="flex-1 h-px bg-slate-800/80 ud-enemy-divider-line" />
+                    <span>или вручную</span>
+                    <span className="flex-1 h-px bg-slate-800/80 ud-enemy-divider-line" />
+                  </div>
 
-                        {bestiaryDropdownOpen && hasEntries && (
-                          <div className="absolute left-0 right-0 mt-1.5 max-h-52 overflow-y-auto bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 rounded-2xl p-1.5 shadow-2xl z-30 space-y-1">
-                            {selectedBestiaryId && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  handleSelectFromBestiary('');
-                                  setBestiaryDropdownOpen(false);
-                                }}
-                                className="w-full px-2.5 py-1.5 rounded-xl text-left text-[11px] font-semibold text-slate-400 hover:text-slate-200 hover:bg-slate-800/80 transition-colors"
-                              >
-                                Сбросить выбор шаблона
-                              </button>
-                            )}
-                            {bestiaryEntries.map((m) => {
-                              const isSelected = m.id === selectedBestiaryId;
-                              return (
-                                <button
-                                  key={m.id}
-                                  type="button"
-                                  onClick={() => {
-                                    handleSelectFromBestiary(m.id);
-                                    setBestiaryDropdownOpen(false);
-                                  }}
-                                  className={`w-full px-2.5 py-2 rounded-xl text-left flex items-center justify-between gap-2 transition-all ${
-                                    isSelected
-                                      ? 'bg-amber-500/20 border border-amber-400/50 text-amber-200 shadow-sm'
-                                      : 'hover:bg-slate-800/85 border border-transparent text-slate-200'
-                                  }`}
-                                >
-                                  <div className="flex items-center gap-2 min-w-0">
-                                    <div className="w-7 h-7 rounded-lg bg-slate-950 border border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
-                                      {m.avatar ? (
-                                        <img
-                                          src={m.avatar}
-                                          alt=""
-                                          className="w-full h-full object-cover"
-                                        />
-                                      ) : (
-                                        <Skull className="w-3.5 h-3.5 text-rose-400/80" />
-                                      )}
-                                    </div>
-                                    <div className="min-w-0">
-                                      <div className="text-xs font-bold truncate">{m.name}</div>
-                                      <div className="text-[10px] text-slate-400 truncate">
-                                        КД <span className="text-sky-300 font-mono">{m.ac ?? 12}</span> • ХП{' '}
-                                        <span className="text-rose-300 font-mono">{m.hp ?? 10}</span>
-                                        {m.cr ? ` • ПО ${m.cr}` : ''}
-                                      </div>
-                                    </div>
-                                  </div>
-                                  {isSelected && <Check className="w-4 h-4 text-amber-300 shrink-0" />}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </>
-                    );
-                  })()}
-                </div>
+                  {/* Creature Name */}
+                  <div>
+                    <label
+                      htmlFor="ud-enemy-name-input"
+                      className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-slate-400 block mb-1.5 text-center"
+                    >
+                      Имя существа
+                    </label>
+                    <input
+                      id="ud-enemy-name-input"
+                      type="text"
+                      required
+                      placeholder="Например: Гоблин-лучник"
+                      value={enemyForm.name}
+                      onChange={(e) => setEnemyForm({ ...enemyForm, name: e.target.value })}
+                      className="ud-enemy-name-input w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm font-semibold text-center text-amber-100 placeholder:text-slate-600 focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
 
-                <div>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1.5">
-                    Имя существа
-                  </span>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Имя врага"
-                    value={enemyForm.name}
-                    onChange={(e) => setEnemyForm({ ...enemyForm, name: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs sm:text-sm text-slate-100 focus:outline-none focus:border-amber-500"
-                  />
-                </div>
-
-                {/* Живой предпросмотр и загрузка портрета на тактической клетке */}
-                <div
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    const file = e.dataTransfer?.files?.[0];
-                    if (file) processEnemyAvatarFile(file);
-                  }}
-                  className="rounded-2xl bg-slate-950 border border-slate-800 p-4 flex flex-col items-center justify-center relative overflow-hidden space-y-3"
-                >
+                  {/* Живой предпросмотр и загрузка портрета на тактической клетке */}
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const file = e.dataTransfer?.files?.[0];
+                      if (file) processEnemyAvatarFile(file);
+                    }}
+                    className="ud-enemy-preview-altar rounded-2xl bg-slate-950 border border-slate-800 p-4 flex flex-col items-center justify-center relative overflow-hidden space-y-3"
+                  >
                   <div
                     className="absolute inset-0 opacity-25 pointer-events-none"
                     style={{
@@ -8941,93 +8949,207 @@ export default function VttBattleTab({
                   )}
                 </div>
 
-                <div className="grid grid-cols-4 gap-2 text-[11px]">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                      ХП
-                    </span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={enemyForm.hp}
-                      onChange={(e) =>
-                        setEnemyForm({
-                          ...enemyForm,
-                          hp: parseInt(e.target.value.replace(/\D/g, '') || '0', 10)
-                        })
-                      }
-                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-slate-800 font-mono text-center focus:outline-none focus:border-amber-500"
-                    />
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                      КД
-                    </span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={enemyForm.ac}
-                      onChange={(e) =>
-                        setEnemyForm({
-                          ...enemyForm,
-                          ac: parseInt(e.target.value.replace(/\D/g, '') || '0', 10)
-                        })
-                      }
-                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-slate-800 font-mono text-center focus:outline-none focus:border-amber-500"
-                    />
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                      Иниц.
-                    </span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={enemyForm.initiative}
-                      onChange={(e) =>
-                        setEnemyForm({
-                          ...enemyForm,
-                          initiative: parseInt(
-                            e.target.value.replace(/(?!^)-|[^0-9-]/g, '') || '0',
-                            10
-                          )
-                        })
-                      }
-                      className="w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-slate-800 font-mono text-center focus:outline-none focus:border-amber-500"
-                    />
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                      Клеток
-                    </span>
-                    <select
-                      value={enemyForm.size}
-                      onChange={(e) => setEnemyForm({ ...enemyForm, size: Number(e.target.value) })}
-                      className="w-full px-1.5 py-1.5 rounded-xl bg-slate-950 border border-slate-800 font-mono focus:outline-none focus:border-amber-500"
-                    >
-                      <option value={1}>1x1</option>
-                      <option value={2}>2x2</option>
-                      <option value={3}>3x3</option>
-                    </select>
-                  </div>
-                </div>
+                  {/* Sculpted Circular Stat Medallions (echoing Passive Senses) */}
+                  <div className="pt-1 space-y-2.5">
+                    <div className="ud-enemy-stats-title text-[10.5px] font-bold uppercase tracking-[0.16em] text-amber-200/90 text-center flex items-center justify-center gap-2">
+                      <span>Параметры существа</span>
+                    </div>
 
-                <div className="flex items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setEnemyModalOpen(false)}
-                    className="px-4 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-300 transition-colors"
-                  >
-                    Отмена
-                  </button>
-                  <button
-                    type="submit"
-                    className="flex-1 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-300 font-bold text-xs transition-colors"
-                  >
-                    + Добавить на карту
-                  </button>
-                </div>
-              </form>
+                    <div className="ud-enemy-medallion-grid grid grid-cols-4 gap-2 sm:gap-3 pt-1">
+                      {/* Хиты (HP) */}
+                      <div className="ud-enemy-stat-medallion flex flex-col items-center" data-stat="hp">
+                        <div className="ud-enemy-med-disc">
+                          <Heart className="w-3.5 h-3.5 text-rose-400 ud-enemy-med-icon" />
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            aria-label="Хиты существа"
+                            value={enemyForm.hp}
+                            onChange={(e) =>
+                              setEnemyForm({
+                                ...enemyForm,
+                                hp: parseInt(e.target.value.replace(/\D/g, '') || '0', 10)
+                              })
+                            }
+                            className="ud-enemy-med-input tabular-nums"
+                          />
+                        </div>
+                        <span className="ud-enemy-med-label">Хиты</span>
+                      </div>
+
+                      {/* КД (AC) */}
+                      <div className="ud-enemy-stat-medallion flex flex-col items-center" data-stat="ac">
+                        <div className="ud-enemy-med-disc">
+                          <Shield className="w-3.5 h-3.5 text-sky-400 ud-enemy-med-icon" />
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            aria-label="Класс доспеха существа"
+                            value={enemyForm.ac}
+                            onChange={(e) =>
+                              setEnemyForm({
+                                ...enemyForm,
+                                ac: parseInt(e.target.value.replace(/\D/g, '') || '0', 10)
+                              })
+                            }
+                            className="ud-enemy-med-input tabular-nums"
+                          />
+                        </div>
+                        <span className="ud-enemy-med-label">КД</span>
+                      </div>
+
+                      {/* Инициатива */}
+                      <div className="ud-enemy-stat-medallion flex flex-col items-center" data-stat="init">
+                        <div className="ud-enemy-med-disc">
+                          <Dices className="w-3.5 h-3.5 text-amber-300 ud-enemy-med-icon" />
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            aria-label="Инициатива существа"
+                            value={enemyForm.initiative}
+                            onChange={(e) =>
+                              setEnemyForm({
+                                ...enemyForm,
+                                initiative: parseInt(
+                                  e.target.value.replace(/(?!^)-|[^0-9-]/g, '') || '0',
+                                  10
+                                )
+                              })
+                            }
+                            className="ud-enemy-med-input tabular-nums"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const rolled = rollSingleDie(20);
+                            setEnemyForm((prev) => ({ ...prev, initiative: rolled }));
+                          }}
+                          className="ud-enemy-med-label ud-enemy-med-roll-btn inline-flex items-center gap-1 cursor-pointer"
+                          title="Бросить d20 на инициативу"
+                        >
+                          <span>Иниц.</span>
+                          <Dices className="w-3 h-3 opacity-80" />
+                        </button>
+                      </div>
+
+                      {/* Размер (клик переключает 1×1 → 2×2 → 3×3) */}
+                      <div className="ud-enemy-stat-medallion flex flex-col items-center" data-stat="size">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEnemyForm((prev) => ({
+                              ...prev,
+                              size: prev.size === 1 ? 2 : prev.size === 2 ? 3 : 1
+                            }))
+                          }
+                          className="ud-enemy-med-disc cursor-pointer"
+                          title="Нажмите, чтобы сменить размер токена (1×1 / 2×2 / 3×3)"
+                        >
+                          <Maximize2 className="w-3.5 h-3.5 text-purple-300 ud-enemy-med-icon" />
+                          <span className="ud-enemy-med-value tabular-nums">
+                            {enemyForm.size}×{enemyForm.size}
+                          </span>
+                        </button>
+                        <span className="ud-enemy-med-label">
+                          {enemyForm.size === 3 ? 'Огромный' : enemyForm.size === 2 ? 'Большой' : 'Размер'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Spawn Controls: Quantity & Hidden by Default */}
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-800/80">
+                    <div className="ud-bestiary-pick-stepper inline-flex items-center rounded-xl overflow-hidden">
+                      <span className="px-2.5 text-[10.5px] font-bold uppercase tracking-wider text-slate-400 select-none">
+                        Кол-во
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEnemyForm((prev) => ({
+                            ...prev,
+                            quantity: Math.max(1, (Number(prev.quantity) || 1) - 1)
+                          }))
+                        }
+                        disabled={(Number(enemyForm.quantity) || 1) <= 1}
+                        className="w-8 h-8 flex items-center justify-center text-slate-300 hover:text-amber-200 disabled:opacity-35 transition-colors cursor-pointer"
+                        aria-label="Уменьшить количество"
+                      >
+                        <Minus className="w-3.5 h-3.5" />
+                      </button>
+                      <span className="w-7 text-center font-mono text-sm font-bold text-amber-200 tabular-nums select-none">
+                        {Math.max(1, Math.min(12, Number(enemyForm.quantity) || 1))}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEnemyForm((prev) => ({
+                            ...prev,
+                            quantity: Math.min(12, (Number(prev.quantity) || 1) + 1)
+                          }))
+                        }
+                        disabled={(Number(enemyForm.quantity) || 1) >= 12}
+                        className="w-8 h-8 flex items-center justify-center text-slate-300 hover:text-amber-200 disabled:opacity-35 transition-colors cursor-pointer"
+                        aria-label="Увеличить количество"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      data-hidden={enemyForm.hiddenForPlayers !== false ? 'true' : 'false'}
+                      onClick={() =>
+                        setEnemyForm((prev) => ({
+                          ...prev,
+                          hiddenForPlayers: !(prev.hiddenForPlayers !== false)
+                        }))
+                      }
+                      className="ud-bestiary-pick-hidden-toggle px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+                    >
+                      {enemyForm.hiddenForPlayers !== false ? (
+                        <>
+                          <EyeOff className="w-3.5 h-3.5" />
+                          <span>Скрыто от игроков</span>
+                        </>
+                      ) : (
+                        <>
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Видно всем</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Footer Actions */}
+                  <div className="flex items-center gap-2.5 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setEnemyModalOpen(false)}
+                      className="px-4 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-300 transition-colors cursor-pointer"
+                    >
+                      Отмена
+                    </button>
+                    <button
+                      type="submit"
+                      className="ud-bestiary-pick-btn flex-1 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                    >
+                      {enemyForm.hiddenForPlayers !== false ? (
+                        <EyeOff className="w-3.5 h-3.5" />
+                      ) : (
+                        <MapPin className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        На карту
+                        {(Number(enemyForm.quantity) || 1) > 1
+                          ? ` ×${Math.max(1, Math.min(12, Number(enemyForm.quantity) || 1))}`
+                          : ''}
+                      </span>
+                    </button>
+                  </div>
+                </form>
+              </div>
             </div>,
             document.body
           )}

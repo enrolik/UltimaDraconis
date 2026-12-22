@@ -20,12 +20,12 @@ import TokenFrameVisual from './TokenFrameVisual.jsx';
 import AttacksCombatPanel from './AttacksCombatPanel.jsx';
 import HeroSelectorModal from './HeroSelectorModal.jsx';
 import DiceFormulaText from './DiceFormulaText.jsx';
-import GrimoireModal from './GrimoireModal.jsx';
 import CastSpellModal from './CastSpellModal.jsx';
 import SorceryPointsPanel from './SorceryPointsPanel.jsx';
 import CharacterSummonsSection from './CharacterSummonsSection.jsx';
 import CharacterInventoryTab from './CharacterInventoryTab.jsx';
 import { SummonSigilIcon, AdventurerSatchelIcon } from './FantasyIcons.jsx';
+import { FantasySelect } from './FantasyControls.jsx';
 import {
   isSorcererClass,
   getSorcererLevel,
@@ -260,6 +260,7 @@ export default function CharacterSheetTab({
   onImportChar,
   onDeleteChar,
   onUpdateChar,
+  onOpenGrimoire,
   onRoll,
   showToast
 }) {
@@ -306,7 +307,7 @@ export default function CharacterSheetTab({
   });
   const [spellLevelFilter, setSpellLevelFilter] = useState('all');
   const [showAddSpell, setShowAddSpell] = useState(false);
-  const [grimoireOpen, setGrimoireOpen] = useState(false);
+
   const [castingSpell, setCastingSpell] = useState(null);
   const [spellAbilityOpen, setSpellAbilityOpen] = useState(false);
   const spellAbilityRef = useRef(null);
@@ -1216,87 +1217,6 @@ export default function CharacterSheetTab({
     showToast(`Заклинание «${created.name}» добавлено!`);
   };
 
-  const knownGrimoireSpellIds = (() => {
-    const ids = new Set();
-    for (const s of spellsList) {
-      if (s?.catalogId) {
-        ids.add(s.catalogId);
-        ids.add(String(s.catalogId).replace(/^gr_/, ''));
-      }
-      if (s?.id) {
-        ids.add(s.id);
-        ids.add(String(s.id).replace(/^gr_/, ''));
-      }
-    }
-    return Array.from(ids);
-  })();
-
-  const knownGrimoireSpellNames = (() => {
-    const names = new Set();
-    for (const s of spellsList) {
-      if (s?.name) names.add(s.name.trim().toLowerCase());
-    }
-    return Array.from(names);
-  })();
-
-  const handleAddSpellFromGrimoire = (spell) => {
-    if (!spell?.name) return;
-    const normName = spell.name.trim().toLowerCase();
-    const exists = spellsList.some(
-      (s) =>
-        (s?.catalogId && (s.catalogId === spell.id || String(s.catalogId).replace(/^gr_/, '') === spell.id)) ||
-        s?.id === spell.id ||
-        String(s?.id || '').replace(/^gr_/, '') === spell.id ||
-        (s?.name && s.name.trim().toLowerCase() === normName)
-    );
-    if (exists) return;
-
-    const fullDesc = spell.higherLevels
-      ? `${spell.description || ''}\n\n${spell.higherLevels}`.trim()
-      : spell.description || '';
-
-    const created = {
-      id: spell.id || `sp_${Date.now()}`,
-      catalogId: spell.id,
-      name: spell.name,
-      level: Number(spell.level) || 0,
-      school: spell.school || 'Воплощение',
-      castingTime: spell.castingTime || '1 действие',
-      range: spell.range || '60 футов',
-      components: spell.components || 'В, С',
-      duration: spell.duration || 'Мгновенная',
-      concentration: Boolean(spell.concentration),
-      ritual: Boolean(spell.ritual),
-      isAttack: Boolean(spell.isAttack),
-      damageDice: spell.damageDice || '',
-      description: fullDesc,
-      higherLevels: spell.higherLevels || '',
-      prepared: true
-    };
-    onUpdateChar({ spells: [...spellsList, created] });
-    showToast(`Заклинание «${created.name}» добавлено из Гримуара!`);
-  };
-
-  const handleRemoveSpellFromGrimoire = (spellId, spellName = '') => {
-    const cleanId = String(spellId || '').replace(/^gr_/, '');
-    const normName = String(spellName || '').trim().toLowerCase();
-    const next = spellsList.filter((s) => {
-      const sId = String(s?.id || '').replace(/^gr_/, '');
-      const sCatId = String(s?.catalogId || '').replace(/^gr_/, '');
-      if (s?.id === spellId || s?.catalogId === spellId) return false;
-      if (cleanId && (sId === cleanId || sCatId === cleanId)) return false;
-      if (normName && s?.name && s.name.trim().toLowerCase() === normName) return false;
-      return true;
-    });
-    if (next.length !== spellsList.length) {
-      onUpdateChar({ spells: next });
-      showToast(
-        spellName
-          ? `Заклинание «${spellName}» убрано из листа.`
-          : 'Заклинание убрано из листа.'
-      );
-    }
-  };
 
   const toggleSpellPrepared = (id) => {
     onUpdateChar({
@@ -3252,8 +3172,9 @@ export default function CharacterSheetTab({
             <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
-                onClick={() => setGrimoireOpen(true)}
-                className="ud-open-grimoire-btn px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/70 text-amber-200 font-bold text-xs flex items-center gap-1.5 transition-all"
+                onClick={() => onOpenGrimoire?.()}
+                className="ud-open-grimoire-btn px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/70 text-amber-200 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer"
+                title="Открыть единый Гримуар заклинаний в Компендиуме"
               >
                 <BookOpen className="w-4 h-4" /> Открыть Гримуар
               </button>
@@ -3520,15 +3441,6 @@ export default function CharacterSheetTab({
               })}
           </div>
 
-          <GrimoireModal
-            isOpen={grimoireOpen}
-            onClose={() => setGrimoireOpen(false)}
-            onAddSpell={handleAddSpellFromGrimoire}
-            onRemoveSpell={handleRemoveSpellFromGrimoire}
-            knownSpellIds={knownGrimoireSpellIds}
-            knownSpellNames={knownGrimoireSpellNames}
-            characterClass={activeChar.className || ''}
-          />
 
           {castingSpell && (
             <CastSpellModal
@@ -4353,24 +4265,25 @@ export default function CharacterSheetTab({
                       +
                     </button>
                   </div>
-                  <select
-                    value={hitDieSides}
-                    onChange={(e) => {
-                      const nextSides = parseInt(e.target.value, 10) || 8;
+                  <FantasySelect
+                    accent="gold"
+                    value={String(hitDieSides)}
+                    options={[6, 8, 10, 12]
+                      .concat([6, 8, 10, 12].includes(hitDieSides) ? [] : [hitDieSides])
+                      .sort((a, b) => a - b)
+                      .map((sides) => ({
+                        value: String(sides),
+                        label: `к${sides}`
+                      }))}
+                    onChange={(val) => {
+                      const nextSides = parseInt(val, 10) || 8;
                       onUpdateChar({ hitDice: `${charLevel}к${nextSides}` });
                     }}
                     title="Размер кости хитов"
-                    className="px-2 py-0.5 rounded-lg bg-slate-950 border border-slate-800 font-mono text-slate-200 focus:outline-none focus:border-amber-500"
-                  >
-                    {[6, 8, 10, 12]
-                      .concat([6, 8, 10, 12].includes(hitDieSides) ? [] : [hitDieSides])
-                      .sort((a, b) => a - b)
-                      .map((sides) => (
-                        <option key={sides} value={sides}>
-                          к{sides}
-                        </option>
-                      ))}
-                  </select>
+                    className="min-w-[66px]"
+                    triggerClassName="py-1 px-2 text-xs font-mono"
+                    align="right"
+                  />
                 </div>
 
                 <div className="ud-death-saves-wrap flex items-center gap-4">

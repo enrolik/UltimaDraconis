@@ -1,11 +1,21 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { collection, doc, updateDoc, deleteDoc, addDoc } from 'firebase/firestore';
-import { X, Skull, Edit3, Plus, Trash2, Upload, Search, Crown, Wand2 } from 'lucide-react';
+import {
+  X, Skull, Edit3, Plus, Trash2, Upload, Search, Crown, Wand2,
+  LayoutGrid, List, ArrowLeft, Shield, Heart, Footprints, RotateCcw,
+  Swords, Filter, Copy, User, Flame, Eye, Mountain, Users, PawPrint,
+  Cog, Sun, Sparkles, Sprout, Droplets, Wind, ChevronDown,
+  EyeOff, Minus, MapPin
+} from 'lucide-react';
 import { db, appId } from '../firebase.js';
 import { ABILITIES } from '../constants/dnd.js';
-import { compressImageFile, getModifier, formatMod, createUniqueId, getNowTimestamp } from '../utils/dndHelpers.js';
+import {
+  compressImageFile, getModifier, formatMod, createUniqueId, getNowTimestamp
+} from '../utils/dndHelpers.js';
 import DiceFormulaText from './DiceFormulaText.jsx';
 import { MonsterLegendaryActionsEditor, MonsterSpellsEditor } from './BestiaryExtrasEditor.jsx';
+import { FantasySelect, FantasyNumberInput } from './FantasyControls.jsx';
 
 const EMPTY_SPELLCASTING = {
   enabled: false,
@@ -22,14 +32,302 @@ const SPELL_ABILITY_LABELS = {
   cha: 'Харизма'
 };
 
+const CREATURE_SIZE_OPTIONS = [
+  { value: 'Крошечный', label: 'Крошечный', hint: '1×1' },
+  { value: 'Маленький', label: 'Маленький', hint: '1×1' },
+  { value: 'Средний', label: 'Средний', hint: '1×1' },
+  { value: 'Большой', label: 'Большой', hint: '2×2' },
+  { value: 'Огромный', label: 'Огромный', hint: '3×3' },
+  { value: 'Громадный', label: 'Громадный', hint: '3×3' }
+];
+
+const CR_FILTER_OPTIONS = [
+  { value: 'all', label: 'Любой ПО' },
+  { value: '0-0.5', label: 'ПО 0 – 1/2', hint: 'лёгк.' },
+  { value: '1-4', label: 'ПО 1 – 4', hint: 'низк.' },
+  { value: '5-10', label: 'ПО 5 – 10', hint: 'средн.' },
+  { value: '11-16', label: 'ПО 11 – 16', hint: 'выс.' },
+  { value: '17+', label: 'ПО 17+', hint: 'эпик' }
+];
+
+const SORT_OPTIONS = [
+  { value: 'name', label: 'По имени (А–Я)' },
+  { value: 'cr_asc', label: 'ПО ↑ (легче)' },
+  { value: 'cr_desc', label: 'ПО ↓ (опаснее)' },
+  { value: 'hp_desc', label: 'Хиты ↓' },
+  { value: 'ac_desc', label: 'КД ↓' }
+];
+
+const COMMON_CREATURE_TYPES = [
+  'Аберрация',
+  'Великан',
+  'Гуманоид',
+  'Дракон',
+  'Зверь',
+  'Исчадие',
+  'Конструкт',
+  'Монстр',
+  'Небожитель',
+  'Нежить',
+  'Растение',
+  'Слизь',
+  'Фея',
+  'Элементаль'
+];
+
+function parseCrValue(crRaw) {
+  const s = String(crRaw ?? '0').trim().replace(',', '.');
+  if (!s) return 0;
+  if (s.includes('/')) {
+    const [num, den] = s.split('/').map((n) => parseFloat(n));
+    if (!Number.isNaN(num) && !Number.isNaN(den) && den > 0) return num / den;
+  }
+  const n = parseFloat(s);
+  return Number.isNaN(n) ? 0 : n;
+}
+
+function getCrTier(crRaw) {
+  const v = parseCrValue(crRaw);
+  if (v >= 17) return 'epic';
+  if (v >= 11) return 'high';
+  if (v >= 5) return 'mid';
+  if (v >= 1) return 'low';
+  return 'trivial';
+}
+
+const VIEW_STORAGE_KEY = 'ud_bestiary_view_mode';
+
+function getInitialViewMode() {
+  try {
+    const saved = localStorage.getItem(VIEW_STORAGE_KEY);
+    return saved === 'list' ? 'list' : 'gallery';
+  } catch {
+    return 'gallery';
+  }
+}
+
+const PAGE_SIZE = 48;
+
+const CREATURE_TYPE_VISUALS = {
+  'Аберрация': { icon: Eye, color: 'text-purple-300/75', glow: 'radial-gradient(circle at 50% 42%, rgba(168,85,247,0.22), transparent 68%)' },
+  'Великан': { icon: Mountain, color: 'text-stone-300/75', glow: 'radial-gradient(circle at 50% 42%, rgba(168,162,158,0.2), transparent 68%)' },
+  'Гуманоид': { icon: Users, color: 'text-amber-300/75', glow: 'radial-gradient(circle at 50% 42%, rgba(245,158,11,0.18), transparent 68%)' },
+  'Дракон': { icon: Flame, color: 'text-orange-300/80', glow: 'radial-gradient(circle at 50% 42%, rgba(249,115,22,0.24), transparent 68%)' },
+  'Зверь': { icon: PawPrint, color: 'text-lime-300/75', glow: 'radial-gradient(circle at 50% 42%, rgba(132,204,22,0.18), transparent 68%)' },
+  'Исчадие': { icon: Flame, color: 'text-rose-400/80', glow: 'radial-gradient(circle at 50% 42%, rgba(244,63,94,0.24), transparent 68%)' },
+  'Конструкт': { icon: Cog, color: 'text-sky-300/75', glow: 'radial-gradient(circle at 50% 42%, rgba(56,189,248,0.18), transparent 68%)' },
+  'Монстр': { icon: Swords, color: 'text-amber-200/75', glow: 'radial-gradient(circle at 50% 42%, rgba(217,119,6,0.2), transparent 68%)' },
+  'Небожитель': { icon: Sun, color: 'text-yellow-200/85', glow: 'radial-gradient(circle at 50% 42%, rgba(253,224,71,0.22), transparent 68%)' },
+  'Нежить': { icon: Skull, color: 'text-emerald-300/70', glow: 'radial-gradient(circle at 50% 42%, rgba(16,185,129,0.2), transparent 68%)' },
+  'Растение': { icon: Sprout, color: 'text-green-300/75', glow: 'radial-gradient(circle at 50% 42%, rgba(34,197,94,0.2), transparent 68%)' },
+  'Слизь': { icon: Droplets, color: 'text-teal-300/80', glow: 'radial-gradient(circle at 50% 42%, rgba(45,212,191,0.22), transparent 68%)' },
+  'Фея': { icon: Sparkles, color: 'text-fuchsia-300/80', glow: 'radial-gradient(circle at 50% 42%, rgba(217,70,239,0.22), transparent 68%)' },
+  'Элементаль': { icon: Wind, color: 'text-cyan-300/80', glow: 'radial-gradient(circle at 50% 42%, rgba(6,182,212,0.22), transparent 68%)' }
+};
+
+function getCreatureTypeVisual(typeName) {
+  return CREATURE_TYPE_VISUALS[typeName] || {
+    icon: Skull,
+    color: 'text-rose-400/50',
+    glow: 'radial-gradient(circle at 50% 42%, rgba(244,63,94,0.16), transparent 68%)'
+  };
+}
+
 export default function BestiaryTab({
   user,
-  campaignCode,
-  bestiaryEntries,
+  effectiveUid,
+  bestiaryEntries = [],
+  isLoadingBase = false,
+  battlePickMode = false,
+  onPickForBattle = null,
+  onCancelBattlePick = null,
   onRoll,
   showToast
 }) {
+  const ownerUid = effectiveUid || user?.uid || '';
+  const [pickQuantity, setPickQuantity] = useState(1);
+  const [pickHidden, setPickHidden] = useState(true);
+  const [pickPopover, setPickPopover] = useState(null);
+
+  useEffect(() => {
+    if (!pickPopover) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setPickPopover(null);
+    };
+    const onClose = () => setPickPopover(null);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onClose);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onClose);
+    };
+  }, [pickPopover]);
+
+  const openPickPopover = (monster, triggerEl) => {
+    if (!monster || !onPickForBattle || !triggerEl) return;
+    const r = triggerEl.getBoundingClientRect();
+    setPickQuantity(1);
+    setPickHidden(true);
+    setPickPopover({
+      monster,
+      rect: { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width }
+    });
+  };
+
+  const confirmBattlePick = () => {
+    if (!pickPopover?.monster || !onPickForBattle) return;
+    const chosen = pickPopover.monster;
+    const quantity = Math.max(1, Math.min(12, Number(pickQuantity) || 1));
+    const hiddenForPlayers = pickHidden;
+    setPickPopover(null);
+    onPickForBattle(chosen, { quantity, hiddenForPlayers });
+  };
+
+  const renderBattlePickPopover = () => {
+    if (!battlePickMode || !pickPopover || typeof document === 'undefined') return null;
+    const { monster, rect } = pickPopover;
+    const popWidth = 244;
+    const popHeight = 166;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const centerX = rect.left + rect.width / 2;
+    const left = Math.max(12, Math.min(vw - popWidth - 12, centerX - popWidth / 2));
+    const roomAbove = rect.top - 12;
+    const top =
+      roomAbove >= popHeight
+        ? rect.top - popHeight - 8
+        : Math.min(vh - popHeight - 12, rect.bottom + 8);
+
+    return createPortal(
+      <div
+        className="fixed inset-0 z-[9999]"
+        onMouseDown={() => setPickPopover(null)}
+        onTouchStart={() => setPickPopover(null)}
+      >
+        <div
+          role="dialog"
+          aria-label={`Добавить ${monster.name} на стол`}
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+          style={{ position: 'fixed', top, left, width: popWidth }}
+          className="ud-ornate ud-bestiary-pick-popover rounded-xl p-3 space-y-2.5 font-serif text-slate-100 shadow-2xl"
+        >
+          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800/80">
+            <span className="text-xs font-bold text-amber-200 truncate">{monster.name}</span>
+            <button
+              type="button"
+              onClick={() => setPickPopover(null)}
+              className="p-0.5 rounded text-slate-400 hover:text-amber-200 cursor-pointer shrink-0"
+              aria-label="Закрыть"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* Количество */}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-slate-300">Количество</span>
+            <div className="ud-bestiary-pick-stepper inline-flex items-center rounded-lg overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setPickQuantity((q) => Math.max(1, q - 1))}
+                disabled={pickQuantity <= 1}
+                className="w-7 h-7 flex items-center justify-center text-slate-300 hover:text-amber-200 disabled:opacity-35 transition-colors cursor-pointer"
+                aria-label="Уменьшить количество"
+              >
+                <Minus className="w-3.5 h-3.5" />
+              </button>
+              <span className="w-7 text-center font-mono text-xs font-bold text-amber-200 tabular-nums select-none">
+                {pickQuantity}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPickQuantity((q) => Math.min(12, q + 1))}
+                disabled={pickQuantity >= 12}
+                className="w-7 h-7 flex items-center justify-center text-slate-300 hover:text-amber-200 disabled:opacity-35 transition-colors cursor-pointer"
+                aria-label="Увеличить количество"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Скрыто / Видно */}
+          <button
+            type="button"
+            data-hidden={pickHidden ? 'true' : 'false'}
+            onClick={() => setPickHidden((prev) => !prev)}
+            className="ud-bestiary-pick-hidden-toggle w-full px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+          >
+            {pickHidden ? (
+              <>
+                <EyeOff className="w-3.5 h-3.5" />
+                <span>Скрыто от игроков</span>
+              </>
+            ) : (
+              <>
+                <Eye className="w-3.5 h-3.5" />
+                <span>Видно всем</span>
+              </>
+            )}
+          </button>
+
+          {/* Подтверждение — сразу возвращает на стол */}
+          <button
+            type="button"
+            onClick={confirmBattlePick}
+            className="ud-bestiary-pick-btn w-full py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+          >
+            {pickHidden ? <EyeOff className="w-3.5 h-3.5" /> : <MapPin className="w-3.5 h-3.5" />}
+            <span>На стол{pickQuantity > 1 ? ` ×${pickQuantity}` : ''}</span>
+          </button>
+        </div>
+      </div>,
+      document.body
+    );
+  };
+
+  const renderBattlePickBanner = () => {
+    if (!battlePickMode) return null;
+    return (
+      <div className="ud-ornate ud-bestiary-pick-banner rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => {
+              setPickPopover(null);
+              onCancelBattlePick?.();
+            }}
+            className="ud-bestiary-back-btn px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Вернуться на стол</span>
+          </button>
+          <div className="min-w-0">
+            <div className="text-sm font-bold text-amber-200 flex items-center gap-2">
+              <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
+              <span className="truncate">Выбор существа на боевой стол</span>
+            </div>
+            <p className="text-[11px] text-slate-400">
+              Найдите нужное существо и нажмите «На карту» — там можно задать количество и видимость.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const [viewMode, setViewMode] = useState(getInitialViewMode);
   const [searchQuery, setSearchQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [crFilter, setCrFilter] = useState('all');
+  const [sizeFilter, setSizeFilter] = useState('all');
+  const [onlyLegendary, setOnlyLegendary] = useState(false);
+  const [onlyCasters, setOnlyCasters] = useState(false);
+  const [sourceFilter, setSourceFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('name');
+  const [pageState, setPageState] = useState({ key: '', count: PAGE_SIZE });
+
   const [selectedMonsterId, setSelectedMonsterId] = useState('');
   const [isEditing, setIsEditing] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -64,22 +362,172 @@ export default function BestiaryTab({
     spells: []
   });
 
-  const filteredMonsters = useMemo(() => {
-    if (!searchQuery.trim()) return bestiaryEntries;
-    const q = searchQuery.toLowerCase();
-    return bestiaryEntries.filter(
-      (m) =>
-        m.name?.toLowerCase().includes(q) ||
-        (m.creatureType || m.type || '')?.toLowerCase().includes(q) ||
-        String(m.cr || '').toLowerCase().includes(q)
-    );
-  }, [bestiaryEntries, searchQuery]);
+  const handleChangeViewMode = (mode) => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem(VIEW_STORAGE_KEY, mode);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
-  const selectedMonster =
-    filteredMonsters.find((m) => m.id === selectedMonsterId) ||
-    filteredMonsters[0] ||
-    null;
-  const activeSelectedMonsterId = selectedMonster?.id || '';
+  // Dynamic creature type options from existing monsters + standard D&D types
+  const typeFilterOptions = useMemo(() => {
+    const existingSet = new Set();
+    for (const m of bestiaryEntries) {
+      const t = (m.creatureType || m.type || '').trim();
+      if (t) existingSet.add(t);
+    }
+    const ordered = Array.from(existingSet).sort((a, b) => a.localeCompare(b, 'ru'));
+    return [
+      { value: 'all', label: 'Все типы' },
+      ...ordered.map((t) => ({ value: t, label: t }))
+    ];
+  }, [bestiaryEntries]);
+
+  const sizeFilterOptions = useMemo(
+    () => [
+      { value: 'all', label: 'Любой размер' },
+      ...CREATURE_SIZE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))
+    ],
+    []
+  );
+
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() ||
+      typeFilter !== 'all' ||
+      crFilter !== 'all' ||
+      sizeFilter !== 'all' ||
+      onlyLegendary ||
+      onlyCasters ||
+      sourceFilter !== 'all' ||
+      sortBy !== 'name'
+  );
+
+  const resetFilters = () => {
+    setSearchQuery('');
+    setTypeFilter('all');
+    setCrFilter('all');
+    setSizeFilter('all');
+    setOnlyLegendary(false);
+    setOnlyCasters(false);
+    setSourceFilter('all');
+    setSortBy('name');
+  };
+
+  const personalCount = useMemo(
+    () => bestiaryEntries.filter((m) => !m.isBase).length,
+    [bestiaryEntries]
+  );
+
+  const baseCount = useMemo(
+    () => bestiaryEntries.filter((m) => m.isBase).length,
+    [bestiaryEntries]
+  );
+
+  // Pre-indexed search metadata for instant filtering across 300-600+ creatures
+  const indexedMonsters = useMemo(
+    () =>
+      bestiaryEntries.map((m) => {
+        const typeStr = (m.creatureType || m.type || '').trim();
+        const hay = [
+          m.name,
+          typeStr,
+          m.size,
+          m.source,
+          String(m.cr || ''),
+          m.traits,
+          m.skills,
+          m.resistances,
+          ...(Array.isArray(m.actions) ? m.actions.map((a) => `${a.name} ${a.desc || ''}`) : []),
+          ...(Array.isArray(m.spells) ? m.spells.map((s) => s.name) : [])
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        return {
+          raw: m,
+          typeLow: typeStr.toLowerCase(),
+          sizeVal: m.size || 'Средний',
+          crVal: parseCrValue(m.cr),
+          hasLeg: Number(m.legendaryActionsMax) > 0,
+          hasSpells: Array.isArray(m.spells) && m.spells.length > 0,
+          hpNum: Number(m.hp) || 0,
+          acNum: Number(m.ac) || 0,
+          hay
+        };
+      }),
+    [bestiaryEntries]
+  );
+
+  const filterKey = useMemo(
+    () =>
+      JSON.stringify([
+        searchQuery,
+        typeFilter,
+        crFilter,
+        sizeFilter,
+        onlyLegendary,
+        onlyCasters,
+        sourceFilter,
+        sortBy
+      ]),
+    [searchQuery, typeFilter, crFilter, sizeFilter, onlyLegendary, onlyCasters, sourceFilter, sortBy]
+  );
+
+  const visibleCount = pageState.key === filterKey ? pageState.count : PAGE_SIZE;
+
+  const filteredMonsters = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const typeLowFilter = typeFilter.toLowerCase();
+    const list = indexedMonsters.filter((entry) => {
+      const m = entry.raw;
+      if (sourceFilter === 'base' && !m.isBase) return false;
+      if (sourceFilter === 'custom' && m.isBase) return false;
+      if (typeFilter !== 'all' && entry.typeLow !== typeLowFilter) return false;
+      if (sizeFilter !== 'all' && entry.sizeVal !== sizeFilter) return false;
+      if (onlyLegendary && !entry.hasLeg) return false;
+      if (onlyCasters && !entry.hasSpells) return false;
+      if (crFilter !== 'all') {
+        const crVal = entry.crVal;
+        if (crFilter === '0-0.5' && crVal > 0.5) return false;
+        if (crFilter === '1-4' && (crVal < 1 || crVal > 4)) return false;
+        if (crFilter === '5-10' && (crVal < 5 || crVal > 10)) return false;
+        if (crFilter === '11-16' && (crVal < 11 || crVal > 16)) return false;
+        if (crFilter === '17+' && crVal < 17) return false;
+      }
+      if (q && !entry.hay.includes(q)) return false;
+      return true;
+    });
+
+    list.sort((a, b) => {
+      if (sortBy === 'cr_asc') {
+        return a.crVal - b.crVal || (a.raw.name || '').localeCompare(b.raw.name || '', 'ru');
+      }
+      if (sortBy === 'cr_desc') {
+        return b.crVal - a.crVal || (a.raw.name || '').localeCompare(b.raw.name || '', 'ru');
+      }
+      if (sortBy === 'hp_desc') {
+        return b.hpNum - a.hpNum || (a.raw.name || '').localeCompare(b.raw.name || '', 'ru');
+      }
+      if (sortBy === 'ac_desc') {
+        return b.acNum - a.acNum || (a.raw.name || '').localeCompare(b.raw.name || '', 'ru');
+      }
+      return (a.raw.name || '').localeCompare(b.raw.name || '', 'ru');
+    });
+
+    return list.map((e) => e.raw);
+  }, [indexedMonsters, searchQuery, typeFilter, crFilter, sizeFilter, onlyLegendary, onlyCasters, sourceFilter, sortBy]);
+
+  const visibleMonsters = useMemo(
+    () => filteredMonsters.slice(0, visibleCount),
+    [filteredMonsters, visibleCount]
+  );
+  const remainingCount = Math.max(0, filteredMonsters.length - visibleMonsters.length);
+
+  const selectedMonster = selectedMonsterId
+    ? bestiaryEntries.find((m) => m.id === selectedMonsterId) || null
+    : null;
 
   const openCreateForm = () => {
     setEditingId(null);
@@ -110,11 +558,11 @@ export default function BestiaryTab({
     setIsEditing(true);
   };
 
-  const openEditForm = (m) => {
-    setEditingId(m.id);
+  const openEditForm = (m, asClone = false) => {
+    setEditingId(asClone || m.isBase ? null : m.id);
     setNewAction({ name: '', bonus: '+4', damage: '1d6+2', desc: '' });
     setForm({
-      name: m.name || '',
+      name: asClone ? `${m.name || 'Существо'} (копия)` : m.name || '',
       creatureType: m.creatureType || m.type || 'Гуманоид',
       size: m.size || 'Средний',
       cr: m.cr || '1',
@@ -129,16 +577,16 @@ export default function BestiaryTab({
       senses: m.senses || '',
       languages: m.languages || '',
       traits: m.traits || '',
-      actions: Array.isArray(m.actions) ? m.actions : [],
+      actions: Array.isArray(m.actions) ? m.actions.map((a) => ({ ...a })) : [],
       legendaryActionsMax: Number(m.legendaryActionsMax) || 0,
       legendaryActionsNote: m.legendaryActionsNote || '',
-      legendaryActions: Array.isArray(m.legendaryActions) ? m.legendaryActions : [],
+      legendaryActions: Array.isArray(m.legendaryActions) ? m.legendaryActions.map((a) => ({ ...a })) : [],
       spellcasting: {
         ...EMPTY_SPELLCASTING,
         ...(m.spellcasting || {}),
         slots: { ...EMPTY_SPELLCASTING.slots, ...(m.spellcasting?.slots || {}) }
       },
-      spells: Array.isArray(m.spells) ? m.spells : []
+      spells: Array.isArray(m.spells) ? m.spells.map((s) => ({ ...s })) : []
     });
     setIsEditing(true);
   };
@@ -173,12 +621,14 @@ export default function BestiaryTab({
 
   const handleSaveMonster = async (e) => {
     e.preventDefault();
-    if (!user || !form.name.trim()) return;
-    const colRef = collection(db, 'artifacts', appId, 'public', 'data', `bestiary_${campaignCode}`);
+    if (!ownerUid || !form.name.trim()) return;
+    const colRef = collection(db, 'artifacts', appId, 'users', ownerUid, 'bestiary');
     const payload = {
       ...form,
+      isBase: false,
       ac: Number(form.ac) || 10,
-      hp: Number(form.hp) || 1
+      hp: Number(form.hp) || 1,
+      ownerUid
     };
     if (editingId) {
       await updateDoc(doc(colRef, editingId), { ...payload, updatedAt: getNowTimestamp() });
@@ -187,558 +637,554 @@ export default function BestiaryTab({
     } else {
       const created = await addDoc(colRef, { ...payload, createdAt: getNowTimestamp() });
       setSelectedMonsterId(created.id);
-      showToast('Существо добавлено в бестиарий!');
+      showToast('Существо добавлено в ваш личный бестиарий!');
     }
     setIsEditing(false);
     setEditingId(null);
   };
 
   const handleDeleteMonster = async (id) => {
-    if (!user) return;
-    await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', `bestiary_${campaignCode}`, id));
+    if (!ownerUid) return;
+    await deleteDoc(doc(db, 'artifacts', appId, 'users', ownerUid, 'bestiary', id));
     if (selectedMonsterId === id) setSelectedMonsterId('');
     showToast('Существо удалено из бестиария');
   };
 
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      <div className="ud-ornate lg:col-span-4 bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-4 space-y-3 shadow-xl">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-bold text-amber-400 flex items-center gap-2">
-              <Skull className="w-5 h-5 text-rose-400" /> Бестиарий
-            </h2>
-          </div>
-
+  // ======================== EDIT / CREATE VIEW ========================
+  if (isEditing) {
+    return (
+      <div className="ud-bestiary-scope max-w-4xl mx-auto space-y-4">
+        <div className="flex items-center justify-between gap-3">
           <button
-            onClick={openCreateForm}
-            className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-300 font-bold text-xs flex items-center gap-1.5 shadow-md shadow-amber-500/15 transition-all"
+            type="button"
+            onClick={() => setIsEditing(false)}
+            className="ud-bestiary-back-btn px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
           >
-            <Plus className="w-4 h-4" /> Добавить
+            <ArrowLeft className="w-4 h-4" />
+            <span>К бестиарию</span>
           </button>
         </div>
 
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Поиск..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
-          />
-        </div>
+        <form
+          onSubmit={handleSaveMonster}
+          className="ud-ornate bg-slate-900 border border-amber-500/40 rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xl"
+        >
+          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+            <h3 className="text-lg font-bold text-amber-400 flex items-center gap-2">
+              <Skull className="w-5 h-5 text-rose-400" />
+              {editingId ? 'Редактировать существо' : 'Новое существо в личном Бестиарии'}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setIsEditing(false)}
+              className="text-slate-400 hover:text-white cursor-pointer"
+              aria-label="Закрыть форму"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
 
-        <div className="space-y-1.5 max-h-[600px] overflow-y-auto pr-1">
-          {filteredMonsters.length === 0 ? (
-            <div className="text-center py-10 px-3 border border-dashed border-slate-800 rounded-xl space-y-1.5">
-              <p className="text-xs font-semibold text-slate-400">Список существ пуст</p>
-              <p className="text-[11px] text-slate-500">
-                Нажмите кнопку «Добавить» выше, чтобы создать монстра или противника.
-              </p>
-            </div>
-          ) : (
-            filteredMonsters.map((m) => {
-              const isSelected = !isEditing && m.id === activeSelectedMonsterId;
-              return (
-                <button
-                  key={m.id}
-                  onClick={() => {
-                    setIsEditing(false);
-                    setSelectedMonsterId(m.id);
-                  }}
-                  className={`w-full text-left p-2.5 rounded-xl border flex items-center gap-3 transition-all ${
-                    isSelected
-                      ? 'bg-amber-500/15 border-amber-500 text-amber-100 shadow-sm'
-                      : 'bg-slate-950/90 border-slate-800 hover:border-slate-700 text-slate-300'
-                  }`}
-                >
-                  <div className="w-11 h-11 rounded-xl bg-slate-900 border border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
-                    {m.avatar ? (
-                      <img src={m.avatar} alt={m.name} className="w-full h-full object-cover" />
-                    ) : (
-                      <Skull className="w-5 h-5 text-rose-400/70" />
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="font-bold text-sm truncate">{m.name}</div>
-                    <div className="text-[11px] text-slate-400 truncate">
-                      {m.size} {m.creatureType} · ПО {m.cr || '1/4'}
-                      {Number(m.legendaryActionsMax) > 0 && ' · лег.'}
-                      {Array.isArray(m.spells) && m.spells.length > 0 && ' · магия'}
-                    </div>
-                  </div>
-                  <div className="text-right font-mono text-[11px] shrink-0">
-                    <div className="text-sky-400 font-bold">КД {m.ac}</div>
-                    <div className="text-rose-400">HP {m.hp}</div>
-                  </div>
-                </button>
-              );
-            })
-          )}
-        </div>
-      </div>
-
-      <div className="lg:col-span-8">
-        {isEditing ? (
-          <form
-            onSubmit={handleSaveMonster}
-            className="ud-ornate bg-slate-900 border border-amber-500/40 rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xl"
-          >
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="text-lg font-bold text-amber-400">
-                {editingId ? 'Редактировать существо' : 'Новое существо в Бестиарии'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsEditing(false)}
-                className="text-slate-400 hover:text-white"
-              >
-                <X className="w-5 h-5" />
-              </button>
+          <div className="flex flex-col sm:flex-row gap-4 items-start">
+            <div className="relative group shrink-0">
+              <div className="w-28 h-28 rounded-2xl bg-slate-950 border-2 border-rose-500/50 overflow-hidden flex items-center justify-center">
+                {form.avatar ? (
+                  <img src={form.avatar} alt="" className="w-full h-full object-cover" />
+                ) : (
+                  <Skull className="w-10 h-10 text-rose-500/40" />
+                )}
+              </div>
+              <label className="absolute inset-0 bg-black/65 opacity-0 group-hover:opacity-100 transition-opacity rounded-2xl flex flex-col items-center justify-center cursor-pointer text-xs font-bold text-amber-300">
+                <Upload className="w-4 h-4 mb-1" />
+                <span>Загрузить</span>
+                <input type="file" accept="image/*" onChange={handleMonsterAvatarUpload} className="hidden" />
+              </label>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-4 items-start">
-              <div className="relative group shrink-0">
-                <div className="w-28 h-28 rounded-2xl bg-slate-950 border-2 border-rose-500/50 overflow-hidden flex items-center justify-center">
-                  {form.avatar ? (
-                    <img src={form.avatar} alt="" className="w-full h-full object-cover" />
-                  ) : (
-                    <Skull className="w-10 h-10 text-rose-500/40" />
-                  )}
-                </div>
-                <label className="absolute inset-0 bg-black/65 opacity-0 group-hover:opacity-100 transition-opacity rounded-2xl flex flex-col items-center justify-center cursor-pointer text-xs font-bold text-amber-300">
-                  <Upload className="w-4 h-4 mb-1" />
-                  <span>Загрузить</span>
-                  <input type="file" accept="image/*" onChange={handleMonsterAvatarUpload} className="hidden" />
-                </label>
-              </div>
-
-              <div className="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-3 w-full">
-                <div className="sm:col-span-2">
-                  <label className="text-[11px] text-slate-400 block mb-1">
-                    Название существа
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Напр. Совомедведь или Древний Красный Дракон"
-                    value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm font-bold text-amber-300 focus:outline-none focus:border-amber-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">
-                    Опасность (ПО / CR)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="1/4, 2, 10..."
-                    value={form.cr}
-                    onChange={(e) => setForm({ ...form, cr: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm font-mono focus:outline-none focus:border-amber-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">
-                    Размер (влияет на токен)
-                  </label>
-                  <select
-                    value={form.size}
-                    onChange={(e) => setForm({ ...form, size: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
-                  >
-                    <option value="Крошечный">Крошечный (1×1)</option>
-                    <option value="Маленький">Маленький (1×1)</option>
-                    <option value="Средний">Средний (1×1)</option>
-                    <option value="Большой">Большой (2×2)</option>
-                    <option value="Огромный">Огромный (3×3)</option>
-                    <option value="Громадный">Громадный (3×3)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">
-                    Тип существа
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Зверь, Нежить, Дракон..."
-                    value={form.creatureType}
-                    onChange={(e) => setForm({ ...form, creatureType: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">
-                    URL картинки (необяз.)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="https://..."
-                    value={form.avatar?.startsWith('data:') ? '' : form.avatar}
-                    onChange={(e) => setForm({ ...form, avatar: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div>
+            <div className="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-3 w-full">
+              <div className="sm:col-span-2">
                 <label className="text-[11px] text-slate-400 block mb-1">
-                  Класс Доспеха (КД)
+                  Название существа
                 </label>
                 <input
                   type="text"
-                  inputMode="numeric"
-                  value={form.ac}
-                  onFocus={(e) => e.target.select()}
-                  onChange={(e) => setForm({ ...form, ac: e.target.value.replace(/\D/g, '') })}
-                  className="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-sm font-mono font-bold text-sky-300 focus:outline-none focus:border-amber-500"
+                  required
+                  placeholder="Напр. Совомедведь или Древний Красный Дракон"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  className="ud-bestiary-input w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm font-bold text-amber-300 focus:outline-none focus:border-amber-500"
                 />
               </div>
+
               <div>
                 <label className="text-[11px] text-slate-400 block mb-1">
-                  Хиты (HP)
+                  Опасность (ПО / CR)
                 </label>
                 <input
                   type="text"
-                  inputMode="numeric"
-                  value={form.hp}
-                  onFocus={(e) => e.target.select()}
-                  onChange={(e) => setForm({ ...form, hp: e.target.value.replace(/\D/g, '') })}
-                  className="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-sm font-mono font-bold text-rose-300 focus:outline-none focus:border-amber-500"
+                  placeholder="1/4, 2, 10..."
+                  value={form.cr}
+                  onChange={(e) => setForm({ ...form, cr: e.target.value })}
+                  className="ud-bestiary-input w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm font-mono focus:outline-none focus:border-amber-500"
                 />
               </div>
+
               <div>
                 <label className="text-[11px] text-slate-400 block mb-1">
-                  Кости хитов
+                  Размер (влияет на токен)
                 </label>
-                <input
-                  type="text"
-                  placeholder="7d10+21"
-                  value={form.hpFormula}
-                  onChange={(e) => setForm({ ...form, hpFormula: e.target.value })}
-                  className="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono"
+                <FantasySelect
+                  accent="gold"
+                  value={form.size}
+                  options={CREATURE_SIZE_OPTIONS}
+                  onChange={(val) => setForm({ ...form, size: val })}
+                  triggerClassName="py-2 rounded-xl"
+                  title="Размер существа (влияет на размер токена)"
                 />
               </div>
+
               <div>
                 <label className="text-[11px] text-slate-400 block mb-1">
-                  Скорость
+                  Тип существа
                 </label>
                 <input
                   type="text"
-                  placeholder="40 фт., полет 60 фт."
-                  value={form.speed}
-                  onChange={(e) => setForm({ ...form, speed: e.target.value })}
-                  className="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+                  list="ud-creature-type-suggestions"
+                  placeholder="Зверь, Нежить, Дракон..."
+                  value={form.creatureType}
+                  onChange={(e) => setForm({ ...form, creatureType: e.target.value })}
+                  className="ud-bestiary-input w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
+                />
+                <datalist id="ud-creature-type-suggestions">
+                  {COMMON_CREATURE_TYPES.map((t) => (
+                    <option key={t} value={t} />
+                  ))}
+                </datalist>
+              </div>
+
+              <div>
+                <label className="text-[11px] text-slate-400 block mb-1">
+                  URL картинки (необяз.)
+                </label>
+                <input
+                  type="text"
+                  placeholder="https://..."
+                  value={form.avatar?.startsWith('data:') ? '' : form.avatar}
+                  onChange={(e) => setForm({ ...form, avatar: e.target.value })}
+                  className="ud-bestiary-input w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
                 />
               </div>
             </div>
+          </div>
 
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
-              {ABILITIES.map((ab) => {
-                const val = form.stats?.[ab.key] ?? 10;
-                return (
-                  <div
-                    key={ab.key}
-                    className="bg-slate-950 border border-slate-800 rounded-xl p-2 text-center"
-                  >
-                    <span className="text-[10px] font-bold text-slate-400 block">
-                      {ab.short}
-                    </span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={val}
-                      onFocus={(e) => e.target.select()}
-                      onChange={(e) => {
-                        const raw = e.target.value.replace(/\D/g, '');
-                        setForm({
-                          ...form,
-                          stats: {
-                            ...form.stats,
-                            [ab.key]: raw === '' ? '' : Math.max(1, Math.min(30, parseInt(raw, 10)))
-                          }
-                        });
-                      }}
-                      onBlur={() => {
-                        if (form.stats?.[ab.key] === '') {
-                          setForm({ ...form, stats: { ...form.stats, [ab.key]: 10 } });
-                        }
-                      }}
-                      className="w-full mt-1 py-1 rounded bg-slate-900 border border-slate-700 text-center font-mono text-sm font-bold text-amber-300 focus:outline-none focus:border-amber-500"
-                    />
-                    <span className="text-[10px] font-mono text-slate-500 mt-0.5 block">
-                      ({formatMod(getModifier(val))})
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="text-[11px] text-slate-400 block mb-1">
-                  Спасброски и Навыки
-                </label>
-                <input
-                  type="text"
-                  placeholder="Лов +5, Скрытность +6, Внимательность +4"
-                  value={form.skills}
-                  onChange={(e) => setForm({ ...form, skills: e.target.value })}
-                  className="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] text-slate-400 block mb-1">
-                  Сопротивления и Иммунитеты
-                </label>
-                <input
-                  type="text"
-                  placeholder="Устойчивость к огню; иммунитет к яду"
-                  value={form.resistances}
-                  onChange={(e) => setForm({ ...form, resistances: e.target.value })}
-                  className="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] text-slate-400 block mb-1">Чувства</label>
-                <input
-                  type="text"
-                  placeholder="Тёмное зрение 60 фт."
-                  value={form.senses}
-                  onChange={(e) => setForm({ ...form, senses: e.target.value })}
-                  className="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] text-slate-400 block mb-1">Языки</label>
-                <input
-                  type="text"
-                  placeholder="Общий, Драконий"
-                  value={form.languages}
-                  onChange={(e) => setForm({ ...form, languages: e.target.value })}
-                  className="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs"
-                />
-              </div>
-            </div>
-
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
               <label className="text-[11px] text-slate-400 block mb-1">
-                Особые умения и пассивные черты
+                Класс Доспеха (КД)
               </label>
-              <textarea
-                rows={3}
-                placeholder="Опишите пассивные способности, регенерацию, сопротивление магии..."
-                value={form.traits}
-                onChange={(e) => setForm({ ...form, traits: e.target.value })}
-                className="w-full p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
+              <FantasyNumberInput
+                accent="gold"
+                stepper
+                min={1}
+                max={40}
+                value={form.ac}
+                onChange={(val) => setForm({ ...form, ac: val })}
+                className="w-full"
+                inputClassName="text-sky-300"
               />
             </div>
-
-            <div className="space-y-2.5 bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
-              <span className="text-xs font-bold text-rose-400 block">
-                Действия и Атаки существа
-              </span>
-
-              {(form.actions || []).map((act) => (
-                <div
-                  key={act.id}
-                  className="flex items-center justify-between gap-2 bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-lg px-3 py-2 text-xs"
-                >
-                  <div>
-                    <span className="font-bold text-slate-200">{act.name}</span>{' '}
-                    <span className="font-mono text-amber-400">({act.bonus})</span> —{' '}
-                    <span className="font-mono text-rose-300">{act.damage}</span>
-                    {act.desc && (
-                      <p className="text-[11px] text-slate-400 mt-0.5">{act.desc}</p>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setForm({ ...form, actions: form.actions.filter((a) => a.id !== act.id) })
-                    }
-                    className="text-slate-500 hover:text-rose-400"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
-
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-1">
-                <input
-                  type="text"
-                  placeholder="Название (Укус, Когти)"
-                  value={newAction.name}
-                  onChange={(e) => setNewAction({ ...newAction, name: e.target.value })}
-                  className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs"
-                />
-                <input
-                  type="text"
-                  placeholder="Попадание (+5)"
-                  value={newAction.bonus}
-                  onChange={(e) => setNewAction({ ...newAction, bonus: e.target.value })}
-                  className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-center"
-                />
-                <input
-                  type="text"
-                  placeholder="Урон (2d6+3)"
-                  value={newAction.damage}
-                  onChange={(e) => setNewAction({ ...newAction, damage: e.target.value })}
-                  className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-center"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddActionToForm}
-                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-xs"
-                >
-                  + Действие
-                </button>
-              </div>
+            <div>
+              <label className="text-[11px] text-slate-400 block mb-1">
+                Хиты (HP)
+              </label>
+              <FantasyNumberInput
+                accent="gold"
+                stepper
+                min={1}
+                max={9999}
+                value={form.hp}
+                onChange={(val) => setForm({ ...form, hp: val })}
+                className="w-full"
+                inputClassName="text-rose-300"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] text-slate-400 block mb-1">
+                Кости хитов
+              </label>
               <input
                 type="text"
-                placeholder="Описание эффекта атаки (например: цель должна пройти спасбросок Силы Сл 13...)"
-                value={newAction.desc}
-                onChange={(e) => setNewAction({ ...newAction, desc: e.target.value })}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs"
+                placeholder="7d10+21"
+                value={form.hpFormula}
+                onChange={(e) => setForm({ ...form, hpFormula: e.target.value })}
+                className="ud-bestiary-input w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono focus:outline-none focus:border-amber-500"
               />
             </div>
-
-            <MonsterLegendaryActionsEditor
-              maxCount={form.legendaryActionsMax}
-              note={form.legendaryActionsNote}
-              actions={form.legendaryActions}
-              onChangeMaxCount={(val) => setForm((p) => ({ ...p, legendaryActionsMax: val }))}
-              onChangeNote={(val) => setForm((p) => ({ ...p, legendaryActionsNote: val }))}
-              onChangeActions={(next) => setForm((p) => ({ ...p, legendaryActions: next }))}
-            />
-
-            <MonsterSpellsEditor
-              spellcasting={form.spellcasting}
-              spells={form.spells}
-              onChangeSpellcasting={(next) => setForm((p) => ({ ...p, spellcasting: next }))}
-              onChangeSpells={(next) => setForm((p) => ({ ...p, spells: next }))}
-            />
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setIsEditing(false)}
-                className="px-4 py-2 rounded-xl text-xs text-slate-400 hover:text-white"
-              >
-                Отмена
-              </button>
-              <button
-                type="submit"
-                className="px-5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-300 font-bold text-xs transition-colors"
-              >
-                Сохранить существо
-              </button>
+            <div>
+              <label className="text-[11px] text-slate-400 block mb-1">
+                Скорость
+              </label>
+              <input
+                type="text"
+                placeholder="40 фт., полет 60 фт."
+                value={form.speed}
+                onChange={(e) => setForm({ ...form, speed: e.target.value })}
+                className="ud-bestiary-input w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
+              />
             </div>
-          </form>
-        ) : selectedMonster ? (
-          <div className="ud-ornate bg-slate-900 border border-rose-500/30 rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xl">
-            <div className="flex flex-col sm:flex-row gap-5 items-start justify-between border-b border-slate-800 pb-5">
-              <div className="flex items-start gap-4">
-                <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-slate-950 border-2 border-rose-500/50 overflow-hidden flex items-center justify-center shrink-0 shadow-lg">
-                  {selectedMonster.avatar ? (
-                    <img
-                      src={selectedMonster.avatar}
-                      alt={selectedMonster.name}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <Skull className="w-12 h-12 text-rose-500/40" />
+          </div>
+
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+            {ABILITIES.map((ab) => {
+              const val = form.stats?.[ab.key] ?? 10;
+              return (
+                <div
+                  key={ab.key}
+                  className="bg-slate-950 border border-slate-800 rounded-xl p-2 text-center"
+                >
+                  <span className="text-[10px] font-bold text-slate-400 block">
+                    {ab.short}
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={val}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => {
+                      const raw = e.target.value.replace(/\D/g, '');
+                      setForm({
+                        ...form,
+                        stats: {
+                          ...form.stats,
+                          [ab.key]: raw === '' ? '' : Math.max(1, Math.min(30, parseInt(raw, 10)))
+                        }
+                      });
+                    }}
+                    onBlur={() => {
+                      if (form.stats?.[ab.key] === '') {
+                        setForm({ ...form, stats: { ...form.stats, [ab.key]: 10 } });
+                      }
+                    }}
+                    className="w-full mt-1 py-1 rounded bg-slate-900 border border-slate-700 text-center font-mono text-sm font-bold text-amber-300 focus:outline-none focus:border-amber-500"
+                  />
+                  <span className="text-[10px] font-mono text-slate-500 mt-0.5 block">
+                    ({formatMod(getModifier(val))})
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-[11px] text-slate-400 block mb-1">
+                Спасброски и Навыки
+              </label>
+              <input
+                type="text"
+                placeholder="Лов +5, Скрытность +6, Внимательность +4"
+                value={form.skills}
+                onChange={(e) => setForm({ ...form, skills: e.target.value })}
+                className="ud-bestiary-input w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] text-slate-400 block mb-1">
+                Сопротивления и Иммунитеты
+              </label>
+              <input
+                type="text"
+                placeholder="Устойчивость к огню; иммунитет к яду"
+                value={form.resistances}
+                onChange={(e) => setForm({ ...form, resistances: e.target.value })}
+                className="ud-bestiary-input w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] text-slate-400 block mb-1">Чувства</label>
+              <input
+                type="text"
+                placeholder="Тёмное зрение 60 фт."
+                value={form.senses}
+                onChange={(e) => setForm({ ...form, senses: e.target.value })}
+                className="ud-bestiary-input w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] text-slate-400 block mb-1">Языки</label>
+              <input
+                type="text"
+                placeholder="Общий, Драконий"
+                value={form.languages}
+                onChange={(e) => setForm({ ...form, languages: e.target.value })}
+                className="ud-bestiary-input w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="text-[11px] text-slate-400 block mb-1">
+              Особые умения и пассивные черты
+            </label>
+            <textarea
+              rows={3}
+              placeholder="Опишите пассивные способности, регенерацию, сопротивление магии..."
+              value={form.traits}
+              onChange={(e) => setForm({ ...form, traits: e.target.value })}
+              className="ud-bestiary-input w-full p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
+            />
+          </div>
+
+          <div className="space-y-2.5 bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+            <span className="text-xs font-bold text-rose-400 block">
+              Действия и Атаки существа
+            </span>
+
+            {(form.actions || []).map((act) => (
+              <div
+                key={act.id}
+                className="ud-bestiary-item flex items-center justify-between gap-2 bg-slate-900/5 border border-amber-200/35 rounded-lg px-3 py-2 text-xs"
+              >
+                <div>
+                  <span className="font-bold text-slate-200">{act.name}</span>{' '}
+                  <span className="font-mono text-amber-400">({act.bonus})</span> —{' '}
+                  <span className="font-mono text-rose-300">{act.damage}</span>
+                  {act.desc && (
+                    <p className="text-[11px] text-slate-400 mt-0.5">{act.desc}</p>
                   )}
                 </div>
-
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-xl sm:text-2xl font-extrabold text-amber-300">
-                      {selectedMonster.name}
-                    </h3>
-                    <span className="px-2.5 py-0.5 rounded-lg bg-rose-950/70 border border-rose-500/40 text-rose-300 font-mono text-xs font-bold">
-                      ПО {selectedMonster.cr || '1/4'}
-                    </span>
-                  </div>
-                  <p className="text-xs italic text-slate-400 mt-1">
-                    {selectedMonster.size} {selectedMonster.creatureType}
-                  </p>
-
-                  <div className="flex flex-wrap items-center gap-3 mt-3 text-xs">
-                    <span className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-sky-300 font-mono font-bold">
-                      КД: {selectedMonster.ac}
-                    </span>
-                    <span className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-rose-300 font-mono font-bold inline-flex items-center gap-1 flex-wrap">
-                      <span>Хиты: {selectedMonster.hp}</span>
-                      {selectedMonster.hpFormula && (
-                        <span>
-                          (
-                          <DiceFormulaText
-                            text={selectedMonster.hpFormula}
-                            onRoll={onRoll}
-                            rollLabel={`${selectedMonster.name}: Хиты`}
-                          />
-                          )
-                        </span>
-                      )}
-                    </span>
-                    <span className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-emerald-300">
-                      Скорость: {selectedMonster.speed}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 self-end sm:self-start">
                 <button
-                  onClick={() => openEditForm(selectedMonster)}
-                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold flex items-center gap-1.5"
-                >
-                  <Edit3 className="w-3.5 h-3.5" /> Изменить
-                </button>
-                <button
-                  onClick={() => handleDeleteMonster(selectedMonster.id)}
-                  className="p-2 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 text-rose-300 border border-rose-500/30"
-                  title="Удалить существо"
+                  type="button"
+                  onClick={() =>
+                    setForm({ ...form, actions: form.actions.filter((a) => a.id !== act.id) })
+                  }
+                  className="text-slate-500 hover:text-rose-400 cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
-            </div>
+            ))}
 
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
-              {ABILITIES.map((ab) => {
-                const score = selectedMonster.stats?.[ab.key] ?? 10;
-                const mod = getModifier(score);
-                return (
-                  <button
-                    key={ab.key}
-                    onClick={() =>
-                      onRoll(`${selectedMonster.name} — ${ab.label}`, `1d20${formatMod(mod)}`)
-                    }
-                    className="bg-slate-950 hover:bg-slate-800/80 border border-slate-800 hover:border-amber-500/50 rounded-xl p-2.5 text-center transition-all"
-                    title={`Бросить проверку: ${ab.label}`}
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-1">
+              <input
+                type="text"
+                placeholder="Название (Укус, Когти)"
+                value={newAction.name}
+                onChange={(e) => setNewAction({ ...newAction, name: e.target.value })}
+                className="ud-bestiary-input px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs"
+              />
+              <input
+                type="text"
+                placeholder="Попадание (+5)"
+                value={newAction.bonus}
+                onChange={(e) => setNewAction({ ...newAction, bonus: e.target.value })}
+                className="ud-bestiary-input px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-center"
+              />
+              <input
+                type="text"
+                placeholder="Урон (2d6+3)"
+                value={newAction.damage}
+                onChange={(e) => setNewAction({ ...newAction, damage: e.target.value })}
+                className="ud-bestiary-input px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-center"
+              />
+              <button
+                type="button"
+                onClick={handleAddActionToForm}
+                className="ud-bestiary-add-btn px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-xs cursor-pointer"
+              >
+                + Действие
+              </button>
+            </div>
+            <input
+              type="text"
+              placeholder="Описание эффекта атаки (например: цель должна пройти спасбросок Силы Сл 13...)"
+              value={newAction.desc}
+              onChange={(e) => setNewAction({ ...newAction, desc: e.target.value })}
+              className="ud-bestiary-input w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs"
+            />
+          </div>
+
+          <MonsterLegendaryActionsEditor
+            maxCount={form.legendaryActionsMax}
+            note={form.legendaryActionsNote}
+            actions={form.legendaryActions}
+            onChangeMaxCount={(val) => setForm((p) => ({ ...p, legendaryActionsMax: val }))}
+            onChangeNote={(val) => setForm((p) => ({ ...p, legendaryActionsNote: val }))}
+            onChangeActions={(next) => setForm((p) => ({ ...p, legendaryActions: next }))}
+          />
+
+          <MonsterSpellsEditor
+            spellcasting={form.spellcasting}
+            spells={form.spells}
+            onChangeSpellcasting={(next) => setForm((p) => ({ ...p, spellcasting: next }))}
+            onChangeSpells={(next) => setForm((p) => ({ ...p, spells: next }))}
+          />
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-800/80">
+            <button
+              type="button"
+              onClick={() => setIsEditing(false)}
+              className="px-4 py-2 rounded-xl text-xs text-slate-400 hover:text-white cursor-pointer"
+            >
+              Отмена
+            </button>
+            <button
+              type="submit"
+              className="px-5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-300 font-bold text-xs transition-colors cursor-pointer"
+            >
+              Сохранить существо
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  // ======================== DETAIL STATBLOCK VIEW ========================
+  if (selectedMonster) {
+    const crTier = getCrTier(selectedMonster.cr);
+    return (
+      <div className="ud-bestiary-scope max-w-5xl mx-auto space-y-4">
+        {renderBattlePickBanner()}
+        {renderBattlePickPopover()}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setSelectedMonsterId('')}
+            className="ud-bestiary-back-btn px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>К бестиарию</span>
+          </button>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {battlePickMode && onPickForBattle && (
+              <button
+                type="button"
+                onClick={(e) => openPickPopover(selectedMonster, e.currentTarget)}
+                className="ud-bestiary-pick-btn px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+              >
+                <MapPin className="w-3.5 h-3.5" />
+                <span>На карту</span>
+              </button>
+            )}
+            {selectedMonster.isBase ? (
+              <button
+                type="button"
+                onClick={() => openEditForm(selectedMonster, true)}
+                className="ud-bestiary-back-btn px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                title="Скопировать в свой личный бестиарий для редактирования"
+              >
+                <Copy className="w-3.5 h-3.5" /> Копировать себе
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openEditForm(selectedMonster)}
+                  className="ud-bestiary-back-btn px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Edit3 className="w-3.5 h-3.5" /> Изменить
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteMonster(selectedMonster.id)}
+                  className="px-3 py-2 rounded-xl bg-rose-950/60 hover:bg-rose-900/75 text-rose-300 border border-rose-500/35 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  title="Удалить существо"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Удалить
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="ud-ornate bg-slate-900 border border-rose-500/30 rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xl">
+          <div className="flex flex-col sm:flex-row gap-5 items-start justify-between border-b border-slate-800 pb-5">
+            <div className="flex items-start gap-4">
+              <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-slate-950 border-2 border-rose-500/45 overflow-hidden flex items-center justify-center shrink-0 shadow-lg">
+                {selectedMonster.avatar ? (
+                  <img
+                    src={selectedMonster.avatar}
+                    alt={selectedMonster.name}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <Skull className="w-12 h-12 text-rose-500/40" />
+                )}
+              </div>
+
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-xl sm:text-2xl font-extrabold text-amber-300">
+                    {selectedMonster.name}
+                  </h3>
+                  <span
+                    className="ud-bestiary-cr-badge px-2.5 py-0.5 font-mono text-xs font-bold"
+                    data-tier={crTier}
                   >
-                    <span className="text-[10px] font-bold text-slate-400 block">
-                      {ab.short}
-                    </span>
-                    <span className="text-lg font-extrabold text-amber-400 font-mono block my-0.5">
-                      {formatMod(mod)}
-                    </span>
-                    <span className="text-[11px] font-mono text-slate-500">{score}</span>
-                  </button>
-                );
-              })}
-            </div>
+                    ПО {selectedMonster.cr || '1/4'}
+                  </span>
+                </div>
+                <p className="text-xs italic text-slate-400 mt-1">
+                  {selectedMonster.size} {selectedMonster.creatureType || selectedMonster.type}
+                </p>
 
+                <div className="flex flex-wrap items-center gap-2.5 mt-3 text-xs">
+                  <span className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-sky-300 font-mono font-bold inline-flex items-center gap-1.5">
+                    <Shield className="w-3.5 h-3.5" /> КД {selectedMonster.ac}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-rose-300 font-mono font-bold inline-flex items-center gap-1.5 flex-wrap">
+                    <Heart className="w-3.5 h-3.5" />
+                    <span>{selectedMonster.hp}</span>
+                    {selectedMonster.hpFormula && (
+                      <span>
+                        (
+                        <DiceFormulaText
+                          text={selectedMonster.hpFormula}
+                          onRoll={onRoll}
+                          rollLabel={`${selectedMonster.name}: Хиты`}
+                        />
+                        )
+                      </span>
+                    )}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-emerald-300 inline-flex items-center gap-1.5">
+                    <Footprints className="w-3.5 h-3.5" /> {selectedMonster.speed}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+            {ABILITIES.map((ab) => {
+              const score = selectedMonster.stats?.[ab.key] ?? 10;
+              const mod = getModifier(score);
+              return (
+                <button
+                  key={ab.key}
+                  onClick={() =>
+                    onRoll(`${selectedMonster.name} — ${ab.label}`, `1d20${formatMod(mod)}`)
+                  }
+                  className="bg-slate-950 hover:bg-slate-800/80 border border-slate-800 hover:border-amber-500/50 rounded-xl p-2.5 text-center transition-all cursor-pointer"
+                  title={`Бросить проверку: ${ab.label}`}
+                >
+                  <span className="text-[10px] font-bold text-slate-400 block">
+                    {ab.short}
+                  </span>
+                  <span className="text-lg font-extrabold text-amber-400 font-mono block my-0.5">
+                    {formatMod(mod)}
+                  </span>
+                  <span className="text-[11px] font-mono text-slate-500">{score}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {(selectedMonster.skills ||
+            selectedMonster.resistances ||
+            selectedMonster.senses ||
+            selectedMonster.languages) && (
             <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 space-y-1.5 text-xs text-slate-300">
               {selectedMonster.skills && (
                 <div>
@@ -748,9 +1194,7 @@ export default function BestiaryTab({
               )}
               {selectedMonster.resistances && (
                 <div>
-                  <span className="font-bold text-amber-400">
-                    Сопротивления / Иммунитеты:
-                  </span>{' '}
+                  <span className="font-bold text-amber-400">Сопротивления / Иммунитеты:</span>{' '}
                   {selectedMonster.resistances}
                 </div>
               )}
@@ -767,37 +1211,112 @@ export default function BestiaryTab({
                 </div>
               )}
             </div>
+          )}
 
-            {selectedMonster.traits && (
-              <div className="space-y-1.5">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 border-b border-slate-800 pb-1">
-                  Особенности и Умения
-                </h4>
-                <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-line">
-                  <DiceFormulaText
-                    text={selectedMonster.traits}
-                    onRoll={onRoll}
-                    rollLabel={`${selectedMonster.name} — Умение`}
-                  />
-                </p>
+          {selectedMonster.traits && (
+            <div className="space-y-1.5">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 border-b border-slate-800 pb-1">
+                Особенности и Умения
+              </h4>
+              <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-line">
+                <DiceFormulaText
+                  text={selectedMonster.traits}
+                  onRoll={onRoll}
+                  rollLabel={`${selectedMonster.name} — Умение`}
+                />
+              </p>
+            </div>
+          )}
+
+          <div className="space-y-2.5">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-rose-400 border-b border-slate-800 pb-1 flex items-center gap-1.5">
+              <Swords className="w-3.5 h-3.5" /> Действия
+            </h4>
+            {(selectedMonster.actions || []).length === 0 ? (
+              <p className="text-xs text-slate-500">Действия не указаны.</p>
+            ) : (
+              <div className="space-y-2">
+                {selectedMonster.actions.map((act) => (
+                  <div
+                    key={act.id}
+                    className="bg-slate-950 border border-slate-800 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="text-sm font-bold text-slate-100">{act.name}</div>
+                      {act.desc && (
+                        <p className="text-xs text-slate-400">
+                          <DiceFormulaText
+                            text={act.desc}
+                            onRoll={onRoll}
+                            rollLabel={`${selectedMonster.name}: ${act.name}`}
+                          />
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {act.bonus && (
+                        <button
+                          onClick={() =>
+                            onRoll(`${selectedMonster.name}: ${act.name} (Попадание)`, `1d20${act.bonus}`)
+                          }
+                          className="px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 hover:border-amber-400 hover:text-amber-200 font-mono text-xs font-bold transition-colors cursor-pointer"
+                        >
+                          Попадание {act.bonus}
+                        </button>
+                      )}
+                      {act.damage && (
+                        <button
+                          onClick={() =>
+                            onRoll(`${selectedMonster.name}: ${act.name} (Урон)`, act.damage)
+                          }
+                          className="px-3 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 hover:bg-rose-500/30 hover:border-rose-400 hover:text-rose-200 font-mono text-xs font-bold transition-colors cursor-pointer"
+                        >
+                          Урон {act.damage}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
+          </div>
 
-            <div className="space-y-2.5">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-rose-400 border-b border-slate-800 pb-1">
-                Действия
-              </h4>
-              {(selectedMonster.actions || []).length === 0 ? (
-                <p className="text-xs text-slate-500">Действия не указаны.</p>
-              ) : (
+          {Number(selectedMonster.legendaryActionsMax) > 0 && (
+            <div className="ud-bestiary-leg-section space-y-2.5">
+              <div className="ud-bestiary-leg-header flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/35 pb-1">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5 ud-bestiary-leg-title">
+                  <Crown className="w-3.5 h-3.5 ud-bestiary-leg-icon" /> Легендарные действия
+                </h4>
+                <span className="font-mono text-[11px] text-amber-300 inline-flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1" aria-hidden="true">
+                    {Array.from({ length: Math.min(5, Number(selectedMonster.legendaryActionsMax) || 0) }).map(
+                      (_, i) => (
+                        <span key={i} className="ud-bestiary-leg-pip is-active is-tiny" />
+                      )
+                    )}
+                  </span>
+                  {selectedMonster.legendaryActionsMax} за раунд
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                {selectedMonster.legendaryActionsNote ||
+                  `Существо может совершить ${selectedMonster.legendaryActionsMax} легендарных действия, выбирая из вариантов ниже. За один раз можно использовать только одно легендарное действие, и только в конце хода другого существа. Потраченные легендарные действия восстанавливаются в начале хода этого существа.`}
+              </p>
+              {(selectedMonster.legendaryActions || []).length > 0 && (
                 <div className="space-y-2">
-                  {selectedMonster.actions.map((act) => (
+                  {selectedMonster.legendaryActions.map((act) => (
                     <div
                       key={act.id}
-                      className="bg-slate-950 border border-slate-800 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                      className="ud-bestiary-leg-card bg-slate-950 border border-amber-500/30 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                     >
                       <div className="space-y-0.5">
-                        <div className="text-sm font-bold text-slate-100">{act.name}</div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-bold text-amber-200">{act.name}</span>
+                          <span className="text-[11px] font-mono text-amber-400/85">
+                            ({act.cost || 1} {Number(act.cost) === 1 ? 'действие' : 'действия'})
+                          </span>
+                        </div>
                         {act.desc && (
                           <p className="text-xs text-slate-400">
                             <DiceFormulaText
@@ -808,226 +1327,738 @@ export default function BestiaryTab({
                           </p>
                         )}
                       </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {act.bonus && (
-                          <button
-                            onClick={() =>
-                              onRoll(`${selectedMonster.name}: ${act.name} (Попадание)`, `1d20${act.bonus}`)
-                            }
-                            className="px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 hover:border-amber-400 hover:text-amber-200 font-mono text-xs font-bold transition-colors"
-                          >
-                            Попадание {act.bonus}
-                          </button>
-                        )}
-                        {act.damage && (
-                          <button
-                            onClick={() =>
-                              onRoll(`${selectedMonster.name}: ${act.name} (Урон)`, act.damage)
-                            }
-                            className="px-3 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 hover:bg-rose-500/30 hover:border-rose-400 hover:text-rose-200 font-mono text-xs font-bold transition-colors"
-                          >
-                            Урон {act.damage}
-                          </button>
-                        )}
-                      </div>
+                      {(act.bonus || act.damage) && (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {act.bonus && (
+                            <button
+                              onClick={() =>
+                                onRoll(
+                                  `${selectedMonster.name}: ${act.name} (Попадание)`,
+                                  `1d20${String(act.bonus).startsWith('+') || String(act.bonus).startsWith('-') ? act.bonus : `+${act.bonus}`}`
+                                )
+                              }
+                              className="px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 font-mono text-xs font-bold transition-colors cursor-pointer"
+                            >
+                              Попадание {act.bonus}
+                            </button>
+                          )}
+                          {act.damage && (
+                            <button
+                              onClick={() =>
+                                onRoll(`${selectedMonster.name}: ${act.name} (Урон)`, act.damage)
+                              }
+                              className="px-3 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 hover:bg-rose-500/30 font-mono text-xs font-bold transition-colors cursor-pointer"
+                            >
+                              Урон {act.damage}
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
               )}
             </div>
+          )}
 
-            {Number(selectedMonster.legendaryActionsMax) > 0 && (
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/35 pb-1">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                    <Crown className="w-3.5 h-3.5" /> Легендарные действия
+          {Array.isArray(selectedMonster.spells) && selectedMonster.spells.length > 0 && (() => {
+            const sc = selectedMonster.spellcasting || EMPTY_SPELLCASTING;
+            const activeSlots = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+              .map((lvl) => ({ lvl, max: Number(sc.slots?.[lvl]) || 0 }))
+              .filter((x) => x.max > 0);
+            return (
+              <div className="ud-bestiary-spells-section space-y-2.5">
+                <div className="ud-bestiary-spells-header flex flex-wrap items-center justify-between gap-2 border-b border-purple-500/35 pb-1">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-purple-300 flex items-center gap-1.5 ud-bestiary-spells-title">
+                    <Wand2 className="w-3.5 h-3.5 ud-bestiary-spells-icon" /> Заклинания
                   </h4>
-                  <span className="font-mono text-[11px] text-amber-300">
-                    {selectedMonster.legendaryActionsMax} за раунд
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300 font-mono">
+                    <span>{SPELL_ABILITY_LABELS[sc.ability] || 'Интеллект'}</span>
+                    <span>·</span>
+                    <span className="text-purple-200 font-bold ud-bestiary-spells-accent">Сл {sc.saveDc ?? 13}</span>
+                    {sc.attackBonus && (
+                      <>
+                        <span>·</span>
+                        <span className="text-amber-300 font-bold">Атака {sc.attackBonus}</span>
+                      </>
+                    )}
+                  </div>
                 </div>
-                <p className="text-[11px] text-slate-400 leading-relaxed">
-                  {selectedMonster.legendaryActionsNote ||
-                    `Существо может совершить ${selectedMonster.legendaryActionsMax} легендарных действия, выбирая из вариантов ниже. За один раз можно использовать только одно легендарное действие, и только в конце хода другого существа. Потраченные легендарные действия восстанавливаются в начале хода этого существа.`}
-                </p>
-                {(selectedMonster.legendaryActions || []).length > 0 && (
-                  <div className="space-y-2">
-                    {selectedMonster.legendaryActions.map((act) => (
-                      <div
-                        key={act.id}
-                        className="bg-slate-950 border border-amber-500/30 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+
+                {activeSlots.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                    <span className="font-semibold">Ячейки:</span>
+                    {activeSlots.map((s) => (
+                      <span
+                        key={s.lvl}
+                        className="ud-bestiary-slot-pill font-mono text-purple-200 px-2 py-0.5 rounded-md border border-purple-500/30 bg-slate-950"
                       >
-                        <div className="space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-bold text-amber-200">{act.name}</span>
-                            <span className="text-[11px] font-mono text-amber-400/85">
-                              ({act.cost || 1} {Number(act.cost) === 1 ? 'действие' : 'действия'})
+                        {s.lvl} кр.: {s.max}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  {selectedMonster.spells.map((sp) => (
+                    <div
+                      key={sp.id}
+                      className="ud-bestiary-spell-card bg-slate-950 border border-purple-500/25 rounded-xl p-3 space-y-1.5"
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-sm font-bold text-slate-100">{sp.name}</span>
+                            <span className="text-[11px] text-slate-400">
+                              · {Number(sp.level) === 0 ? 'Заговор' : `${sp.level} круг`}
+                              {sp.school ? ` · ${sp.school}` : ''}
+                              {sp.usageType === 'atWill'
+                                ? ' · неогр.'
+                                : sp.usageType === 'perDay'
+                                ? ` · ${sp.usesPerDay || 1}/д.`
+                                : ''}
                             </span>
                           </div>
-                          {act.desc && (
-                            <p className="text-xs text-slate-400">
-                              <DiceFormulaText
-                                text={act.desc}
-                                onRoll={onRoll}
-                                rollLabel={`${selectedMonster.name}: ${act.name}`}
-                              />
-                            </p>
+                          {(sp.castingTime || sp.range || sp.duration) && (
+                            <div className="text-[11px] text-slate-500 mt-0.5">
+                              {[sp.castingTime, sp.range, sp.duration].filter(Boolean).join(' · ')}
+                            </div>
                           )}
                         </div>
-                        {(act.bonus || act.damage) && (
+
+                        {(sp.attackBonus || sp.damage) && (
                           <div className="flex items-center gap-1.5 shrink-0">
-                            {act.bonus && (
+                            {sp.attackBonus && (
                               <button
                                 onClick={() =>
                                   onRoll(
-                                    `${selectedMonster.name}: ${act.name} (Попадание)`,
-                                    `1d20${String(act.bonus).startsWith('+') || String(act.bonus).startsWith('-') ? act.bonus : `+${act.bonus}`}`
+                                    `${selectedMonster.name}: ${sp.name} (Атака)`,
+                                    `1d20${String(sp.attackBonus).startsWith('+') || String(sp.attackBonus).startsWith('-') ? sp.attackBonus : `+${sp.attackBonus}`}`
                                   )
                                 }
-                                className="px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 font-mono text-xs font-bold transition-colors"
+                                className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 font-mono text-xs font-bold transition-colors cursor-pointer"
                               >
-                                Попадание {act.bonus}
+                                Атака {sp.attackBonus}
                               </button>
                             )}
-                            {act.damage && (
+                            {sp.damage && (
                               <button
                                 onClick={() =>
-                                  onRoll(`${selectedMonster.name}: ${act.name} (Урон)`, act.damage)
+                                  onRoll(`${selectedMonster.name}: ${sp.name} (Урон)`, sp.damage)
                                 }
-                                className="px-3 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 hover:bg-rose-500/30 font-mono text-xs font-bold transition-colors"
+                                className="px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 hover:bg-rose-500/30 font-mono text-xs font-bold transition-colors cursor-pointer"
                               >
-                                Урон {act.damage}
+                                Урон {sp.damage}
                               </button>
                             )}
                           </div>
                         )}
                       </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
 
-            {Array.isArray(selectedMonster.spells) && selectedMonster.spells.length > 0 && (() => {
-              const sc = selectedMonster.spellcasting || EMPTY_SPELLCASTING;
-              const activeSlots = [1, 2, 3, 4, 5, 6, 7, 8, 9]
-                .map((lvl) => ({ lvl, max: Number(sc.slots?.[lvl]) || 0 }))
-                .filter((x) => x.max > 0);
-              return (
-                <div className="space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-purple-500/35 pb-1">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-purple-300 flex items-center gap-1.5">
-                      <Wand2 className="w-3.5 h-3.5" /> Заклинания
-                    </h4>
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300 font-mono">
-                      <span>{SPELL_ABILITY_LABELS[sc.ability] || 'Интеллект'}</span>
-                      <span>·</span>
-                      <span className="text-purple-200 font-bold">Сл {sc.saveDc ?? 13}</span>
-                      {sc.attackBonus && (
+                      {sp.description && (
+                        <p className="text-xs text-slate-400 leading-relaxed whitespace-pre-line">
+                          <DiceFormulaText
+                            text={sp.description}
+                            onRoll={onRoll}
+                            rollLabel={`${selectedMonster.name}: ${sp.name}`}
+                          />
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+      </div>
+    );
+  }
+
+  // ======================== MAIN GALLERY / LIST VIEW ========================
+  return (
+    <div className="ud-bestiary-scope space-y-5">
+      {renderBattlePickBanner()}
+      {renderBattlePickPopover()}
+      {/* Ornate Header + Filters + View Mode Switch */}
+      <div className="ud-ornate ud-bestiary-toolbar rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-col items-center sm:items-start text-center sm:text-left">
+            <h2 className="ud-bestiary-main-title text-lg sm:text-xl font-bold text-amber-300 flex items-center gap-2.5">
+              <Skull className="w-5 h-5 text-rose-400 shrink-0" />
+              <span>Бестиарий</span>
+            </h2>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              Общий каталог ({baseCount}) + ваши личные существа ({personalCount}, видны только вам)
+              {filteredMonsters.length !== bestiaryEntries.length
+                ? ` · Показано: ${filteredMonsters.length}`
+                : ''}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2">
+            {/* Переключатель Галерея / Список */}
+            <div className="ud-bestiary-view-switch inline-flex items-center p-0.5 gap-0.5" role="group" aria-label="Режим отображения">
+              <button
+                type="button"
+                data-active={viewMode === 'gallery' ? 'true' : 'false'}
+                onClick={() => handleChangeViewMode('gallery')}
+                className="ud-bestiary-view-btn px-3 py-1.5 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                title="Отображение галереей карточек"
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>Галерея</span>
+              </button>
+              <button
+                type="button"
+                data-active={viewMode === 'list' ? 'true' : 'false'}
+                onClick={() => handleChangeViewMode('list')}
+                className="ud-bestiary-view-btn px-3 py-1.5 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                title="Отображение компактным списком"
+              >
+                <List className="w-3.5 h-3.5" />
+                <span>Список</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={openCreateForm}
+              className="ud-bestiary-create-btn px-4 py-2 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Добавить существо</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Строка поиска и фильтров */}
+        <div className="ud-bestiary-filter-bar pt-3 space-y-2.5">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+            <div className="relative md:col-span-4">
+              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Поиск по имени, типу, атакам, заклинаниям..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="ud-bestiary-input w-full pl-8 pr-8 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 cursor-pointer"
+                  aria-label="Очистить поиск"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="md:col-span-2">
+              <FantasySelect
+                accent="gold"
+                value={typeFilter}
+                options={typeFilterOptions}
+                onChange={setTypeFilter}
+                triggerClassName="py-2 rounded-xl"
+                title="Фильтр по типу существа"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <FantasySelect
+                accent="gold"
+                value={crFilter}
+                options={CR_FILTER_OPTIONS}
+                onChange={setCrFilter}
+                triggerClassName="py-2 rounded-xl"
+                title="Фильтр по показателю опасности (ПО)"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <FantasySelect
+                accent="gold"
+                value={sizeFilter}
+                options={sizeFilterOptions}
+                onChange={setSizeFilter}
+                triggerClassName="py-2 rounded-xl"
+                title="Фильтр по размеру существа"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <FantasySelect
+                accent="gold"
+                value={sortBy}
+                options={SORT_OPTIONS}
+                onChange={setSortBy}
+                triggerClassName="py-2 rounded-xl"
+                align="right"
+                title="Сортировка списка"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[10.5px] uppercase tracking-wider text-slate-500 inline-flex items-center gap-1 mr-1">
+                <Filter className="w-3 h-3" /> Фильтры:
+              </span>
+              <div className="ud-bestiary-view-switch inline-flex items-center p-0.5 gap-0.5" role="group" aria-label="Источник существ">
+                <button
+                  type="button"
+                  data-active={sourceFilter === 'all' ? 'true' : 'false'}
+                  onClick={() => setSourceFilter('all')}
+                  className="ud-bestiary-view-btn px-2.5 py-1 text-[11px] font-bold transition-all cursor-pointer"
+                >
+                  Все ({bestiaryEntries.length})
+                </button>
+                <button
+                  type="button"
+                  data-active={sourceFilter === 'base' ? 'true' : 'false'}
+                  onClick={() => setSourceFilter('base')}
+                  className="ud-bestiary-view-btn px-2.5 py-1 text-[11px] font-bold transition-all cursor-pointer"
+                >
+                  Базовые ({baseCount})
+                </button>
+                <button
+                  type="button"
+                  data-active={sourceFilter === 'custom' ? 'true' : 'false'}
+                  onClick={() => setSourceFilter('custom')}
+                  className="ud-bestiary-view-btn px-2.5 py-1 text-[11px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer"
+                >
+                  <User className="w-3 h-3" />
+                  <span>Мои ({personalCount})</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                data-active={onlyLegendary ? 'true' : 'false'}
+                data-kind="legendary"
+                onClick={() => setOnlyLegendary((v) => !v)}
+                className="ud-bestiary-filter-chip px-2.5 py-1 text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+              >
+                <Crown className="w-3 h-3" />
+                <span>Легендарные</span>
+              </button>
+              <button
+                type="button"
+                data-active={onlyCasters ? 'true' : 'false'}
+                data-kind="caster"
+                onClick={() => setOnlyCasters((v) => !v)}
+                className="ud-bestiary-filter-chip px-2.5 py-1 text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+              >
+                <Wand2 className="w-3 h-3" />
+                <span>С заклинаниями</span>
+              </button>
+            </div>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="text-[11px] font-semibold text-amber-300/85 hover:text-amber-200 inline-flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Сбросить фильтры</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Empty States */}
+      {isLoadingBase && bestiaryEntries.length === 0 ? (
+        <div className="ud-ornate rounded-2xl p-14 flex flex-col items-center justify-center gap-3 text-slate-400">
+          <div className="w-8 h-8 rounded-full border-2 border-amber-500/30 border-t-amber-400 animate-spin" />
+          <span className="text-xs uppercase tracking-wider text-amber-300/90">
+            Загрузка базы существ SRD 5.2 (2024/2025)...
+          </span>
+        </div>
+      ) : bestiaryEntries.length === 0 ? (
+        <div className="ud-ornate rounded-2xl p-14 text-center space-y-3">
+          <Skull className="w-12 h-12 text-rose-400/40 mx-auto" />
+          <p className="text-base font-bold text-amber-200">Ваш Бестиарий пока пуст</p>
+          <p className="text-xs text-slate-400 max-w-md mx-auto">
+            Добавляйте собственных монстров, боссов и NPC — все созданные записи сохраняются лично для вашего аккаунта и не попадают в общую базу сайта.
+          </p>
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={openCreateForm}
+              className="ud-bestiary-create-btn inline-flex items-center gap-1.5 px-5 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Создать первое существо</span>
+            </button>
+          </div>
+        </div>
+      ) : filteredMonsters.length === 0 ? (
+        <div className="ud-ornate rounded-2xl p-12 text-center space-y-2.5">
+          <Search className="w-9 h-9 text-slate-600 mx-auto" />
+          <p className="text-sm font-bold text-slate-300">По выбранным фильтрам ничего не найдено</p>
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="text-xs font-bold text-amber-300 hover:text-amber-200 inline-flex items-center gap-1.5 mt-1 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Сбросить все фильтры</span>
+          </button>
+        </div>
+      ) : viewMode === 'gallery' ? (
+        /* ======================== GALLERY VIEW ======================== */
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          {visibleMonsters.map((m) => {
+            const typeVisual = getCreatureTypeVisual(m.creatureType || m.type);
+            const TypeIcon = typeVisual.icon;
+            const crTier = getCrTier(m.cr);
+            const hasLeg = Number(m.legendaryActionsMax) > 0;
+            const spellCount = Array.isArray(m.spells) ? m.spells.length : 0;
+            const actCount = Array.isArray(m.actions) ? m.actions.length : 0;
+            return (
+              <div
+                key={m.id}
+                onClick={() => setSelectedMonsterId(m.id)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelectedMonsterId(m.id);
+                  }
+                }}
+                className="ud-bestiary-card group rounded-2xl overflow-hidden flex flex-col cursor-pointer transition-all"
+              >
+                {/* Портретная шапка с градиентом и бейджами */}
+                <div
+                  className="ud-bestiary-card-media relative h-44 w-full overflow-hidden flex items-center justify-center"
+                  style={!m.avatar ? { backgroundImage: typeVisual.glow } : undefined}
+                >
+                  {m.avatar ? (
+                    <img
+                      src={m.avatar}
+                      alt={m.name}
+                      loading="lazy"
+                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    />
+                  ) : (
+                    <TypeIcon className={`w-14 h-14 ${typeVisual.color} transition-transform duration-300 group-hover:scale-110`} />
+                  )}
+                  <div className="ud-bestiary-card-vignette absolute inset-0 pointer-events-none" />
+
+                  {/* Верхний левый угол — маркеры особенностей */}
+                  <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
+                    {hasLeg && (
+                      <span
+                        className="ud-bestiary-sigil w-6 h-6 rounded flex items-center justify-center"
+                        data-kind="legendary"
+                        title={`Легендарные действия: ${m.legendaryActionsMax}`}
+                      >
+                        <Crown className="w-3.5 h-3.5" />
+                      </span>
+                    )}
+                    {spellCount > 0 && (
+                      <span
+                        className="ud-bestiary-sigil w-6 h-6 rounded flex items-center justify-center"
+                        data-kind="caster"
+                        title={`Заклинаний: ${spellCount}`}
+                      >
+                        <Wand2 className="w-3.5 h-3.5" />
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Верхний правый угол — ПО */}
+                  <span
+                    className="ud-bestiary-cr-badge absolute top-2.5 right-2.5 px-2 py-0.5 font-mono text-[11px] font-extrabold"
+                    data-tier={crTier}
+                  >
+                    ПО {m.cr || '1/4'}
+                  </span>
+
+                  {/* Нижний край портрета — название */}
+                  <div className="absolute inset-x-0 bottom-0 p-3">
+                    <h3 className="ud-bestiary-card-name text-base font-extrabold text-amber-200 truncate leading-tight">
+                      {m.name}
+                    </h3>
+                    <p className="text-[11px] italic text-slate-300/85 truncate mt-0.5">
+                      {m.size || 'Средний'} · {m.creatureType || m.type || 'Существо'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Тело карточки — компактная статистика */}
+                <div className="p-3 space-y-2.5 flex-1 flex flex-col justify-between">
+                  <div className="grid grid-cols-3 gap-1.5 text-center font-mono text-[11px]">
+                    <div className="ud-bestiary-stat-chip py-1.5 px-1 rounded-lg">
+                      <div className="text-[9px] uppercase tracking-wider text-slate-500">КД</div>
+                      <div className="font-extrabold text-sky-300">{m.ac}</div>
+                    </div>
+                    <div className="ud-bestiary-stat-chip py-1.5 px-1 rounded-lg">
+                      <div className="text-[9px] uppercase tracking-wider text-slate-500">Хиты</div>
+                      <div className="font-extrabold text-rose-300">{m.hp}</div>
+                    </div>
+                    <div className="ud-bestiary-stat-chip py-1.5 px-1 rounded-lg">
+                      <div className="text-[9px] uppercase tracking-wider text-slate-500">Атаки</div>
+                      <div className="font-extrabold text-amber-300">{actCount}</div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/70">
+                    {battlePickMode && onPickForBattle ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openPickPopover(m, e.currentTarget);
+                        }}
+                        className="ud-bestiary-pick-btn flex-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+                        title="Выбрать количество, видимость и отправить на стол"
+                      >
+                        <MapPin className="w-3.5 h-3.5 shrink-0" />
+                        <span>На карту</span>
+                      </button>
+                    ) : (
+                      <span className="text-[10.5px] text-slate-400 truncate flex items-center gap-1.5">
+                        {!m.isBase && (
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[9.5px] font-bold shrink-0">
+                            Моё
+                          </span>
+                        )}
+                        <span className="truncate">{m.speed || '30 фт.'}</span>
+                      </span>
+                    )}
+                    <div
+                      className="flex items-center gap-1 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {m.isBase ? (
+                        <button
+                          type="button"
+                          onClick={() => openEditForm(m, true)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
+                          title="Скопировать в свой личный бестиарий"
+                          aria-label="Скопировать себе"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                      ) : (
                         <>
-                          <span>·</span>
-                          <span className="text-amber-300 font-bold">Атака {sc.attackBonus}</span>
+                          <button
+                            type="button"
+                            onClick={() => openEditForm(m)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
+                            title="Редактировать"
+                            aria-label="Редактировать"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteMonster(m.id)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-950/60 transition-colors cursor-pointer"
+                            title="Удалить"
+                            aria-label="Удалить"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </>
                       )}
                     </div>
                   </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        /* ======================== LIST VIEW ======================== */
+        <div className="ud-ornate ud-bestiary-list-panel rounded-2xl overflow-hidden">
+          <div className="hidden md:grid grid-cols-12 gap-3 px-4 py-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 ud-bestiary-list-head">
+            <div className="col-span-4">Существо</div>
+            <div className="col-span-2">Тип / Размер</div>
+            <div className="col-span-1 text-center">ПО</div>
+            <div className="col-span-1 text-center">КД</div>
+            <div className="col-span-1 text-center">Хиты</div>
+            <div className="col-span-2">Особенности</div>
+            <div className="col-span-1 text-right">Действия</div>
+          </div>
 
-                  {activeSlots.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
-                      <span className="font-semibold">Ячейки:</span>
-                      {activeSlots.map((s) => (
-                        <span key={s.lvl} className="font-mono text-purple-200">
-                          {s.lvl} кр.: {s.max}
-                        </span>
-                      ))}
+          <div className="divide-y divide-slate-800/70 ud-bestiary-list-body">
+            {visibleMonsters.map((m) => {
+              const crTier = getCrTier(m.cr);
+              const hasLeg = Number(m.legendaryActionsMax) > 0;
+              const spellCount = Array.isArray(m.spells) ? m.spells.length : 0;
+              const actCount = Array.isArray(m.actions) ? m.actions.length : 0;
+              const typeVisual = getCreatureTypeVisual(m.creatureType || m.type);
+              const TypeIcon = typeVisual.icon;
+              return (
+                <div
+                  key={m.id}
+                  onClick={() => setSelectedMonsterId(m.id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedMonsterId(m.id);
+                    }
+                  }}
+                  className="ud-bestiary-list-row grid grid-cols-1 md:grid-cols-12 gap-2.5 md:gap-3 px-4 py-3 items-center transition-colors cursor-pointer"
+                >
+                  <div className="md:col-span-4 flex items-center gap-3 min-w-0">
+                    <div
+                      className="w-10 h-10 rounded-xl bg-slate-950 border border-slate-700 overflow-hidden flex items-center justify-center shrink-0"
+                      style={!m.avatar ? { backgroundImage: typeVisual.glow } : undefined}
+                    >
+                      {m.avatar ? (
+                        <img src={m.avatar} alt={m.name} loading="lazy" className="w-full h-full object-cover" />
+                      ) : (
+                        <TypeIcon className={`w-5 h-5 ${typeVisual.color}`} />
+                      )}
                     </div>
-                  )}
-
-                  <div className="space-y-2">
-                    {selectedMonster.spells.map((sp) => (
-                      <div
-                        key={sp.id}
-                        className="bg-slate-950 border border-purple-500/25 rounded-xl p-3 space-y-1.5"
-                      >
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                          <div>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-sm font-bold text-slate-100">{sp.name}</span>
-                              <span className="text-[11px] text-slate-400">
-                                · {Number(sp.level) === 0 ? 'Заговор' : `${sp.level} круг`}
-                                {sp.school ? ` · ${sp.school}` : ''}
-                                {sp.usageType === 'atWill'
-                                  ? ' · неогр.'
-                                  : sp.usageType === 'perDay'
-                                  ? ` · ${sp.usesPerDay || 1}/д.`
-                                  : ''}
-                              </span>
-                            </div>
-                            {(sp.castingTime || sp.range || sp.duration) && (
-                              <div className="text-[11px] text-slate-500 mt-0.5">
-                                {[sp.castingTime, sp.range, sp.duration].filter(Boolean).join(' · ')}
-                              </div>
-                            )}
-                          </div>
-
-                          {(sp.attackBonus || sp.damage) && (
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              {sp.attackBonus && (
-                                <button
-                                  onClick={() =>
-                                    onRoll(
-                                      `${selectedMonster.name}: ${sp.name} (Атака)`,
-                                      `1d20${String(sp.attackBonus).startsWith('+') || String(sp.attackBonus).startsWith('-') ? sp.attackBonus : `+${sp.attackBonus}`}`
-                                    )
-                                  }
-                                  className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 font-mono text-xs font-bold transition-colors"
-                                >
-                                  Атака {sp.attackBonus}
-                                </button>
-                              )}
-                              {sp.damage && (
-                                <button
-                                  onClick={() =>
-                                    onRoll(`${selectedMonster.name}: ${sp.name} (Урон)`, sp.damage)
-                                  }
-                                  className="px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 hover:bg-rose-500/30 font-mono text-xs font-bold transition-colors"
-                                >
-                                  Урон {sp.damage}
-                                </button>
-                              )}
-                            </div>
-                          )}
-                        </div>
-
-                        {sp.description && (
-                          <p className="text-xs text-slate-400 leading-relaxed whitespace-pre-line">
-                            <DiceFormulaText
-                              text={sp.description}
-                              onRoll={onRoll}
-                              rollLabel={`${selectedMonster.name}: ${sp.name}`}
-                            />
-                          </p>
-                        )}
+                    <div className="min-w-0">
+                      <div className="font-bold text-sm text-amber-200 truncate">{m.name}</div>
+                      <div className="text-[11px] text-slate-400 truncate md:hidden">
+                        {m.size || 'Средний'} · {m.creatureType || m.type} · ПО {m.cr || '1/4'}
                       </div>
+                      <div className="text-[10.5px] text-slate-500 truncate hidden md:block">
+                        {m.speed || '30 фт.'} · атак: {actCount}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="hidden md:block md:col-span-2 min-w-0">
+                    <div className="text-xs text-slate-200 truncate">
+                      {m.creatureType || m.type || 'Существо'}
+                    </div>
+                    <div className="text-[10.5px] text-slate-500 truncate">
+                      {m.size || 'Средний'}
+                    </div>
+                  </div>
+
+                  <div className="hidden md:flex md:col-span-1 justify-center">
+                    <span
+                      className="ud-bestiary-cr-badge px-2 py-0.5 font-mono text-[11px] font-bold"
+                      data-tier={crTier}
+                    >
+                      {m.cr || '1/4'}
+                    </span>
+                  </div>
+
+                  <div className="hidden md:block md:col-span-1 text-center font-mono text-xs font-bold text-sky-300">
+                    {m.ac}
+                  </div>
+
+                  <div className="hidden md:block md:col-span-1 text-center font-mono text-xs font-bold text-rose-300">
+                    {m.hp}
+                  </div>
+
+                  <div className="md:col-span-2 flex flex-wrap items-center gap-1.5">
+                    {hasLeg && (
+                      <span
+                        className="ud-bestiary-sigil px-1.5 py-0.5 rounded text-[10px] font-bold inline-flex items-center gap-1"
+                        data-kind="legendary"
+                      >
+                        <Crown className="w-3 h-3" /> {m.legendaryActionsMax}
+                      </span>
+                    )}
+                    {spellCount > 0 && (
+                      <span
+                        className="ud-bestiary-sigil px-1.5 py-0.5 rounded text-[10px] font-bold inline-flex items-center gap-1"
+                        data-kind="caster"
+                      >
+                        <Wand2 className="w-3 h-3" /> {spellCount}
+                      </span>
+                    )}
+                    {!hasLeg && spellCount === 0 && (
+                      <span className="text-[10.5px] text-slate-600 hidden md:inline">—</span>
+                    )}
+                  </div>
+
+                  <div
+                    className="md:col-span-1 flex items-center justify-end gap-1"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {battlePickMode && onPickForBattle && (
+                      <button
+                        type="button"
+                        onClick={(e) => openPickPopover(m, e.currentTarget)}
+                        className="ud-bestiary-pick-btn px-2 py-1 rounded-lg text-[10.5px] font-bold flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                        title="Выбрать количество, видимость и отправить на стол"
+                      >
+                        <MapPin className="w-3 h-3 shrink-0" />
+                        <span className="md:hidden">На карту</span>
+                      </button>
+                    )}
+                    {!battlePickMode && (m.isBase ? (
+                      <button
+                        type="button"
+                        onClick={() => openEditForm(m, true)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
+                        title="Скопировать в свой личный бестиарий"
+                        aria-label="Скопировать себе"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEditForm(m)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
+                          title="Редактировать"
+                          aria-label="Редактировать"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteMonster(m.id)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-950/60 transition-colors cursor-pointer"
+                          title="Удалить"
+                          aria-label="Удалить"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
                     ))}
                   </div>
                 </div>
               );
-            })()}
+            })}
           </div>
-        ) : (
-          <div className="bg-slate-900/50 border border-dashed border-slate-800 rounded-2xl p-16 text-center space-y-2">
-            <Skull className="w-12 h-12 text-slate-700 mx-auto" />
-            <p className="text-sm font-semibold text-slate-400">
-              Выберите существо из списка слева
-            </p>
-            <p className="text-xs text-slate-500">
-              Или нажмите «Добавить», чтобы занести нового монстра, босса или NPC в Бестиарий кампании.
-            </p>
-          </div>
-        )}
-      </div>
+        </div>
+      )}
+
+      {/* Pagination Footer ("Показать ещё" по 48 карточек) */}
+      {!isLoadingBase && filteredMonsters.length > 0 && (
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
+          <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+            Показано <strong className="text-amber-300">{visibleMonsters.length}</strong> из{' '}
+            <strong className="text-slate-200">{filteredMonsters.length}</strong>
+          </span>
+          {remainingCount > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                setPageState({
+                  key: filterKey,
+                  count: visibleCount + PAGE_SIZE
+                })
+              }
+              className="ud-bestiary-back-btn px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer"
+            >
+              <ChevronDown className="w-4 h-4" />
+              <span>Показать ещё ({Math.min(PAGE_SIZE, remainingCount)})</span>
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

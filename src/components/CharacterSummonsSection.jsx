@@ -18,6 +18,13 @@ import { compressImageFile, createUniqueId } from '../utils/dndHelpers.js';
 import { SUMMON_VFX_THEMES, getSummonVfxMeta } from '../constants/summonVfx.js';
 import SummonVfxOverlay from './SummonVfxOverlay.jsx';
 import { SummonSigilIcon } from './FantasyIcons.jsx';
+import { FantasyCheckbox, FantasySelect, FantasyNumberInput } from './FantasyControls.jsx';
+
+const SUMMON_SIZE_OPTIONS = [
+  { value: 1, label: '1×1', hint: 'Средний' },
+  { value: 2, label: '2×2', hint: 'Большой' },
+  { value: 3, label: '3×3', hint: 'Огромный' }
+];
 
 const EMPTY_SUMMON = {
   id: '',
@@ -572,76 +579,88 @@ export default function CharacterSummonsSection({
                   </div>
 
                   {/* Numeric stats */}
-                  <div className="grid grid-cols-5 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                     <div>
                       <label className="text-[11px] font-semibold text-slate-400 block mb-1">Хиты</label>
-                      <input
-                        type="number"
+                      <FantasyNumberInput
+                        accent="gold"
+                        compact
+                        stepper
                         min={1}
                         max={999}
                         value={form.hp}
-                        onChange={(e) => setForm((p) => ({ ...p, hp: e.target.value }))}
-                        className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono tabular-nums text-xs text-rose-300 text-center focus:outline-none focus:border-amber-400"
+                        onChange={(val) => setForm((p) => ({ ...p, hp: val }))}
+                        className="w-full"
+                        inputClassName="py-1.5 text-xs text-rose-200"
                       />
                     </div>
                     <div>
                       <label className="text-[11px] font-semibold text-slate-400 block mb-1">КД</label>
-                      <input
-                        type="number"
+                      <FantasyNumberInput
+                        accent="gold"
+                        compact
+                        stepper
                         min={0}
                         max={40}
                         value={form.ac}
-                        onChange={(e) => setForm((p) => ({ ...p, ac: e.target.value }))}
-                        className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono tabular-nums text-xs text-sky-300 text-center focus:outline-none focus:border-amber-400"
+                        onChange={(val) => setForm((p) => ({ ...p, ac: val }))}
+                        className="w-full"
+                        inputClassName="py-1.5 text-xs text-sky-200"
                       />
                     </div>
                     <div>
                       <label className="text-[11px] font-semibold text-slate-400 block mb-1">Скор.</label>
-                      <input
-                        type="number"
+                      <FantasyNumberInput
+                        accent="gold"
+                        compact
+                        stepper
+                        step={5}
                         min={0}
                         max={120}
-                        step={5}
                         value={form.speed}
-                        onChange={(e) => setForm((p) => ({ ...p, speed: e.target.value }))}
-                        className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono tabular-nums text-xs text-emerald-300 text-center focus:outline-none focus:border-amber-400"
+                        onChange={(val) => setForm((p) => ({ ...p, speed: val }))}
+                        className="w-full"
+                        inputClassName="py-1.5 text-xs text-emerald-200"
                       />
                     </div>
                     <div>
                       <label className="text-[11px] font-semibold text-slate-400 block mb-1">Иниц. +</label>
-                      <input
-                        type="number"
+                      <FantasyNumberInput
+                        accent="gold"
+                        compact
+                        stepper
+                        allowNegative
                         min={-10}
                         max={20}
                         value={form.initiativeBonus}
-                        onChange={(e) => setForm((p) => ({ ...p, initiativeBonus: e.target.value }))}
-                        className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono tabular-nums text-xs text-amber-300 text-center focus:outline-none focus:border-amber-400"
+                        onChange={(val) => setForm((p) => ({ ...p, initiativeBonus: val }))}
+                        className="w-full"
+                        inputClassName="py-1.5 text-xs text-amber-200"
                       />
                     </div>
-                    <div>
+                    <div className="col-span-2 sm:col-span-1">
                       <label className="text-[11px] font-semibold text-slate-400 block mb-1">Размер</label>
-                      <select
+                      <FantasySelect
+                        accent="gold"
                         value={form.size}
-                        onChange={(e) => setForm((p) => ({ ...p, size: Number(e.target.value) }))}
-                        className="w-full px-1 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono tabular-nums text-xs text-slate-200 focus:outline-none focus:border-amber-400"
-                      >
-                        <option value={1}>1×1</option>
-                        <option value={2}>2×2</option>
-                        <option value={3}>3×3</option>
-                      </select>
+                        options={SUMMON_SIZE_OPTIONS}
+                        onChange={(val) => setForm((p) => ({ ...p, size: Number(val) || 1 }))}
+                        triggerClassName="py-1.5 px-2 text-xs font-mono"
+                        align="right"
+                        title="Размер токена призыва"
+                      />
                     </div>
                   </div>
 
                   {/* Initiative toggle */}
-                  <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
+                  <div className="pt-0.5">
+                    <FantasyCheckbox
+                      accent="gold"
                       checked={form.inInitiative}
-                      onChange={(e) => setForm((p) => ({ ...p, inInitiative: e.target.checked }))}
-                      className="rounded border-slate-600 bg-slate-900 accent-amber-500"
+                      onChange={(checked) => setForm((p) => ({ ...p, inInitiative: checked }))}
+                      label="Добавлять в очередь инициативы (бросает 1к20 + бонус при призыве)"
                     />
-                    <span>Добавлять в очередь инициативы (бросает 1к20 + бонус при призыве)</span>
-                  </label>
+                  </div>
 
                   {/* Actions */}
                   <div className="space-y-2">

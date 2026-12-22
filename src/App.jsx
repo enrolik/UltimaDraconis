@@ -24,9 +24,9 @@ import {
   Check,
   Crown,
   Edit3,
+  Library,
   LogOut,
   Shield,
-  Skull,
   Sparkles,
   Sword,
   User
@@ -101,7 +101,7 @@ class TabErrorBoundary extends Component {
 
 const CharacterSheetTab = lazyWithRetry(() => import('./components/CharacterSheetTab.jsx'));
 const LoreChronicleTab = lazyWithRetry(() => import('./components/LoreChronicleTab.jsx'));
-const BestiaryTab = lazyWithRetry(() => import('./components/BestiaryTab.jsx'));
+const CompendiumTab = lazyWithRetry(() => import('./components/CompendiumTab.jsx'));
 const VttBattleTab = lazyWithRetry(() => import('./components/VttBattleTab.jsx'));
 
 function TabFallback() {
@@ -201,6 +201,71 @@ export default function App() {
   const [loreEntries, setLoreEntries] = useState([]);
   const [atlasFullscreen, setAtlasFullscreen] = useState(false);
   const [bestiaryEntries, setBestiaryEntries] = useState([]);
+  const [baseBestiary, setBaseBestiary] = useState([]);
+  const [baseBestiaryError, setBaseBestiaryError] = useState(false);
+  const [compendiumSection, setCompendiumSection] = useState('classes');
+  const [bestiaryPickMode, setBestiaryPickMode] = useState(false);
+  const [pendingBattleSpawns, setPendingBattleSpawns] = useState(null);
+
+  const needsBaseBestiary =
+    activeTab === 'battle' || (activeTab === 'compendium' && compendiumSection === 'bestiary');
+
+  useEffect(() => {
+    if (!needsBaseBestiary || baseBestiary.length > 0 || baseBestiaryError) return undefined;
+    let cancelled = false;
+    import('./data/compendium/bestiary.json')
+      .then((mod) => {
+        const list = Array.isArray(mod?.default) ? mod.default : [];
+        if (!cancelled) {
+          setBaseBestiary(list.map((m) => ({ ...m, isBase: true })));
+        }
+      })
+      .catch((err) => {
+        console.error('Ошибка загрузки базового бестиария:', err);
+        if (!cancelled) setBaseBestiaryError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsBaseBestiary, baseBestiary.length, baseBestiaryError]);
+
+  const isLoadingBaseBestiary = needsBaseBestiary && baseBestiary.length === 0 && !baseBestiaryError;
+
+  const mergedBestiaryEntries = useMemo(() => {
+    const custom = bestiaryEntries.map((m) => ({ ...m, isBase: false }));
+    return [...baseBestiary, ...custom].sort((a, b) =>
+      (a.name || '').localeCompare(b.name || '', 'ru')
+    );
+  }, [baseBestiary, bestiaryEntries]);
+
+  const handleOpenBestiaryPicker = useCallback(() => {
+    setBestiaryPickMode(true);
+    setCompendiumSection('bestiary');
+    setActiveTab('compendium');
+  }, []);
+
+  const handlePickMonsterForBattle = useCallback((monster, options = {}) => {
+    if (!monster) return;
+    const quantity = Math.max(1, Math.min(12, Number(options.quantity) || 1));
+    const hiddenForPlayers = options.hiddenForPlayers !== false;
+    setPendingBattleSpawns({
+      monster,
+      quantity,
+      hiddenForPlayers,
+      nonce: Date.now() + Math.random()
+    });
+    setBestiaryPickMode(false);
+    setActiveTab('battle');
+  }, []);
+
+  const handleCancelBestiaryPick = useCallback(() => {
+    setBestiaryPickMode(false);
+    setActiveTab('battle');
+  }, []);
+
+  const handleConsumeBattleSpawns = useCallback(() => {
+    setPendingBattleSpawns(null);
+  }, []);
 
   const [roomCode, setRoomCode] = useState('');
   const [roomInput, setRoomInput] = useState('');
@@ -622,10 +687,22 @@ export default function App() {
       (err) => console.error('Ошибка чтения персонажей:', err)
     );
 
+    const bestiaryCol = collection(db, 'artifacts', appId, 'users', effectiveUid, 'bestiary');
+    const unsubBestiary = onSnapshot(
+      bestiaryCol,
+      (snap) => {
+        const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        items.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        setBestiaryEntries(items);
+      },
+      (err) => console.error('Ошибка чтения личного бестиария:', err)
+    );
+
     return () => {
       unsubProfile();
       unsubAllRooms();
       unsubChars();
+      unsubBestiary();
     };
   }, [user, gateAuthenticated, effectiveUid]);
 
@@ -660,20 +737,8 @@ export default function App() {
       (err) => console.error('Ошибка чтения хроники:', err)
     );
 
-    const bestiaryCol = collection(db, 'artifacts', appId, 'public', 'data', `bestiary_${campaignCode}`);
-    const unsubBestiary = onSnapshot(
-      bestiaryCol,
-      (snap) => {
-        const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        items.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-        setBestiaryEntries(items);
-      },
-      (err) => console.error('Ошибка чтения бестиария:', err)
-    );
-
     return () => {
       unsubLore();
-      unsubBestiary();
     };
   }, [user, gateAuthenticated, activeWorldId, campaignCode]);
 
@@ -952,6 +1017,145 @@ export default function App() {
     charWriteTimersRef.current.set(targetCharId, timer);
   };
 
+  const handleAddToBackpack = (rawItem) => {
+    const targetChar = activeCharRef.current;
+    if (!targetChar || !rawItem) return;
+    const prevItems = Array.isArray(targetChar.backpackItems) ? targetChar.backpackItems : [];
+    const numericWeight = Math.max(0, Number(rawItem.weight) || 0);
+    const isEquippable = Boolean(rawItem.equippable);
+    const canStack = Boolean(rawItem.stackable) && !isEquippable && Boolean(rawItem.id);
+
+    let nextItems;
+    if (canStack) {
+      const idx = prevItems.findIndex((it) => it.id === rawItem.id && !it.equipped);
+      if (idx >= 0) {
+        nextItems = prevItems.map((it, i) =>
+          i === idx ? { ...it, quantity: (Number(it.quantity) || 1) + 1 } : it
+        );
+      } else {
+        nextItems = [
+          ...prevItems,
+          {
+            ...rawItem,
+            instanceId: createUniqueId('bp'),
+            weight: numericWeight,
+            quantity: 1,
+            equipped: false
+          }
+        ];
+      }
+    } else {
+      nextItems = [
+        ...prevItems,
+        {
+          ...rawItem,
+          instanceId: createUniqueId('bp'),
+          weight: numericWeight,
+          quantity: 1,
+          equipped: false
+        }
+      ];
+    }
+
+    handleUpdateCharacter({ backpackItems: nextItems });
+    showToast(`«${rawItem.name}» добавлено в рюкзак!`);
+  };
+
+  const knownGrimoireSpellIds = useMemo(() => {
+    const ids = new Set();
+    const list = Array.isArray(activeChar?.spells) ? activeChar.spells : [];
+    for (const s of list) {
+      if (s?.catalogId) {
+        ids.add(s.catalogId);
+        ids.add(String(s.catalogId).replace(/^gr_/, ''));
+      }
+      if (s?.id) {
+        ids.add(s.id);
+        ids.add(String(s.id).replace(/^gr_/, ''));
+      }
+    }
+    return Array.from(ids);
+  }, [activeChar]);
+
+  const knownGrimoireSpellNames = useMemo(() => {
+    const names = new Set();
+    const list = Array.isArray(activeChar?.spells) ? activeChar.spells : [];
+    for (const s of list) {
+      if (s?.name) names.add(s.name.trim().toLowerCase());
+    }
+    return Array.from(names);
+  }, [activeChar]);
+
+  const handleAddSpellFromGrimoire = (spell) => {
+    const targetChar = activeCharRef.current;
+    if (!targetChar) {
+      showToast('Выберите персонажа, чтобы добавить заклинание.');
+      return;
+    }
+    if (!spell?.name) return;
+    const spellsList = Array.isArray(targetChar.spells) ? targetChar.spells : [];
+    const normName = spell.name.trim().toLowerCase();
+    const exists = spellsList.some(
+      (s) =>
+        (s?.catalogId &&
+          (s.catalogId === spell.id ||
+            String(s.catalogId).replace(/^gr_/, '') === spell.id)) ||
+        s?.id === spell.id ||
+        String(s?.id || '').replace(/^gr_/, '') === spell.id ||
+        (s?.name && s.name.trim().toLowerCase() === normName)
+    );
+    if (exists) return;
+
+    const fullDesc = spell.higherLevels
+      ? `${spell.description || ''}\n\n${spell.higherLevels}`.trim()
+      : spell.description || '';
+
+    const created = {
+      id: spell.id || `sp_${Date.now()}`,
+      catalogId: spell.id,
+      name: spell.name,
+      level: Number(spell.level) || 0,
+      school: spell.school || 'Воплощение',
+      castingTime: spell.castingTime || '1 действие',
+      range: spell.range || '60 футов',
+      components: spell.components || 'В, С',
+      duration: spell.duration || 'Мгновенная',
+      concentration: Boolean(spell.concentration),
+      ritual: Boolean(spell.ritual),
+      isAttack: Boolean(spell.isAttack),
+      damageDice: spell.damageDice || '',
+      description: fullDesc,
+      higherLevels: spell.higherLevels || '',
+      prepared: true
+    };
+    handleUpdateCharacter({ spells: [...spellsList, created] });
+    showToast(`Заклинание «${created.name}» добавлено из Гримуара!`);
+  };
+
+  const handleRemoveSpellFromGrimoire = (spellId, spellName = '') => {
+    const targetChar = activeCharRef.current;
+    if (!targetChar) return;
+    const spellsList = Array.isArray(targetChar.spells) ? targetChar.spells : [];
+    const cleanId = String(spellId || '').replace(/^gr_/, '');
+    const normName = String(spellName || '').trim().toLowerCase();
+    const next = spellsList.filter((s) => {
+      const sId = String(s?.id || '').replace(/^gr_/, '');
+      const sCatId = String(s?.catalogId || '').replace(/^gr_/, '');
+      if (s?.id === spellId || s?.catalogId === spellId) return false;
+      if (cleanId && (sId === cleanId || sCatId === cleanId)) return false;
+      if (normName && s?.name && s.name.trim().toLowerCase() === normName) return false;
+      return true;
+    });
+    if (next.length !== spellsList.length) {
+      handleUpdateCharacter({ spells: next });
+      showToast(
+        spellName
+          ? `Заклинание «${spellName}» убрано из листа.`
+          : 'Заклинание убрано из листа.'
+      );
+    }
+  };
+
   const handleCreateCharacter = async () => {
     if (!user || !effectiveUid) return;
     if (characters.length >= 10) {
@@ -1224,7 +1428,7 @@ export default function App() {
             {[
               { id: 'character', label: 'Персонаж', icon: Shield },
               { id: 'lore', label: 'Хроника', icon: BookOpen },
-              { id: 'bestiary', label: 'Бестиарий', icon: Skull },
+              { id: 'compendium', label: 'Компендиум', icon: Library },
               { id: 'battle', label: 'Боевой стол', icon: Sword }
             ].map((tab) => {
               const Icon = tab.icon;
@@ -1234,6 +1438,7 @@ export default function App() {
                   key={tab.id}
                   onClick={() => {
                     if (tab.id !== 'lore') setAtlasFullscreen(false);
+                    if (tab.id !== 'compendium') setBestiaryPickMode(false);
                     setActiveTab(tab.id);
                   }}
                   className={`min-w-0 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-1 sm:px-2.5 py-1.5 sm:py-1 rounded-lg text-[10px] sm:text-xs font-semibold border transition-all whitespace-nowrap ${
@@ -1422,6 +1627,11 @@ export default function App() {
                   onImportChar={handleImportCharacter}
                   onDeleteChar={handleDeleteCharacter}
                   onUpdateChar={handleUpdateCharacter}
+                  onOpenGrimoire={() => {
+                    setBestiaryPickMode(false);
+                    setCompendiumSection('spells');
+                    setActiveTab('compendium');
+                  }}
                   onRoll={triggerRoll}
                   showToast={showToast}
                 />
@@ -1444,11 +1654,24 @@ export default function App() {
                 />
               )}
 
-              {activeTab === 'bestiary' && (
-                <BestiaryTab
+              {activeTab === 'compendium' && (
+                <CompendiumTab
                   user={user}
-                  campaignCode={campaignCode}
-                  bestiaryEntries={bestiaryEntries}
+                  effectiveUid={effectiveUid}
+                  bestiaryEntries={mergedBestiaryEntries}
+                  isLoadingBestiary={isLoadingBaseBestiary}
+                  activeChar={activeChar}
+                  activeSection={compendiumSection}
+                  onSectionChange={setCompendiumSection}
+                  onAddToBackpack={handleAddToBackpack}
+                  onAddSpell={handleAddSpellFromGrimoire}
+                  onRemoveSpell={handleRemoveSpellFromGrimoire}
+                  knownSpellIds={knownGrimoireSpellIds}
+                  knownSpellNames={knownGrimoireSpellNames}
+                  onBackToCharacter={() => setActiveTab('character')}
+                  bestiaryPickMode={bestiaryPickMode}
+                  onPickMonsterForBattle={handlePickMonsterForBattle}
+                  onCancelBestiaryPick={handleCancelBestiaryPick}
                   onRoll={triggerRoll}
                   showToast={showToast}
                 />
@@ -1461,7 +1684,7 @@ export default function App() {
                   profile={profile}
                   updateProfile={updateProfile}
                   activeChar={activeChar}
-                  bestiaryEntries={bestiaryEntries}
+                  bestiaryEntries={mergedBestiaryEntries}
                   roomCode={roomCode}
                   setRoomCode={setRoomCode}
                   roomInput={roomInput}
@@ -1470,6 +1693,9 @@ export default function App() {
                   allRoomsList={allRoomsList}
                   tokens={effectiveTokens}
                   roomLogs={effectiveRoomLogs}
+                  onOpenBestiaryPicker={handleOpenBestiaryPicker}
+                  pendingBattleSpawns={pendingBattleSpawns}
+                  onConsumeBattleSpawns={handleConsumeBattleSpawns}
                   onRoll={triggerRoll}
                   showToast={showToast}
                 />

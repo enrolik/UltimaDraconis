@@ -56,3 +56,29 @@ export function AdventurerSatchelIcon({ className = 'w-4 h-4', style }) {
     </svg>
   );
 }
+
+export function SorceryCrystalIcon({ className = 'w-4 h-4', style }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      style={style}
+      aria-hidden="true"
+    >
+      {/* Faceted blood-arcane crystal */}
+      <polygon points="12,2.4 17.6,8.2 15.6,17.8 12,21.6 8.4,17.8 6.4,8.2" />
+      <path d="M12 2.4v19.2" opacity="0.55" />
+      <path d="M6.4 8.2 12 10.6l5.6-2.4" opacity="0.72" />
+      {/* Orbiting arcane sigil notches */}
+      <path d="M3.2 12h1.6" opacity="0.7" />
+      <path d="M19.2 12h1.6" opacity="0.7" />
+      <path d="M4.2 6.8 5.4 7.7" opacity="0.55" />
+      <path d="M19.8 6.8 18.6 7.7" opacity="0.55" />
+    </svg>
+  );
+}

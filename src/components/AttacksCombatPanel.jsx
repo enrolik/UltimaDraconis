@@ -36,6 +36,9 @@ import {
   rollSingleDie
 } from '../utils/dndHelpers.js';
 import DiceFormulaText from './DiceFormulaText.jsx';
+import { FantasyCheckbox, FantasySelect } from './FantasyControls.jsx';
+
+const DAMAGE_TYPE_OPTIONS = DAMAGE_TYPES.map((t) => ({ value: t, label: t }));
 
 const SMITE_DICE_OPTIONS = ['2d8', '3d8', '4d8', '5d8'];
 const CRIT_THRESHOLD_OPTIONS = [
@@ -620,50 +623,44 @@ export default function AttacksCombatPanel({
           </button>
         </div>
 
-        {/* Боевые модификаторы D&D 5e */}
-        <div className="ud-combat-mods-bar bg-slate-950/70 border border-slate-800/90 rounded-xl p-2.5 space-y-2">
+        {/* Боевые модификаторы D&D 5e — чистая панель без вложенной рамки */}
+        <div className="ud-combat-mods-bar space-y-2 pb-2.5 border-b border-slate-800/70">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="ud-combat-mode-group flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800">
+            <div className="ud-combat-mode-group inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-950/60 border border-slate-800/80">
               <button
                 type="button"
+                data-active={activeMods.rollMode === 'normal' ? 'true' : 'false'}
+                data-mode="normal"
                 onClick={() => updateMods({ rollMode: 'normal' })}
-                className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors ${
-                  activeMods.rollMode === 'normal'
-                    ? 'bg-amber-500/20 border-amber-400 text-amber-300'
-                    : 'border-transparent text-slate-400 hover:text-slate-200'
-                }`}
+                className="ud-combat-mode-btn px-2.5 py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer"
               >
                 Обычн.
               </button>
               <button
                 type="button"
+                data-active={activeMods.rollMode === 'advantage' ? 'true' : 'false'}
+                data-mode="advantage"
                 onClick={() =>
                   updateMods({
                     rollMode: activeMods.rollMode === 'advantage' ? 'normal' : 'advantage'
                   })
                 }
                 title="Бросить 2d20 на попадание и выбрать больший результат"
-                className={`px-2 py-1 rounded-md text-[10px] font-bold border flex items-center gap-1 transition-colors ${
-                  activeMods.rollMode === 'advantage'
-                    ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
-                    : 'border-transparent text-slate-400 hover:text-emerald-300'
-                }`}
+                className="ud-combat-mode-btn px-2.5 py-1 rounded-md text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer"
               >
                 <ChevronsUp className="w-3 h-3" /> Преим.
               </button>
               <button
                 type="button"
+                data-active={activeMods.rollMode === 'disadvantage' ? 'true' : 'false'}
+                data-mode="disadvantage"
                 onClick={() =>
                   updateMods({
                     rollMode: activeMods.rollMode === 'disadvantage' ? 'normal' : 'disadvantage'
                   })
                 }
                 title="Бросить 2d20 на попадание и выбрать меньший результат"
-                className={`px-2 py-1 rounded-md text-[10px] font-bold border flex items-center gap-1 transition-colors ${
-                  activeMods.rollMode === 'disadvantage'
-                    ? 'bg-rose-500/20 border-rose-400 text-rose-200'
-                    : 'border-transparent text-slate-400 hover:text-rose-300'
-                }`}
+                className="ud-combat-mode-btn px-2.5 py-1 rounded-md text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer"
               >
                 <ChevronsDown className="w-3 h-3" /> Помеха
               </button>
@@ -671,13 +668,11 @@ export default function AttacksCombatPanel({
 
             <button
               type="button"
+              data-active={activeMods.critMode ? 'true' : 'false'}
+              data-mod="crit"
               onClick={() => updateMods({ critMode: !activeMods.critMode })}
               title="Критический удар D&D 5e: удваивает все кости урона (модификаторы не удваиваются)"
-              className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1 transition-all ${
-                activeMods.critMode
-                  ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200 shadow-sm shadow-emerald-500/20'
-                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-emerald-300 hover:border-emerald-500/40'
-              }`}
+              className="ud-combat-mod-btn px-2.5 py-1 text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer"
             >
               <Sparkles className="w-3 h-3" />
               <span>Крит ×2 костей</span>
@@ -687,13 +682,11 @@ export default function AttacksCombatPanel({
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
+              data-active={activeMods.rage ? 'true' : 'false'}
+              data-mod="rage"
               onClick={() => updateMods({ rage: !activeMods.rage })}
               title={`Ярость варвара (D&D 5e): +${rageBonusValue} к урону рукопашных атак Силой, сопротивление физ. урону`}
-              className={`px-2 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1 transition-all ${
-                activeMods.rage
-                  ? 'bg-red-500/20 border-red-400 text-red-200 shadow-sm'
-                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-red-300 hover:border-red-500/40'
-              }`}
+              className="ud-combat-mod-btn px-2.5 py-1 text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer"
             >
               <Flame className="w-3 h-3" />
               <span>Ярость +{rageBonusValue}</span>
@@ -701,13 +694,11 @@ export default function AttacksCombatPanel({
 
             <button
               type="button"
+              data-active={activeMods.bless ? 'true' : 'false'}
+              data-mod="bless"
               onClick={() => updateMods({ bless: !activeMods.bless })}
               title="Благословение (заклинание 1 круга): +1d4 к броскам попадания"
-              className={`px-2 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1 transition-all ${
-                activeMods.bless
-                  ? 'bg-amber-500/20 border-amber-400 text-amber-200 shadow-sm'
-                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-amber-300 hover:border-amber-500/40'
-              }`}
+              className="ud-combat-mod-btn px-2.5 py-1 text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer"
             >
               <Shield className="w-3 h-3" />
               <span>Благосл. +1d4</span>
@@ -715,56 +706,47 @@ export default function AttacksCombatPanel({
 
             <button
               type="button"
+              data-active={activeMods.sneakAttack ? 'true' : 'false'}
+              data-mod="sneak"
               onClick={() => updateMods({ sneakAttack: !activeMods.sneakAttack })}
               title={`Скрытая атака плута (D&D 5e, ур. ${level}): +${sneakDiceValue} к урону (раз в ход)`}
-              className={`px-2 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1 transition-all ${
-                activeMods.sneakAttack
-                  ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200 shadow-sm'
-                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-emerald-300 hover:border-emerald-500/40'
-              }`}
+              className="ud-combat-mod-btn px-2.5 py-1 text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer"
             >
               <span>Скрытая +{sneakDiceValue}</span>
             </button>
 
             <button
               type="button"
+              data-active={activeMods.huntersMark ? 'true' : 'false'}
+              data-mod="mark"
               onClick={() => updateMods({ huntersMark: !activeMods.huntersMark })}
               title="Метка охотника / Проклятие (Hex): +1d6 к урону при попадании"
-              className={`px-2 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1 transition-all ${
-                activeMods.huntersMark
-                  ? 'bg-purple-500/20 border-purple-400 text-purple-200 shadow-sm'
-                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-purple-300 hover:border-purple-500/40'
-              }`}
+              className="ud-combat-mod-btn px-2.5 py-1 text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer"
             >
               <span>Метка +1d6</span>
             </button>
 
-            <div className="flex items-center gap-0.5">
+            <div className="inline-flex items-center gap-1">
               <button
                 type="button"
+                data-active={activeMods.divineSmite ? 'true' : 'false'}
+                data-mod="smite"
                 onClick={() => updateMods({ divineSmite: !activeMods.divineSmite })}
                 title="Божественная кара паладина: +2d8..+5d8 урона Излучением"
-                className={`px-2 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1 transition-all ${
-                  activeMods.divineSmite
-                    ? 'bg-yellow-500/20 border-yellow-400 text-yellow-200 shadow-sm'
-                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-yellow-300 hover:border-yellow-500/40'
-                }`}
+                className="ud-combat-mod-btn px-2.5 py-1 text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer"
               >
                 <Zap className="w-3 h-3" />
                 <span>Кара +{activeMods.smiteDice || '2d8'}</span>
               </button>
               {activeMods.divineSmite && (
-                <div className="flex items-center bg-slate-900 border border-yellow-500/35 rounded-lg p-0.5">
+                <div className="ud-smite-strip inline-flex items-center gap-0.5 px-0.5">
                   {SMITE_DICE_OPTIONS.map((diceOpt) => (
                     <button
                       key={diceOpt}
                       type="button"
+                      data-active={(activeMods.smiteDice || '2d8') === diceOpt ? 'true' : 'false'}
                       onClick={() => updateMods({ smiteDice: diceOpt })}
-                      className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold transition-colors ${
-                        (activeMods.smiteDice || '2d8') === diceOpt
-                          ? 'bg-yellow-400 text-slate-950'
-                          : 'text-slate-400 hover:text-yellow-200'
-                      }`}
+                      className="ud-smite-opt-btn px-1.5 py-0.5 text-[9px] font-mono font-bold transition-colors cursor-pointer"
                     >
                       {diceOpt}
                     </button>
@@ -775,13 +757,11 @@ export default function AttacksCombatPanel({
 
             <button
               type="button"
+              data-active={activeMods.powerAttack ? 'true' : 'false'}
+              data-mod="power"
               onClick={() => updateMods({ powerAttack: !activeMods.powerAttack })}
               title="Мастер двуручного оружия / Меткий стрелок: −5 к попаданию, +10 к урону"
-              className={`px-2 py-1 rounded-lg border text-[10px] font-bold font-mono transition-all ${
-                activeMods.powerAttack
-                  ? 'bg-amber-500/20 border-amber-400 text-amber-200 shadow-sm'
-                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-amber-300 hover:border-amber-500/40'
-              }`}
+              className="ud-combat-mod-btn px-2.5 py-1 text-[10px] font-bold font-mono transition-all cursor-pointer"
             >
               −5 / +10
             </button>
@@ -976,11 +956,14 @@ export default function AttacksCombatPanel({
             onMouseDown={() => setModalOpen(false)}
             className="fixed inset-0 z-[9998] bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4"
           >
-            <form
-              onSubmit={handleSaveWeapon}
+            <div
+              className="ud-ornate ud-weapon-modal w-full max-w-lg rounded-2xl bg-slate-900 border border-amber-500/40 shadow-2xl overflow-hidden"
               onMouseDown={(e) => e.stopPropagation()}
-              className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-slate-900 border border-amber-500/40 rounded-2xl p-5 shadow-2xl space-y-4 text-slate-100 font-serif"
             >
+              <form
+                onSubmit={handleSaveWeapon}
+                className="ud-homm-scroll w-full max-h-[88vh] overflow-y-auto p-5 space-y-4 text-slate-100 font-serif"
+              >
               <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-800">
                 <div>
                   <h3 className="text-sm sm:text-base font-bold uppercase tracking-wider text-amber-400 flex items-center gap-2">
@@ -1094,33 +1077,12 @@ export default function AttacksCombatPanel({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setWeaponForm({ ...weaponForm, proficient: !weaponForm.proficient })
-                    }
-                    className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-all ${
-                      weaponForm.proficient
-                        ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-200'
-                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    <span
-                      className={`w-4 h-4 rounded border flex items-center justify-center ${
-                        weaponForm.proficient
-                          ? 'bg-emerald-500/25 border-emerald-400 text-emerald-300'
-                          : 'border-slate-600'
-                      }`}
-                    >
-                      {weaponForm.proficient && <Check className="w-3 h-3" />}
-                    </span>
-                    <span>
-                      Владение на попадание{' '}
-                      <span className="font-mono tabular-nums font-bold">
-                        (+{profBonus})
-                      </span>
-                    </span>
-                  </button>
+                  <FantasyCheckbox
+                    accent="gold"
+                    checked={weaponForm.proficient}
+                    onChange={(checked) => setWeaponForm({ ...weaponForm, proficient: checked })}
+                    label={`Владение на попадание (+${profBonus})`}
+                  />
 
                   <div className="flex items-center gap-1.5">
                     <span className="text-[11px] text-slate-400">Маг. бонус (+0..+3):</span>
@@ -1149,31 +1111,14 @@ export default function AttacksCombatPanel({
                     Основной урон и тип
                   </span>
                   {weaponForm.ability !== 'none' && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setWeaponForm({
-                          ...weaponForm,
-                          addAbilityToDamage: !weaponForm.addAbilityToDamage
-                        })
+                    <FantasyCheckbox
+                      accent="gold"
+                      checked={weaponForm.addAbilityToDamage}
+                      onChange={(checked) =>
+                        setWeaponForm({ ...weaponForm, addAbilityToDamage: checked })
                       }
-                      className={`text-[11px] flex items-center gap-1.5 transition-colors ${
-                        weaponForm.addAbilityToDamage ? 'text-amber-300' : 'text-slate-500'
-                      }`}
-                    >
-                      <span
-                        className={`w-3.5 h-3.5 rounded border flex items-center justify-center ${
-                          weaponForm.addAbilityToDamage
-                            ? 'bg-amber-500/25 border-amber-400 text-amber-300'
-                            : 'border-slate-600'
-                        }`}
-                      >
-                        {weaponForm.addAbilityToDamage && <Check className="w-2.5 h-2.5" />}
-                      </span>
-                      <span>
-                        Мод. хар-ки к урону ({formatMod(selectedAbilityMod)})
-                      </span>
-                    </button>
+                      label={`Мод. хар-ки к урону (${formatMod(selectedAbilityMod)})`}
+                    />
                   )}
                 </div>
 
@@ -1276,10 +1221,11 @@ export default function AttacksCombatPanel({
                         key={ed.id || idx}
                         className="flex items-center gap-2 bg-slate-900/90 border border-slate-800 rounded-xl px-2.5 py-1.5"
                       >
-                        <select
+                        <FantasySelect
+                          accent="gold"
                           value={ed.type}
-                          onChange={(e) => {
-                            const nextType = e.target.value;
+                          options={DAMAGE_TYPE_OPTIONS}
+                          onChange={(nextType) => {
                             setWeaponForm({
                               ...weaponForm,
                               extraDamages: weaponForm.extraDamages.map((item) =>
@@ -1287,14 +1233,9 @@ export default function AttacksCombatPanel({
                               )
                             });
                           }}
-                          className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-semibold text-slate-200 focus:outline-none focus:border-amber-500"
-                        >
-                          {DAMAGE_TYPES.map((t) => (
-                            <option key={t} value={t}>
-                              {t}
-                            </option>
-                          ))}
-                        </select>
+                          className="flex-1"
+                          triggerClassName="py-1 text-xs font-semibold"
+                        />
 
                         <input
                           type="text"
@@ -1360,53 +1301,19 @@ export default function AttacksCombatPanel({
                   })}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1.5 border-t border-slate-800/80">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setWeaponForm({ ...weaponForm, dueling: !weaponForm.dueling })
-                    }
-                    className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-all ${
-                      weaponForm.dueling
-                        ? 'bg-amber-500/15 border-amber-400/60 text-amber-200'
-                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    <span
-                      className={`w-4 h-4 rounded border flex items-center justify-center ${
-                        weaponForm.dueling
-                          ? 'bg-amber-500/25 border-amber-400 text-amber-300'
-                          : 'border-slate-600'
-                      }`}
-                    >
-                      {weaponForm.dueling && <Check className="w-3 h-3" />}
-                    </span>
-                    <span>Дуэлянт (+2 к урону)</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setWeaponForm({ ...weaponForm, allowRage: !weaponForm.allowRage })
-                    }
-                    title="Автоматически применяется для рукопашной атаки с Силой; включите, если Ярость должна работать всегда для этого оружия"
-                    className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-all ${
-                      weaponForm.allowRage
-                        ? 'bg-red-500/15 border-red-400/60 text-red-200'
-                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    <span
-                      className={`w-4 h-4 rounded border flex items-center justify-center ${
-                        weaponForm.allowRage
-                          ? 'bg-red-500/25 border-red-400 text-red-300'
-                          : 'border-slate-600'
-                      }`}
-                    >
-                      {weaponForm.allowRage && <Check className="w-3 h-3" />}
-                    </span>
-                    <span>Всегда учитывать Ярость</span>
-                  </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-800/80">
+                  <FantasyCheckbox
+                    accent="gold"
+                    checked={weaponForm.dueling}
+                    onChange={(checked) => setWeaponForm({ ...weaponForm, dueling: checked })}
+                    label="Дуэлянт (+2 к урону)"
+                  />
+                  <FantasyCheckbox
+                    accent="gold"
+                    checked={weaponForm.allowRage}
+                    onChange={(checked) => setWeaponForm({ ...weaponForm, allowRage: checked })}
+                    label="Всегда учитывать Ярость"
+                  />
                 </div>
 
                 <div className="flex items-center justify-between gap-2 pt-1">
@@ -1487,7 +1394,8 @@ export default function AttacksCombatPanel({
                   <span>{weaponForm.id ? 'Сохранить' : 'Добавить оружие'}</span>
                 </button>
               </div>
-            </form>
+              </form>
+            </div>
           </div>,
           document.body
         )}

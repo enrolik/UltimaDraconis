@@ -10,10 +10,6 @@ import {
   Volume2,
   VolumeX,
   X,
-  Paintbrush,
-  Eraser,
-  Undo2,
-  Trash2,
   Navigation
 } from 'lucide-react';
 import {
@@ -216,16 +212,9 @@ export default function VttWeatherControls({
   weatherSoundEnabled,
   onToggleWeatherSound,
   weatherSoundVolume = 0.75,
-  onChangeWeatherSoundVolume,
-  puddleBrushActive,
-  setPuddleBrushActive,
-  puddleBrushErase,
-  setPuddleBrushErase,
-  puddleBrushRadius,
-  setPuddleBrushRadius
+  onChangeWeatherSoundVolume
 }) {
   const anyActive = hasAnyWeatherEnabled(weatherConfig);
-  const puddleZones = weatherConfig.rain?.puddleZones || [];
 
   const updateLayer = (layerKey, patch) => {
     onUpdateWeather((prev) => ({
@@ -243,13 +232,9 @@ export default function VttWeatherControls({
 
   const handleSelectWeatherIcon = (itemId) => {
     if (itemId === 'clear') {
-      setPuddleBrushActive(false);
       setActiveWeatherTab(null);
       onClearAllWeather();
       return;
-    }
-    if (itemId !== 'rain' && puddleBrushActive) {
-      setPuddleBrushActive(false);
     }
     setActiveWeatherTab((prev) => (prev === itemId ? null : itemId));
   };
@@ -346,7 +331,6 @@ export default function VttWeatherControls({
             <button
               type="button"
               onClick={() => {
-                setPuddleBrushActive(false);
                 setActiveWeatherTab(null);
               }}
               onDoubleClick={onCloseDock}
@@ -719,98 +703,6 @@ export default function VttWeatherControls({
                     displayValue={`${Math.round(weatherConfig.rain.lightning * 100)}%`}
                     onChange={(v) => updateLayer('rain', { lightning: v / 100 })}
                   />
-                </div>
-
-                {/* Выделение зоны луж на карте */}
-                <div className="ud-weather-card bg-slate-900/75 border border-slate-800/90 rounded-xl p-2.5 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="ud-weather-section-label text-[10px] font-bold uppercase tracking-wider text-amber-400/90">
-                      Зона луж на карте
-                    </span>
-                    <span className="text-[10px] font-mono text-slate-400">
-                      Зон: {puddleZones.length}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (puddleBrushActive && !puddleBrushErase) {
-                          setPuddleBrushActive(false);
-                        } else {
-                          setPuddleBrushErase(false);
-                          setPuddleBrushActive(true);
-                        }
-                      }}
-                      data-active={puddleBrushActive && !puddleBrushErase ? 'true' : 'false'}
-                      className={`ud-weather-preset flex-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors ${
-                        puddleBrushActive && !puddleBrushErase
-                          ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
-                          : 'bg-slate-950/90 border-slate-800 text-slate-300 hover:border-amber-500/40'
-                      }`}
-                    >
-                      <Paintbrush className="w-3.5 h-3.5" />
-                      <span>{puddleBrushActive && !puddleBrushErase ? 'Рисование' : 'Выделить зону'}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (puddleBrushActive && puddleBrushErase) {
-                          setPuddleBrushActive(false);
-                        } else {
-                          setPuddleBrushErase(true);
-                          setPuddleBrushActive(true);
-                        }
-                      }}
-                      title="Ластик зон луж"
-                      className={`p-1.5 rounded-xl border transition-colors ${
-                        puddleBrushActive && puddleBrushErase
-                          ? 'bg-rose-500/20 border-rose-400 text-rose-200'
-                          : 'bg-slate-950/90 border-slate-800 text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      <Eraser className="w-3.5 h-3.5" />
-                    </button>
-
-                    {puddleZones.length > 0 && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateLayer('rain', {
-                              puddleZones: puddleZones.slice(0, -1)
-                            })
-                          }
-                          title="Убрать последнюю область"
-                          className="p-1.5 rounded-xl border bg-slate-950/90 border-slate-800 text-slate-400 hover:text-amber-300 transition-colors"
-                        >
-                          <Undo2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => updateLayer('rain', { puddleZones: [] })}
-                          title="Очистить все зоны луж"
-                          className="p-1.5 rounded-xl border bg-rose-950/40 border-rose-500/30 text-rose-300 hover:bg-rose-900/50 transition-colors"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </>
-                    )}
-                  </div>
-
-                  {puddleBrushActive && (
-                    <WeatherSlider
-                      label="Размер кисти"
-                      value={puddleBrushRadius}
-                      min={20}
-                      max={160}
-                      step={5}
-                      displayValue={`${puddleBrushRadius} px`}
-                      onChange={setPuddleBrushRadius}
-                    />
-                  )}
                 </div>
               </>
             )}
