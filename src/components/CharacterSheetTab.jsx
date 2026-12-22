@@ -2,8 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   BedDouble, User, Users, Shield, BookOpen, Check, Sparkles, Plus, Trash2,
-  Upload, Download, Heart, Wand2, Flame, Scroll, Award, Backpack, Eye, Zap, Navigation,
-  Settings, X, RotateCcw, Skull, ArrowLeftRight, Edit3, Brain, Search, Move
+  Upload, Download, Heart, Wand2, Flame, Scroll, Award, Eye, Zap, Navigation,
+  Settings, X, RotateCcw, Skull, Edit3, Brain, Search, Move
 } from 'lucide-react';
 import {
   ABILITIES, SKILLS, SPELL_SCHOOLS,
@@ -23,46 +23,14 @@ import DiceFormulaText from './DiceFormulaText.jsx';
 import GrimoireModal from './GrimoireModal.jsx';
 import CastSpellModal from './CastSpellModal.jsx';
 import SorceryPointsPanel from './SorceryPointsPanel.jsx';
+import CharacterSummonsSection from './CharacterSummonsSection.jsx';
+import CharacterInventoryTab from './CharacterInventoryTab.jsx';
+import { SummonSigilIcon, AdventurerSatchelIcon } from './FantasyIcons.jsx';
 import {
   isSorcererClass,
   getSorcererLevel,
   getMaxSorceryPoints
 } from '../utils/spellCasting.js';
-
-const COIN_TYPES = [
-  {
-    key: 'cp',
-    label: 'ММ',
-    full: 'Медные',
-    cpValue: 1,
-    textClass: 'text-orange-400',
-    activeClass: 'bg-orange-500/20 border-orange-400 text-orange-200'
-  },
-  {
-    key: 'sp',
-    label: 'СМ',
-    full: 'Серебряные',
-    cpValue: 10,
-    textClass: 'text-slate-300',
-    activeClass: 'bg-slate-400/20 border-slate-300 text-white'
-  },
-  {
-    key: 'gp',
-    label: 'ЗМ',
-    full: 'Золотые',
-    cpValue: 100,
-    textClass: 'text-amber-400',
-    activeClass: 'bg-amber-500/20 border-amber-400 text-amber-200'
-  },
-  {
-    key: 'pp',
-    label: 'ПМ',
-    full: 'Платиновые',
-    cpValue: 1000,
-    textClass: 'text-slate-100',
-    activeClass: 'bg-sky-400/20 border-sky-300 text-sky-100'
-  }
-];
 
 const CLASS_RESOURCE_BACKGROUNDS = [
   {
@@ -205,39 +173,55 @@ function ProficiencyDiamondIcon({ level = 0 }) {
   if (level === 2) {
     return (
       <svg
-        viewBox="0 0 18 18"
-        className="w-4 h-4 shrink-0 drop-shadow-[0_0_6px_rgba(217,70,239,0.55)]"
+        viewBox="0 0 20 20"
+        className="w-[18px] h-[18px] shrink-0 drop-shadow-[0_0_5px_rgba(232,188,88,0.55)]"
         aria-hidden="true"
       >
+        {/* Cardinal crest spurs */}
+        <path d="M10 0.7v2.4M10 16.9v2.4M0.7 10h2.4M16.9 10h2.4" stroke="#f0d080" strokeWidth="1.25" strokeLinecap="round" />
+        {/* Outer double heraldic frame */}
         <path
-          d="M9 1.3 16.7 9 9 16.7 1.3 9Z"
-          fill="rgba(168,85,247,0.22)"
-          stroke="#e879f9"
+          d="M10 2.2 17.8 10 10 17.8 2.2 10Z"
+          fill="#1b140d"
+          stroke="#e2b458"
           strokeWidth="1.45"
           strokeLinejoin="round"
         />
+        {/* Inner faceted antique-gold gem */}
         <path
-          d="M9 4.7 13.3 9 9 13.3 4.7 9Z"
-          fill="#facc15"
-          stroke="#fef08a"
-          strokeWidth="0.9"
+          d="M10 5 15 10 10 15 5 10Z"
+          fill="#d99f3c"
+          stroke="#fff0b8"
+          strokeWidth="0.75"
           strokeLinejoin="round"
         />
+        {/* Specular upper facet */}
+        <path d="M10 5.4 14.5 10H10Z" fill="#fce8a6" fillOpacity="0.65" />
+        {/* Center star glint */}
+        <path d="M10 7.5 10.85 9.15 12.5 10 10.85 10.85 10 12.5 9.15 10.85 7.5 10 9.15 9.15Z" fill="#fffdf2" />
       </svg>
     );
   }
   if (level === 1) {
     return (
       <svg
-        viewBox="0 0 18 18"
-        className="w-4 h-4 shrink-0 drop-shadow-[0_0_5px_rgba(251,191,36,0.5)]"
+        viewBox="0 0 20 20"
+        className="w-[18px] h-[18px] shrink-0 drop-shadow-[0_0_4px_rgba(218,165,64,0.42)]"
         aria-hidden="true"
       >
         <path
-          d="M9 3 15 9 9 15 3 9Z"
-          fill="#f59e0b"
-          stroke="#fde68a"
-          strokeWidth="1.2"
+          d="M10 3.2 16.8 10 10 16.8 3.2 10Z"
+          fill="#c98e2c"
+          stroke="#f8e1a0"
+          strokeWidth="1.05"
+          strokeLinejoin="round"
+        />
+        <path d="M10 3.7 16.2 10H10Z" fill="#f7dd8c" fillOpacity="0.58" />
+        <path
+          d="M10 5.9 14.1 10 10 14.1 5.9 10Z"
+          fill="none"
+          stroke="rgba(56, 34, 8, 0.42)"
+          strokeWidth="0.7"
           strokeLinejoin="round"
         />
       </svg>
@@ -245,16 +229,23 @@ function ProficiencyDiamondIcon({ level = 0 }) {
   }
   return (
     <svg
-      viewBox="0 0 18 18"
-      className="w-4 h-4 shrink-0 text-slate-500 group-hover/prof:text-amber-300 transition-colors"
+      viewBox="0 0 20 20"
+      className="w-[18px] h-[18px] shrink-0 text-slate-500/85 group-hover/prof:text-amber-300 transition-colors"
       aria-hidden="true"
     >
       <path
-        d="M9 3.2 14.8 9 9 14.8 3.2 9Z"
-        fill="none"
+        d="M10 3.4 16.6 10 10 16.6 3.4 10Z"
+        fill="rgba(15, 23, 42, 0.45)"
         stroke="currentColor"
-        strokeWidth="1.4"
+        strokeWidth="1.3"
         strokeLinejoin="round"
+      />
+      <circle
+        cx="10"
+        cy="10"
+        r="1.35"
+        fill="currentColor"
+        className="opacity-35 group-hover/prof:opacity-85 transition-opacity"
       />
     </svg>
   );
@@ -321,10 +312,6 @@ export default function CharacterSheetTab({
   const spellAbilityRef = useRef(null);
   const [shortRestModalOpen, setShortRestModalOpen] = useState(false);
   const [shortRestDiceCount, setShortRestDiceCount] = useState(1);
-  const [coinConverterOpen, setCoinConverterOpen] = useState(false);
-  const [coinFrom, setCoinFrom] = useState('cp');
-  const [coinTo, setCoinTo] = useState('sp');
-  const [coinAmountInput, setCoinAmountInput] = useState('10');
   const [xpModalOpen, setXpModalOpen] = useState(false);
   const [xpAddInput, setXpAddInput] = useState('100');
   const [levelUpAnimKey, setLevelUpAnimKey] = useState(0);
@@ -2918,42 +2905,66 @@ export default function CharacterSheetTab({
           document.body
         )}
 
-      <div className="ud-subnav flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 border border-slate-800 rounded-2xl p-2">
-        <div className="ud-subnav-tabs flex flex-wrap items-center gap-1.5">
+      <div className="ud-subnav flex flex-wrap items-center justify-between gap-2.5 bg-slate-900/90 border border-slate-800 rounded-2xl p-2">
+        <div className="ud-subnav-tabs flex flex-wrap items-center gap-1">
           <button
             data-active={sheetSubTab === 'main' ? 'true' : 'false'}
             onClick={() => setSheetSubTab('main')}
-            className={`ud-subnav-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border flex items-center gap-2 transition-all ${
+            className={`ud-subnav-tab px-3 py-1.5 rounded-xl text-xs sm:text-[13px] font-bold border flex items-center gap-1.5 whitespace-nowrap transition-all ${
               sheetSubTab === 'main'
                 ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-sm shadow-amber-500/15'
                 : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
             }`}
           >
-            <Shield className="w-4 h-4 font-serif" /> Характеристики
+            <Shield className="w-3.5 h-3.5 shrink-0" /> Характеристики
           </button>
 
           <button
             data-active={sheetSubTab === 'spells' ? 'true' : 'false'}
             onClick={() => setSheetSubTab('spells')}
-            className={`ud-subnav-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border flex items-center gap-2 transition-all ${
+            className={`ud-subnav-tab px-3 py-1.5 rounded-xl text-xs sm:text-[13px] font-bold border flex items-center gap-1.5 whitespace-nowrap transition-all ${
               sheetSubTab === 'spells'
                 ? 'bg-purple-500/20 border-purple-400 text-purple-200 shadow-sm shadow-purple-500/15'
                 : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
             }`}
           >
-            <Wand2 className="w-4 h-4 font-serif" /> Заклинания ({spellsList.length})
+            <Wand2 className="w-3.5 h-3.5 shrink-0" /> Заклинания ({spellsList.length})
+          </button>
+
+          <button
+            data-active={sheetSubTab === 'summons' ? 'true' : 'false'}
+            onClick={() => setSheetSubTab('summons')}
+            className={`ud-subnav-tab px-3 py-1.5 rounded-xl text-xs sm:text-[13px] font-bold border flex items-center gap-1.5 whitespace-nowrap transition-all ${
+              sheetSubTab === 'summons'
+                ? 'bg-sky-500/20 border-sky-400 text-sky-200 shadow-sm shadow-sky-500/15'
+                : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+            }`}
+          >
+            <SummonSigilIcon className="w-4 h-4 shrink-0" /> Призывы ({(activeChar.summons || []).length})
+          </button>
+
+          <button
+            data-active={sheetSubTab === 'inventory' ? 'true' : 'false'}
+            onClick={() => setSheetSubTab('inventory')}
+            className={`ud-subnav-tab px-3 py-1.5 rounded-xl text-xs sm:text-[13px] font-bold border flex items-center gap-1.5 whitespace-nowrap transition-all ${
+              sheetSubTab === 'inventory'
+                ? 'bg-amber-500/20 border-amber-400 text-amber-200 shadow-sm shadow-amber-500/15'
+                : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+            }`}
+          >
+            <AdventurerSatchelIcon className="w-4 h-4 shrink-0" /> Рюкзак
           </button>
 
           <button
             data-active={sheetSubTab === 'story' ? 'true' : 'false'}
             onClick={() => setSheetSubTab('story')}
-            className={`ud-subnav-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border flex items-center gap-2 transition-all ${
+            className={`ud-subnav-tab px-3 py-1.5 rounded-xl text-xs sm:text-[13px] font-bold border flex items-center gap-1.5 whitespace-nowrap transition-all ${
               sheetSubTab === 'story'
                 ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-sm shadow-emerald-500/15'
                 : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
             }`}
           >
-            <BookOpen className="w-4 h-4 font-serif" /> История и Личность
+            <BookOpen className="w-3.5 h-3.5 shrink-0" /> История и Личность
           </button>
         </div>
 
@@ -3545,8 +3556,30 @@ export default function CharacterSheetTab({
         </div>
       )}
 
+      {sheetSubTab === 'summons' && (
+        <CharacterSummonsSection
+          summons={activeChar.summons || []}
+          onChangeSummons={(nextSummons) => onUpdateChar({ summons: nextSummons })}
+          onRoll={onRoll}
+          showToast={showToast}
+        />
+      )}
+
+      {sheetSubTab === 'inventory' && (
+        <CharacterInventoryTab
+          activeChar={activeChar}
+          carryCapacity={carryCapacity}
+          pushDragLift={pushDragLift}
+          dailyFoodWater={dailyFoodWater}
+          creatureSize={creatureSize}
+          onUpdateChar={onUpdateChar}
+          onRoll={onRoll}
+          showToast={showToast}
+        />
+      )}
+
       {sheetSubTab === 'story' && (
-        <div className="ud-story-scope space-y-5 font-serif">
+        <div className="ud-story-scope ud-tab-reveal space-y-5 font-serif">
           <div className="ud-ornate bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
               <User className="w-4 h-4" /> Описание внешности персонажа
@@ -3661,6 +3694,21 @@ export default function CharacterSheetTab({
               minHeight={200}
               onRoll={onRoll}
               rollLabel="История персонажа"
+            />
+          </div>
+
+          <div className="ud-ornate ud-feats-panel bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 space-y-2.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+              <Award className="w-4 h-4" /> Черты
+            </h3>
+            <RichCharacterTextBlock
+              key={`${activeChar.id}_feats`}
+              value={activeChar.feats || ''}
+              onChange={(val) => onUpdateChar({ feats: val })}
+              placeholder="Перечислите выбранные черты персонажа (Мастер больших двуручных, Бдительный, Боевой заклинатель...)"
+              minHeight={130}
+              onRoll={onRoll}
+              rollLabel="Черты"
             />
           </div>
 
@@ -4889,482 +4937,6 @@ export default function CharacterSheetTab({
             />
 
             <div className="space-y-4">
-              <div className="ud-ornate ud-wallet-panel relative bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 space-y-2.5">
-                <button
-                  type="button"
-                  onClick={() => setCoinConverterOpen((prev) => !prev)}
-                  aria-expanded={coinConverterOpen}
-                  title="Конвертация монет (ММ ↔ СМ ↔ ЗМ ↔ ПМ)"
-                  className={`ud-coin-swap-btn absolute top-3.5 right-3.5 z-30 w-8 h-8 rounded-xl border flex items-center justify-center transition-colors shrink-0 ${
-                    coinConverterOpen
-                      ? 'bg-amber-500/20 text-amber-300 border-amber-400 shadow-sm'
-                      : 'bg-slate-950 border-slate-800 text-amber-300 hover:border-amber-500/60 hover:text-amber-200'
-                  }`}
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="w-3.5 h-3.5"
-                    aria-hidden="true"
-                  >
-                    <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                    <path d="M3 3v5h5" />
-                    <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
-                    <path d="M16 16h5v5" />
-                  </svg>
-                </button>
-
-                <div className="ud-wallet-header flex flex-wrap items-center justify-between gap-2 pr-10">
-                  <h4 className="ud-wallet-title text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="w-4 h-4 shrink-0"
-                      aria-hidden="true"
-                    >
-                      <path d="M8.5 7.5 7 3.5l3 1.4 2-1.8 2 1.8 3-1.4-1.5 4" />
-                      <path d="M8 7.5h8" />
-                      <path d="M8 7.5C5.2 10 4.5 13 4.5 15.8c0 2.9 2.2 4.7 7.5 4.7s7.5-1.8 7.5-4.7c0-2.8-.7-5.8-3.5-8.3" />
-                      <circle cx="12" cy="14.2" r="2.2" fill="currentColor" fillOpacity="0.35" />
-                    </svg>
-                    <span>Кошель и Монеты</span>
-                  </h4>
-                  <div className="ud-wallet-tray flex flex-wrap items-center gap-2 text-xs font-mono bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800">
-                    <div data-coin="pp" className="ud-coin-chip flex items-center gap-1.5">
-                      <span className="ud-coin-label text-slate-100 font-bold">ПМ:</span>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={activeChar.currency?.pp ?? ''}
-                        onFocus={(e) => e.target.select()}
-                        onChange={(e) => {
-                          const raw = e.target.value.replace(/\D/g, '');
-                          onUpdateChar({
-                            currency: { ...activeChar.currency, pp: raw === '' ? '' : parseInt(raw, 10) }
-                          });
-                        }}
-                        onBlur={() => {
-                          if (activeChar.currency?.pp === '') {
-                            onUpdateChar({ currency: { ...activeChar.currency, pp: 0 } });
-                          }
-                        }}
-                        className="ud-coin-input w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-center focus:outline-none focus:border-amber-500"
-                      />
-                    </div>
-                    <div data-coin="gp" className="ud-coin-chip flex items-center gap-1.5">
-                      <span className="ud-coin-label text-amber-400 font-bold">ЗМ:</span>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={activeChar.currency?.gp ?? ''}
-                        onFocus={(e) => e.target.select()}
-                        onChange={(e) => {
-                          const raw = e.target.value.replace(/\D/g, '');
-                          onUpdateChar({
-                            currency: { ...activeChar.currency, gp: raw === '' ? '' : parseInt(raw, 10) }
-                          });
-                        }}
-                        onBlur={() => {
-                          if (activeChar.currency?.gp === '') {
-                            onUpdateChar({ currency: { ...activeChar.currency, gp: 0 } });
-                          }
-                        }}
-                        className="ud-coin-input w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-center focus:outline-none focus:border-amber-500"
-                      />
-                    </div>
-                    <div data-coin="sp" className="ud-coin-chip flex items-center gap-1.5">
-                      <span className="ud-coin-label text-slate-300 font-bold">СМ:</span>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={activeChar.currency?.sp ?? ''}
-                        onFocus={(e) => e.target.select()}
-                        onChange={(e) => {
-                          const raw = e.target.value.replace(/\D/g, '');
-                          onUpdateChar({
-                            currency: { ...activeChar.currency, sp: raw === '' ? '' : parseInt(raw, 10) }
-                          });
-                        }}
-                        onBlur={() => {
-                          if (activeChar.currency?.sp === '') {
-                            onUpdateChar({ currency: { ...activeChar.currency, sp: 0 } });
-                          }
-                        }}
-                        className="ud-coin-input w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-center focus:outline-none focus:border-amber-500"
-                      />
-                    </div>
-                    <div data-coin="cp" className="ud-coin-chip flex items-center gap-1.5">
-                      <span className="ud-coin-label text-orange-400 font-bold">ММ:</span>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={activeChar.currency?.cp ?? ''}
-                        onFocus={(e) => e.target.select()}
-                        onChange={(e) => {
-                          const raw = e.target.value.replace(/\D/g, '');
-                          onUpdateChar({
-                            currency: { ...activeChar.currency, cp: raw === '' ? '' : parseInt(raw, 10) }
-                          });
-                        }}
-                        onBlur={() => {
-                          if (activeChar.currency?.cp === '') {
-                            onUpdateChar({ currency: { ...activeChar.currency, cp: 0 } });
-                          }
-                        }}
-                        className="ud-coin-input w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-center focus:outline-none focus:border-amber-500"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {coinConverterOpen && (() => {
-                  const wallet = {
-                    pp: Math.max(0, Number(activeChar.currency?.pp) || 0),
-                    gp: Math.max(0, Number(activeChar.currency?.gp) || 0),
-                    sp: Math.max(0, Number(activeChar.currency?.sp) || 0),
-                    cp: Math.max(0, Number(activeChar.currency?.cp) || 0)
-                  };
-                  const fromMeta = COIN_TYPES.find((c) => c.key === coinFrom) || COIN_TYPES[0];
-                  const toMeta = COIN_TYPES.find((c) => c.key === coinTo) || COIN_TYPES[1];
-                  const availFrom = wallet[fromMeta.key];
-                  const rawAmount = Math.max(
-                    0,
-                    parseInt(String(coinAmountInput || '0').replace(/\D/g, ''), 10) || 0
-                  );
-
-                  const isSame = fromMeta.key === toMeta.key;
-                  const isBreakingDown = !isSame && fromMeta.cpValue > toMeta.cpValue;
-                  const rate = isSame
-                    ? 1
-                    : isBreakingDown
-                    ? fromMeta.cpValue / toMeta.cpValue
-                    : toMeta.cpValue / fromMeta.cpValue;
-                  const stepUnit = isBreakingDown ? 1 : rate;
-                  const maxConvertible = isSame
-                    ? 0
-                    : isBreakingDown
-                    ? availFrom
-                    : Math.floor(availFrom / rate) * rate;
-                  const usable = Math.min(availFrom, rawAmount);
-                  const gained = isSame
-                    ? 0
-                    : isBreakingDown
-                    ? usable * rate
-                    : Math.floor(usable / rate);
-                  const spent = isSame ? 0 : isBreakingDown ? usable : gained * rate;
-
-                  const totalCp =
-                    wallet.pp * 1000 + wallet.gp * 100 + wallet.sp * 10 + wallet.cp;
-                  const totalGpText =
-                    totalCp % 100 === 0 ? String(totalCp / 100) : (totalCp / 100).toFixed(2);
-                  const canConsolidate =
-                    wallet.cp >= 10 || wallet.sp >= 10 || wallet.gp >= 10;
-
-                  const pickOtherKey = (k) => {
-                    if (k === 'cp') return 'sp';
-                    if (k === 'sp') return 'gp';
-                    if (k === 'gp') return 'sp';
-                    return 'gp';
-                  };
-
-                  const getDefaultUnit = (fKey, tKey) => {
-                    const f = COIN_TYPES.find((c) => c.key === fKey);
-                    const t = COIN_TYPES.find((c) => c.key === tKey);
-                    if (!f || !t || f.cpValue >= t.cpValue) return '1';
-                    return String(t.cpValue / f.cpValue);
-                  };
-
-                  const handleSelectFrom = (nextFromKey) => {
-                    const nextToKey = nextFromKey === coinTo ? pickOtherKey(nextFromKey) : coinTo;
-                    setCoinFrom(nextFromKey);
-                    if (nextToKey !== coinTo) setCoinTo(nextToKey);
-                    setCoinAmountInput(getDefaultUnit(nextFromKey, nextToKey));
-                  };
-
-                  const handleSelectTo = (nextToKey) => {
-                    const nextFromKey =
-                      nextToKey === coinFrom ? pickOtherKey(nextToKey) : coinFrom;
-                    setCoinTo(nextToKey);
-                    if (nextFromKey !== coinFrom) setCoinFrom(nextFromKey);
-                    setCoinAmountInput(getDefaultUnit(nextFromKey, nextToKey));
-                  };
-
-                  const handleSwapCoins = () => {
-                    const nextFrom = toMeta.key;
-                    const nextTo = fromMeta.key;
-                    setCoinFrom(nextFrom);
-                    setCoinTo(nextTo);
-                    setCoinAmountInput(getDefaultUnit(nextFrom, nextTo));
-                  };
-
-                  const handleExecuteExchange = () => {
-                    if (spent <= 0 || gained <= 0 || isSame) return;
-                    onUpdateChar({
-                      currency: {
-                        ...activeChar.currency,
-                        pp: wallet.pp,
-                        gp: wallet.gp,
-                        sp: wallet.sp,
-                        cp: wallet.cp,
-                        [fromMeta.key]: wallet[fromMeta.key] - spent,
-                        [toMeta.key]: wallet[toMeta.key] + gained
-                      }
-                    });
-                    showToast(`Обмен: ${spent} ${fromMeta.label} → ${gained} ${toMeta.label}`);
-                  };
-
-                  const handleConsolidateAll = () => {
-                    if (!canConsolidate) return;
-                    const nextPp = Math.floor(totalCp / 1000);
-                    const remPp = totalCp % 1000;
-                    const nextGp = Math.floor(remPp / 100);
-                    const remGp = remPp % 100;
-                    const nextSp = Math.floor(remGp / 10);
-                    const nextCp = remGp % 10;
-                    onUpdateChar({
-                      currency: {
-                        ...activeChar.currency,
-                        pp: nextPp,
-                        gp: nextGp,
-                        sp: nextSp,
-                        cp: nextCp
-                      }
-                    });
-                    showToast(
-                      `Кошель укрупнён: ${nextPp} ПМ, ${nextGp} ЗМ, ${nextSp} СМ, ${nextCp} ММ`
-                    );
-                  };
-
-                  return (
-                    <div className="ud-coin-converter pt-3 mt-1 border-t border-slate-800/80 space-y-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <div className="flex items-center gap-1">
-                            <span className="text-[11px] text-slate-400 mr-0.5">Из:</span>
-                            {COIN_TYPES.map((c) => (
-                              <button
-                                key={`from_${c.key}`}
-                                type="button"
-                                onClick={() => handleSelectFrom(c.key)}
-                                className={`px-2 py-1 rounded-lg border font-mono text-[11px] font-bold transition-colors whitespace-nowrap ${
-                                  coinFrom === c.key
-                                    ? c.activeClass
-                                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
-                                }`}
-                                title={`${c.full} (в наличии: ${wallet[c.key]})`}
-                              >
-                                {c.label}
-                              </button>
-                            ))}
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={handleSwapCoins}
-                            className="p-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 hover:text-amber-300 hover:border-amber-500/50 transition-colors"
-                            title="Поменять местами"
-                          >
-                            <ArrowLeftRight className="w-3.5 h-3.5" />
-                          </button>
-
-                          <div className="flex items-center gap-1">
-                            <span className="text-[11px] text-slate-400 mr-0.5">В:</span>
-                            {COIN_TYPES.map((c) => (
-                              <button
-                                key={`to_${c.key}`}
-                                type="button"
-                                onClick={() => handleSelectTo(c.key)}
-                                className={`px-2 py-1 rounded-lg border font-mono text-[11px] font-bold transition-colors whitespace-nowrap ${
-                                  coinTo === c.key
-                                    ? c.activeClass
-                                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
-                                }`}
-                                title={`${c.full} (в наличии: ${wallet[c.key]})`}
-                              >
-                                {c.label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div className="text-[11px] text-slate-400 font-mono tabular-nums">
-                          Всего: <strong className="text-amber-300">{totalGpText} ЗМ</strong>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/90 border border-slate-800 rounded-xl px-3 py-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setCoinAmountInput(String(Math.max(0, rawAmount - stepUnit)))
-                              }
-                              disabled={rawAmount <= 0}
-                              className="w-7 h-7 rounded-lg bg-slate-900 border border-slate-700 text-sm font-mono font-bold text-slate-200 hover:border-amber-400 disabled:opacity-35"
-                            >
-                              −
-                            </button>
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              value={coinAmountInput}
-                              onFocus={(e) => e.target.select()}
-                              onChange={(e) =>
-                                setCoinAmountInput(e.target.value.replace(/\D/g, ''))
-                              }
-                              onBlur={() => {
-                                if (coinAmountInput === '') setCoinAmountInput('0');
-                              }}
-                              className="w-16 h-7 px-2 rounded-lg bg-slate-900 border border-slate-700 font-mono text-xs text-center text-slate-100 focus:outline-none focus:border-amber-500 tabular-nums"
-                            />
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setCoinAmountInput(
-                                  String(Math.min(availFrom, rawAmount + stepUnit))
-                                )
-                              }
-                              disabled={rawAmount >= availFrom}
-                              className="w-7 h-7 rounded-lg bg-slate-900 border border-slate-700 text-sm font-mono font-bold text-slate-200 hover:border-amber-400 disabled:opacity-35"
-                            >
-                              +
-                            </button>
-                            <span className={`text-xs font-mono font-bold ml-1 ${fromMeta.textClass}`}>
-                              {fromMeta.label}
-                            </span>
-                          </div>
-
-                          <div className="flex items-center gap-1">
-                            {[1, 5, 10].map((mult) => {
-                              const presetAmt = mult * stepUnit;
-                              return (
-                                <button
-                                  key={mult}
-                                  type="button"
-                                  disabled={availFrom < presetAmt}
-                                  onClick={() => setCoinAmountInput(String(presetAmt))}
-                                  className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-800 hover:border-slate-600 text-[11px] font-mono text-slate-300 disabled:opacity-35 whitespace-nowrap"
-                                >
-                                  {presetAmt}
-                                </button>
-                              );
-                            })}
-                            <button
-                              type="button"
-                              disabled={maxConvertible <= 0}
-                              onClick={() => setCoinAmountInput(String(maxConvertible))}
-                              className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-800 hover:border-amber-500/50 text-[11px] font-semibold text-amber-300 disabled:opacity-35 whitespace-nowrap"
-                            >
-                              Макс
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          <div className="text-xs font-mono tabular-nums text-slate-300">
-                            {spent > 0 && gained > 0 ? (
-                              <>
-                                <span className={fromMeta.textClass}>−{spent} {fromMeta.label}</span>
-                                <span className="mx-1.5 text-slate-500">→</span>
-                                <span className={`font-bold ${toMeta.textClass}`}>
-                                  +{gained} {toMeta.label}
-                                </span>
-                              </>
-                            ) : (
-                              <span className="text-[11px] text-slate-500">
-                                Курс: {isBreakingDown ? `1 ${fromMeta.label} = ${rate} ${toMeta.label}` : `${rate} ${fromMeta.label} = 1 ${toMeta.label}`}
-                              </span>
-                            )}
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={handleExecuteExchange}
-                            disabled={spent <= 0 || gained <= 0}
-                            className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 disabled:bg-slate-800 disabled:border-slate-700 disabled:text-slate-500 text-amber-300 font-bold text-xs transition-colors whitespace-nowrap"
-                          >
-                            Обменять
-                          </button>
-
-                          {canConsolidate && (
-                            <button
-                              type="button"
-                              onClick={handleConsolidateAll}
-                              className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 hover:border-emerald-500/60 text-emerald-300 font-semibold text-[11px] transition-colors whitespace-nowrap"
-                              title="Автоматически перевести лишние ММ → СМ → ЗМ → ПМ (по курсу 10 к 1)"
-                            >
-                              Укрупнить всё
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
-
-              <div className="ud-ornate ud-gear-panel bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 space-y-3">
-                <div className="ud-gear-header flex flex-wrap items-center justify-between gap-3">
-                  <h4 className="ud-section-title text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                    <Backpack className="w-4 h-4" /> Снаряжение и Инвентарь
-                  </h4>
-
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="relative group flex flex-col items-center">
-                      <span className="ud-gear-label text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                        Грузоподъёмность
-                      </span>
-                      <div className="ud-gear-meta px-3 py-1 rounded-xl bg-slate-950 border border-slate-800 font-mono text-xs font-bold text-slate-200">
-                        {carryCapacity} / {pushDragLift} фунт.
-                      </div>
-                      <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute bottom-full mb-1.5 right-0 z-20 whitespace-nowrap bg-slate-100 text-slate-900 rounded-xl px-3 py-2 text-xs shadow-xl border border-slate-300">
-                        <div>
-                          Еды в день: <strong>{dailyFoodWater.food}</strong>
-                        </div>
-                        <div>
-                          Воды в день: <strong>{dailyFoodWater.water}</strong>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col items-center">
-                      <label className="ud-gear-label text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                        Размер
-                      </label>
-                      <select
-                        value={creatureSize}
-                        onChange={(e) => onUpdateChar({ size: e.target.value })}
-                        className="ud-gear-select px-3 py-1 rounded-xl bg-slate-950 border border-slate-800 text-xs font-semibold text-slate-200 focus:outline-none focus:border-amber-500"
-                      >
-                        <option value="Крошечный">Крошечный</option>
-                        <option value="Маленький">Маленький</option>
-                        <option value="Средний">Средний</option>
-                        <option value="Большой">Большой</option>
-                        <option value="Огромный">Огромный</option>
-                      </select>
-                    </div>
-                  </div>
-                </div>
-                <RichCharacterTextBlock
-                  key={`${activeChar.id}_equipment`}
-                  value={activeChar.equipment || ''}
-                  onChange={(val) => onUpdateChar({ equipment: val })}
-                  placeholder="Перечислите доспехи, оружие, зелья, магические предметы и походное снаряжение..."
-                  minHeight={150}
-                  onRoll={onRoll}
-                  rollLabel="Снаряжение и Инвентарь"
-                />
-              </div>
-
               <div className="ud-ornate ud-features-panel bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 space-y-2.5">
                 <h4 className="ud-section-title text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4" /> Способности и Умения
@@ -5374,24 +4946,9 @@ export default function CharacterSheetTab({
                   value={activeChar.features || ''}
                   onChange={(val) => onUpdateChar({ features: val })}
                   placeholder="Опишите расовые особенности, классовые способности и умения архетипа..."
-                  minHeight={150}
+                  minHeight={180}
                   onRoll={onRoll}
                   rollLabel="Способности и Умения"
-                />
-              </div>
-
-              <div className="ud-ornate ud-feats-panel bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 space-y-2.5">
-                <h4 className="ud-section-title text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                  <Award className="w-4 h-4" /> Черты
-                </h4>
-                <RichCharacterTextBlock
-                  key={`${activeChar.id}_feats`}
-                  value={activeChar.feats || ''}
-                  onChange={(val) => onUpdateChar({ feats: val })}
-                  placeholder="Перечислите выбранные черты персонажа (Мастер больших двуручных, Бдительный, Боевой заклинатель...)"
-                  minHeight={130}
-                  onRoll={onRoll}
-                  rollLabel="Черты"
                 />
               </div>
             </div>

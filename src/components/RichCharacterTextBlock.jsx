@@ -1,10 +1,41 @@
 import { useState, useEffect, useRef, Fragment } from 'react';
-import { Edit3, RotateCcw } from 'lucide-react';
+import {
+  Edit3,
+  RotateCcw,
+  Bold,
+  Italic,
+  Underline,
+  Strikethrough,
+  List,
+  ListOrdered,
+  RemoveFormatting,
+  ChevronDown,
+  Palette
+} from 'lucide-react';
 import { RICH_TEXT_COLORS } from '../constants/dnd.js';
 import DiceFormulaText from './DiceFormulaText.jsx';
 
 const SAFE_COLOR_RE = /^(#[0-9a-fA-F]{3,8}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\))$/;
-const RICH_TAG_RE = /<\/?(?:div|p|br|b|strong|i|em|u|ul|ol|li|span|font)\b[^>]*>/i;
+const SAFE_FONT_SIZE_RE = /^(1[0-9]|2[0-8]|3[0-2])px$/;
+const RICH_TAG_RE = /<\/?(?:div|p|br|b|strong|i|em|u|s|strike|del|ul|ol|li|span|font)\b[^>]*>/i;
+
+const FONT_SIZE_OPTIONS = [
+  { id: '2', label: 'Мелкий', px: '12px' },
+  { id: '3', label: 'Обычный', px: '14px' },
+  { id: '4', label: 'Средний', px: '16px' },
+  { id: '5', label: 'Крупный', px: '19px' },
+  { id: '6', label: 'Заголовок', px: '23px' }
+];
+
+const LEGACY_SIZE_MAP = {
+  1: '11px',
+  2: '12px',
+  3: '14px',
+  4: '16px',
+  5: '19px',
+  6: '23px',
+  7: '28px'
+};
 
 function normalizeHtml(raw) {
   if (!raw) return '';
@@ -21,7 +52,7 @@ function sanitizeCommittedHtml(rawHtml) {
   const str = String(rawHtml ?? '');
   const stripped = str
     .replace(/<br\s*\/?>/gi, '')
-    .replace(/<\/?(?:div|p|span|b|strong|i|em|u|font|ul|ol|li)[^>]*>/gi, '')
+    .replace(/<\/?(?:div|p|span|b|strong|i|em|u|s|strike|del|font|ul|ol|li)[^>]*>/gi, '')
     .replace(/&nbsp;/gi, ' ')
     .trim();
   if (!stripped) return '';
@@ -155,7 +186,15 @@ function clearColorFromSelection(editorEl) {
         : range.commonAncestorContainer.parentElement;
     while (cur && cur !== outermostColored) {
       const tag = cur.tagName;
-      if (tag === 'B' || tag === 'STRONG' || tag === 'I' || tag === 'EM' || tag === 'U') {
+      if (
+        tag === 'B' ||
+        tag === 'STRONG' ||
+        tag === 'I' ||
+        tag === 'EM' ||
+        tag === 'U' ||
+        tag === 'S' ||
+        tag === 'STRIKE'
+      ) {
         preservedTags.push(tag.toLowerCase());
       }
       cur = cur.parentElement;
@@ -166,7 +205,9 @@ function clearColorFromSelection(editorEl) {
       outerTag === 'STRONG' ||
       outerTag === 'I' ||
       outerTag === 'EM' ||
-      outerTag === 'U'
+      outerTag === 'U' ||
+      outerTag === 'S' ||
+      outerTag === 'STRIKE'
     ) {
       preservedTags.push(outerTag.toLowerCase());
     }
@@ -244,6 +285,14 @@ function clearColorFromSelection(editorEl) {
   return true;
 }
 
+function resolveSafeFontSize(node) {
+  const inlineSize = (node.style?.fontSize || '').trim();
+  if (SAFE_FONT_SIZE_RE.test(inlineSize)) return inlineSize;
+  const attrSize = (node.getAttribute?.('size') || '').trim();
+  if (attrSize && LEGACY_SIZE_MAP[attrSize]) return LEGACY_SIZE_MAP[attrSize];
+  return undefined;
+}
+
 function renderDomNode(node, keyPrefix, onRoll, rollLabel) {
   if (node.nodeType === Node.TEXT_NODE) {
     const text = node.textContent;
@@ -285,16 +334,19 @@ function renderDomNode(node, keyPrefix, onRoll, rollLabel) {
   if (tag === 'u') {
     return <u key={keyPrefix}>{children}</u>;
   }
+  if (tag === 's' || tag === 'strike' || tag === 'del') {
+    return <s key={keyPrefix}>{children}</s>;
+  }
   if (tag === 'ul') {
     return (
-      <ul key={keyPrefix} className="list-disc pl-5 my-1">
+      <ul key={keyPrefix} className="list-disc pl-5 my-1 space-y-0.5">
         {children}
       </ul>
     );
   }
   if (tag === 'ol') {
     return (
-      <ol key={keyPrefix} className="list-decimal pl-5 my-1">
+      <ol key={keyPrefix} className="list-decimal pl-5 my-1 space-y-0.5">
         {children}
       </ol>
     );
@@ -308,19 +360,27 @@ function renderDomNode(node, keyPrefix, onRoll, rollLabel) {
   if (tag === 'span' || tag === 'font') {
     const rawColor = (node.style?.color || node.getAttribute('color') || '').trim();
     const safeColor = SAFE_COLOR_RE.test(rawColor) ? rawColor : undefined;
+    const safeSize = resolveSafeFontSize(node);
     const rawWeight = (node.style?.fontWeight || '').trim().toLowerCase();
     const rawStyle = (node.style?.fontStyle || '').trim().toLowerCase();
     const rawDeco = (node.style?.textDecoration || node.style?.textDecorationLine || '').trim().toLowerCase();
     const spanStyle = {};
     if (safeColor) spanStyle.color = safeColor;
+    if (safeSize) {
+      spanStyle.fontSize = safeSize;
+      spanStyle.lineHeight = '1.45';
+    }
     if (rawWeight === 'bold' || rawWeight === 'bolder' || Number(rawWeight) >= 600) {
       spanStyle.fontWeight = 'bold';
     }
     if (rawStyle === 'italic' || rawStyle === 'oblique') {
       spanStyle.fontStyle = 'italic';
     }
-    if (rawDeco.includes('underline')) {
-      spanStyle.textDecoration = 'underline';
+    const decoParts = [];
+    if (rawDeco.includes('underline')) decoParts.push('underline');
+    if (rawDeco.includes('line-through')) decoParts.push('line-through');
+    if (decoParts.length > 0) {
+      spanStyle.textDecoration = decoParts.join(' ');
     }
     return (
       <span key={keyPrefix} style={Object.keys(spanStyle).length > 0 ? spanStyle : undefined}>
@@ -359,6 +419,16 @@ export function RichCharacterReadOnlyView({ html, placeholder, onRoll, rollLabel
   );
 }
 
+const DEFAULT_ACTIVE_FORMATS = {
+  bold: false,
+  italic: false,
+  underline: false,
+  strike: false,
+  ul: false,
+  ol: false,
+  sizeLabel: 'Обычный'
+};
+
 export default function RichCharacterTextBlock({
   value,
   onChange,
@@ -369,7 +439,6 @@ export default function RichCharacterTextBlock({
 }) {
   const containerRef = useRef(null);
   const editorRef = useRef(null);
-  const formatTimerRef = useRef(null);
   const blurTimerRef = useRef(null);
   const saveTimerRef = useRef(null);
 
@@ -380,13 +449,44 @@ export default function RichCharacterTextBlock({
   const mountedEditorRef = useRef(false);
   const pendingClickPointRef = useRef(null);
 
-  const [toolbarPos, setToolbarPos] = useState(null);
   const interactiveReadMode = typeof onRoll === 'function';
   const [isEditing, setIsEditing] = useState(!interactiveReadMode);
+  const [activeFormats, setActiveFormats] = useState(DEFAULT_ACTIVE_FORMATS);
+  const [sizeMenuOpen, setSizeMenuOpen] = useState(false);
+  const [colorMenuOpen, setColorMenuOpen] = useState(false);
 
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
+
+  const syncFormatState = () => {
+    const el = editorRef.current;
+    if (!el || typeof document === 'undefined') return;
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0 || !el.contains(sel.anchorNode)) {
+      return;
+    }
+    try {
+      const rawSize = String(document.queryCommandValue('fontSize') || '');
+      const matchedSize = FONT_SIZE_OPTIONS.find((opt) => opt.id === rawSize);
+      setActiveFormats({
+        bold: document.queryCommandState('bold'),
+        italic: document.queryCommandState('italic'),
+        underline: document.queryCommandState('underline'),
+        strike: document.queryCommandState('strikeThrough'),
+        ul: document.queryCommandState('insertUnorderedList'),
+        ol: document.queryCommandState('insertOrderedList'),
+        sizeLabel: matchedSize ? matchedSize.label : 'Обычный'
+      });
+    } catch {}
+  };
+
+  useEffect(() => {
+    if (!isEditing) return undefined;
+    const handleSelChange = () => syncFormatState();
+    document.addEventListener('selectionchange', handleSelChange);
+    return () => document.removeEventListener('selectionchange', handleSelChange);
+  }, [isEditing]);
 
   const commitDraftNow = (rawHtmlOverride = null) => {
     if (saveTimerRef.current) {
@@ -421,7 +521,6 @@ export default function RichCharacterTextBlock({
 
   useEffect(() => {
     return () => {
-      if (formatTimerRef.current) clearTimeout(formatTimerRef.current);
       if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       if (dirtyRef.current) {
@@ -467,6 +566,7 @@ export default function RichCharacterTextBlock({
           window.scrollTo(sx, sy);
         }
       }
+      syncFormatState();
       return;
     }
 
@@ -481,34 +581,9 @@ export default function RichCharacterTextBlock({
     }
   }, [value, isEditing, interactiveReadMode]);
 
-  const updateToolbarFromSelection = () => {
+  const focusEditorPreserve = () => {
     const el = editorRef.current;
-    const sel = window.getSelection();
-    if (!el || !sel || sel.rangeCount === 0 || sel.isCollapsed) {
-      setToolbarPos(null);
-      return;
-    }
-    const range = sel.getRangeAt(0);
-    if (!el.contains(range.commonAncestorContainer)) {
-      setToolbarPos(null);
-      return;
-    }
-    const text = sel.toString();
-    if (!text.trim()) {
-      setToolbarPos(null);
-      return;
-    }
-    const rect = range.getBoundingClientRect();
-    const hostRect = el.parentElement.getBoundingClientRect();
-    setToolbarPos({
-      top: Math.max(-44, rect.top - hostRect.top - 42),
-      left: Math.max(8, Math.min(hostRect.width - 286, rect.left - hostRect.left))
-    });
-  };
-
-  const applyFormat = (cmd, arg = null) => {
-    const el = editorRef.current;
-    if (!el) return;
+    if (!el) return null;
     if (blurTimerRef.current) {
       clearTimeout(blurTimerRef.current);
       blurTimerRef.current = null;
@@ -516,36 +591,49 @@ export default function RichCharacterTextBlock({
     if (document.activeElement !== el) {
       el.focus({ preventScroll: true });
     }
+    return el;
+  };
+
+  const applyFormat = (cmd, arg = null) => {
+    const el = focusEditorPreserve();
+    if (!el) return;
     try {
       document.execCommand('styleWithCSS', false, cmd === 'foreColor');
     } catch {}
     document.execCommand(cmd, false, arg);
     commitDraftNow(el.innerHTML);
-    if (formatTimerRef.current) clearTimeout(formatTimerRef.current);
-    formatTimerRef.current = setTimeout(() => {
-      formatTimerRef.current = null;
-      updateToolbarFromSelection();
-    }, 0);
+    syncFormatState();
+  };
+
+  const applyFontSize = (sizeOpt) => {
+    const el = focusEditorPreserve();
+    if (!el) return;
+    try {
+      document.execCommand('styleWithCSS', false, false);
+      document.execCommand('fontSize', false, sizeOpt.id);
+      // Convert newly inserted <font size="..."> into crisp px inline style
+      const fontNodes = el.querySelectorAll('font[size]');
+      fontNodes.forEach((node) => {
+        const mapped = LEGACY_SIZE_MAP[node.getAttribute('size')];
+        if (mapped) {
+          node.removeAttribute('size');
+          node.style.fontSize = mapped;
+        }
+      });
+    } catch {}
+    setSizeMenuOpen(false);
+    commitDraftNow(el.innerHTML);
+    syncFormatState();
   };
 
   const applyResetColor = () => {
-    const el = editorRef.current;
+    const el = focusEditorPreserve();
     if (!el) return;
-    if (blurTimerRef.current) {
-      clearTimeout(blurTimerRef.current);
-      blurTimerRef.current = null;
-    }
-    if (document.activeElement !== el) {
-      el.focus({ preventScroll: true });
-    }
     if (clearColorFromSelection(el)) {
       commitDraftNow(el.innerHTML);
     }
-    if (formatTimerRef.current) clearTimeout(formatTimerRef.current);
-    formatTimerRef.current = setTimeout(() => {
-      formatTimerRef.current = null;
-      updateToolbarFromSelection();
-    }, 0);
+    setColorMenuOpen(false);
+    syncFormatState();
   };
 
   const handleEnterEdit = (clickCoords = null) => {
@@ -557,55 +645,15 @@ export default function RichCharacterTextBlock({
     setIsEditing(true);
   };
 
+  const toolbarBtnClass = (active = false) =>
+    `ud-rich-tool-btn h-7 min-w-7 px-1.5 rounded-lg flex items-center justify-center gap-1 text-xs transition-colors cursor-pointer ${
+      active
+        ? 'bg-amber-500/25 text-amber-200 border border-amber-400/60'
+        : 'text-slate-300 border border-transparent hover:bg-slate-800/90 hover:text-amber-200'
+    }`;
+
   return (
     <div ref={containerRef} className="relative group">
-      {isEditing && toolbarPos && (
-        <div
-          onMouseDown={(e) => e.preventDefault()}
-          style={{ top: `${toolbarPos.top}px`, left: `${toolbarPos.left}px` }}
-          className="ud-rich-toolbar absolute z-30 flex items-center gap-1 bg-slate-900/95 backdrop-blur-xl border border-amber-500/50 rounded-xl px-2 py-1 shadow-2xl"
-        >
-          <button
-            type="button"
-            onClick={() => applyFormat('bold')}
-            className="w-7 h-7 rounded-lg hover:bg-slate-800 text-slate-100 font-extrabold text-xs flex items-center justify-center transition-colors"
-            title="Жирный"
-          >
-            Ж
-          </button>
-          <button
-            type="button"
-            onClick={() => applyFormat('italic')}
-            className="w-7 h-7 rounded-lg hover:bg-slate-800 text-slate-100 italic font-serif text-xs flex items-center justify-center transition-colors"
-            title="Курсив"
-          >
-            К
-          </button>
-          <div className="w-px h-4 bg-slate-700 mx-0.5" />
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={applyResetColor}
-              title="Вернуть оригинальный цвет"
-              aria-label="Вернуть оригинальный цвет"
-              className="w-4 h-4 rounded-full border border-slate-500/80 bg-slate-800/90 hover:bg-slate-700 text-slate-200 hover:scale-115 flex items-center justify-center transition-transform"
-            >
-              <RotateCcw className="w-2.5 h-2.5" />
-            </button>
-            {RICH_TEXT_COLORS.map((c) => (
-              <button
-                key={c.hex}
-                type="button"
-                onClick={() => applyFormat('foreColor', c.hex)}
-                style={{ backgroundColor: c.hex }}
-                title={`Цвет текста: ${c.label}`}
-                className="w-4 h-4 rounded-full border border-slate-700 hover:scale-115 transition-transform"
-              />
-            ))}
-          </div>
-        </div>
-      )}
-
       {interactiveReadMode && !isEditing ? (
         <div
           key="readonly"
@@ -636,111 +684,275 @@ export default function RichCharacterTextBlock({
           />
         </div>
       ) : (
-        <div
-          key="editable"
-          ref={editorRef}
-          contentEditable
-          suppressContentEditableWarning
-          data-placeholder={placeholder}
-          onFocus={() => {
-            if (blurTimerRef.current) {
-              clearTimeout(blurTimerRef.current);
-              blurTimerRef.current = null;
-            }
-          }}
-          onCompositionStart={() => {
-            isComposingRef.current = true;
-          }}
-          onCompositionEnd={(e) => {
-            isComposingRef.current = false;
-            scheduleDraftCommit(e.currentTarget.innerHTML);
-          }}
-          onInput={(e) => {
-            const html = e.currentTarget.innerHTML;
-            draftHtmlRef.current = html;
-            dirtyRef.current = true;
-            if (!isComposingRef.current) {
-              scheduleDraftCommit(html);
-            }
-          }}
-          onPaste={(e) => {
-            e.preventDefault();
-            const clipboard = e.clipboardData;
-            let plainText = clipboard?.getData('text/plain') || '';
-            if (!plainText) {
-              const htmlData = clipboard?.getData('text/html') || '';
-              if (htmlData && typeof DOMParser !== 'undefined') {
-                const parsedDoc = new DOMParser().parseFromString(htmlData, 'text/html');
-                plainText = parsedDoc.body?.textContent || '';
+        <div className="ud-rich-editor-shell rounded-xl bg-slate-950 border border-slate-800 focus-within:border-amber-500/80 transition-colors overflow-visible">
+          {/* Fixed Top Formatting Toolbar */}
+          <div
+            onMouseDown={(e) => e.preventDefault()}
+            className="ud-rich-topbar flex flex-wrap items-center gap-0.5 px-2 py-1.5 border-b border-slate-800/90 bg-slate-900/75 rounded-t-xl select-none"
+          >
+            {/* Basic styles */}
+            <button
+              type="button"
+              onClick={() => applyFormat('bold')}
+              className={toolbarBtnClass(activeFormats.bold)}
+              title="Жирный (Ctrl+B)"
+              aria-label="Жирный"
+            >
+              <Bold className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => applyFormat('italic')}
+              className={toolbarBtnClass(activeFormats.italic)}
+              title="Курсив (Ctrl+I)"
+              aria-label="Курсив"
+            >
+              <Italic className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => applyFormat('underline')}
+              className={toolbarBtnClass(activeFormats.underline)}
+              title="Подчёркнутый (Ctrl+U)"
+              aria-label="Подчёркнутый"
+            >
+              <Underline className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => applyFormat('strikeThrough')}
+              className={toolbarBtnClass(activeFormats.strike)}
+              title="Зачёркнутый"
+              aria-label="Зачёркнутый"
+            >
+              <Strikethrough className="w-3.5 h-3.5" />
+            </button>
+
+            <div className="w-px h-4 bg-slate-700/80 mx-1" />
+
+            {/* Lists */}
+            <button
+              type="button"
+              onClick={() => applyFormat('insertUnorderedList')}
+              className={toolbarBtnClass(activeFormats.ul)}
+              title="Маркированный список"
+              aria-label="Маркированный список"
+            >
+              <List className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => applyFormat('insertOrderedList')}
+              className={toolbarBtnClass(activeFormats.ol)}
+              title="Нумерованный список"
+              aria-label="Нумерованный список"
+            >
+              <ListOrdered className="w-3.5 h-3.5" />
+            </button>
+
+            <div className="w-px h-4 bg-slate-700/80 mx-1" />
+
+            {/* Font size selector */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setColorMenuOpen(false);
+                  setSizeMenuOpen((prev) => !prev);
+                }}
+                className={toolbarBtnClass(sizeMenuOpen)}
+                title="Размер текста"
+              >
+                <span className="px-0.5 text-[11px] font-semibold whitespace-nowrap">
+                  {activeFormats.sizeLabel}
+                </span>
+                <ChevronDown className="w-3 h-3 opacity-75" />
+              </button>
+              {sizeMenuOpen && (
+                <div className="ud-rich-dropdown absolute left-0 top-full mt-1 z-40 min-w-[136px] py-1 rounded-xl bg-slate-900 border border-amber-400/45 shadow-2xl">
+                  {FONT_SIZE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => applyFontSize(opt)}
+                      className="w-full px-3 py-1.5 text-left text-slate-200 hover:bg-slate-800 hover:text-amber-200 flex items-center justify-between gap-2 transition-colors"
+                    >
+                      <span style={{ fontSize: opt.id === '6' ? '16px' : opt.px }}>
+                        {opt.label}
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-500">{opt.px}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Text color picker */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setSizeMenuOpen(false);
+                  setColorMenuOpen((prev) => !prev);
+                }}
+                className={toolbarBtnClass(colorMenuOpen)}
+                title="Цвет текста"
+                aria-label="Цвет текста"
+              >
+                <Palette className="w-3.5 h-3.5" />
+              </button>
+              {colorMenuOpen && (
+                <div className="ud-rich-dropdown absolute left-0 top-full mt-1 z-40 p-2 rounded-xl bg-slate-900 border border-amber-400/45 shadow-2xl flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={applyResetColor}
+                    title="Вернуть обычный цвет"
+                    aria-label="Вернуть обычный цвет"
+                    className="w-5 h-5 rounded-full border border-slate-500/80 bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition-colors shrink-0"
+                  >
+                    <RotateCcw className="w-2.5 h-2.5" />
+                  </button>
+                  {RICH_TEXT_COLORS.map((c) => (
+                    <button
+                      key={c.hex}
+                      type="button"
+                      onClick={() => {
+                        applyFormat('foreColor', c.hex);
+                        setColorMenuOpen(false);
+                      }}
+                      style={{ backgroundColor: c.hex }}
+                      title={c.label}
+                      aria-label={c.label}
+                      className="w-5 h-5 rounded-full border border-slate-700 hover:scale-110 transition-transform shrink-0"
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="w-px h-4 bg-slate-700/80 mx-1" />
+
+            {/* Clear formatting */}
+            <button
+              type="button"
+              onClick={() => applyFormat('removeFormat')}
+              className={toolbarBtnClass(false)}
+              title="Очистить форматирование"
+              aria-label="Очистить форматирование"
+            >
+              <RemoveFormatting className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* Editable content area */}
+          <div
+            key="editable"
+            ref={editorRef}
+            contentEditable
+            suppressContentEditableWarning
+            data-placeholder={placeholder}
+            onFocus={() => {
+              if (blurTimerRef.current) {
+                clearTimeout(blurTimerRef.current);
+                blurTimerRef.current = null;
               }
-            }
-            const cleanText = String(plainText).replace(/\r\n?/g, '\n');
-            if (!cleanText) return;
+              syncFormatState();
+            }}
+            onCompositionStart={() => {
+              isComposingRef.current = true;
+            }}
+            onCompositionEnd={(e) => {
+              isComposingRef.current = false;
+              scheduleDraftCommit(e.currentTarget.innerHTML);
+            }}
+            onInput={(e) => {
+              const html = e.currentTarget.innerHTML;
+              draftHtmlRef.current = html;
+              dirtyRef.current = true;
+              if (!isComposingRef.current) {
+                scheduleDraftCommit(html);
+              }
+            }}
+            onPaste={(e) => {
+              e.preventDefault();
+              const clipboard = e.clipboardData;
+              let plainText = clipboard?.getData('text/plain') || '';
+              if (!plainText) {
+                const htmlData = clipboard?.getData('text/html') || '';
+                if (htmlData && typeof DOMParser !== 'undefined') {
+                  const parsedDoc = new DOMParser().parseFromString(htmlData, 'text/html');
+                  plainText = parsedDoc.body?.textContent || '';
+                }
+              }
+              const cleanText = String(plainText).replace(/\r\n?/g, '\n');
+              if (!cleanText) return;
 
-            const el = e.currentTarget;
-            let inserted = false;
-            try {
-              inserted = document.execCommand('insertText', false, cleanText);
-            } catch {}
+              const el = e.currentTarget;
+              let inserted = false;
+              try {
+                inserted = document.execCommand('insertText', false, cleanText);
+              } catch {}
 
-            if (!inserted) {
-              const sel = window.getSelection();
-              if (sel && sel.rangeCount > 0) {
-                const range = sel.getRangeAt(0);
-                if (el.contains(range.commonAncestorContainer)) {
-                  range.deleteContents();
-                  const frag = document.createDocumentFragment();
-                  const lines = cleanText.split('\n');
-                  let lastNode = null;
-                  lines.forEach((line, idx) => {
-                    if (idx > 0) {
-                      const br = document.createElement('br');
-                      frag.appendChild(br);
-                      lastNode = br;
+              if (!inserted) {
+                const sel = window.getSelection();
+                if (sel && sel.rangeCount > 0) {
+                  const range = sel.getRangeAt(0);
+                  if (el.contains(range.commonAncestorContainer)) {
+                    range.deleteContents();
+                    const frag = document.createDocumentFragment();
+                    const lines = cleanText.split('\n');
+                    let lastNode = null;
+                    lines.forEach((line, idx) => {
+                      if (idx > 0) {
+                        const br = document.createElement('br');
+                        frag.appendChild(br);
+                        lastNode = br;
+                      }
+                      if (line.length > 0) {
+                        const txt = document.createTextNode(line);
+                        frag.appendChild(txt);
+                        lastNode = txt;
+                      }
+                    });
+                    range.insertNode(frag);
+                    if (lastNode) {
+                      const nextRange = document.createRange();
+                      nextRange.setStartAfter(lastNode);
+                      nextRange.collapse(true);
+                      sel.removeAllRanges();
+                      sel.addRange(nextRange);
                     }
-                    if (line.length > 0) {
-                      const txt = document.createTextNode(line);
-                      frag.appendChild(txt);
-                      lastNode = txt;
-                    }
-                  });
-                  range.insertNode(frag);
-                  if (lastNode) {
-                    const nextRange = document.createRange();
-                    nextRange.setStartAfter(lastNode);
-                    nextRange.collapse(true);
-                    sel.removeAllRanges();
-                    sel.addRange(nextRange);
                   }
                 }
               }
-            }
 
-            scheduleDraftCommit(el.innerHTML);
-          }}
-          onMouseUp={updateToolbarFromSelection}
-          onKeyUp={updateToolbarFromSelection}
-          onBlur={(e) => {
-            isComposingRef.current = false;
-            const currentHtml = e.currentTarget.innerHTML;
-            if (dirtyRef.current || saveTimerRef.current || currentHtml !== draftHtmlRef.current) {
-              commitDraftNow(currentHtml);
-            }
-            if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
-            blurTimerRef.current = setTimeout(() => {
-              blurTimerRef.current = null;
-              setToolbarPos(null);
-              if (
-                interactiveReadMode &&
-                (!containerRef.current || !containerRef.current.contains(document.activeElement))
-              ) {
-                setIsEditing(false);
+              scheduleDraftCommit(el.innerHTML);
+            }}
+            onMouseUp={syncFormatState}
+            onKeyUp={syncFormatState}
+            onBlur={(e) => {
+              isComposingRef.current = false;
+              const currentHtml = e.currentTarget.innerHTML;
+              if (dirtyRef.current || saveTimerRef.current || currentHtml !== draftHtmlRef.current) {
+                commitDraftNow(currentHtml);
               }
-            }, 150);
-          }}
-          style={{ minHeight: `${minHeight}px` }}
-          className="ud-rich-surface w-full p-3.5 pr-9 rounded-xl bg-slate-950 border border-slate-800 text-sm text-slate-200 leading-relaxed focus:outline-none focus:border-amber-500 whitespace-pre-wrap break-words empty:before:content-[attr(data-placeholder)] empty:before:text-slate-500 empty:before:pointer-events-none"
-        />
+              if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+              blurTimerRef.current = setTimeout(() => {
+                blurTimerRef.current = null;
+                setSizeMenuOpen(false);
+                setColorMenuOpen(false);
+                if (
+                  interactiveReadMode &&
+                  (!containerRef.current || !containerRef.current.contains(document.activeElement))
+                ) {
+                  setIsEditing(false);
+                }
+              }, 160);
+            }}
+            style={{ minHeight: `${minHeight}px` }}
+            className="ud-rich-surface ud-rich-editable w-full p-3.5 rounded-b-xl bg-transparent text-sm text-slate-200 leading-relaxed focus:outline-none whitespace-pre-wrap break-words empty:before:content-[attr(data-placeholder)] empty:before:text-slate-500 empty:before:pointer-events-none"
+          />
+        </div>
       )}
     </div>
   );

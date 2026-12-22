@@ -1,0 +1,745 @@
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Plus,
+  Edit3,
+  Trash2,
+  Upload,
+  X,
+  Shield,
+  Heart,
+  Zap,
+  Copy,
+  Play,
+  Swords,
+  Wind
+} from 'lucide-react';
+import { compressImageFile, createUniqueId } from '../utils/dndHelpers.js';
+import { SUMMON_VFX_THEMES, getSummonVfxMeta } from '../constants/summonVfx.js';
+import SummonVfxOverlay from './SummonVfxOverlay.jsx';
+import { SummonSigilIcon } from './FantasyIcons.jsx';
+
+const EMPTY_SUMMON = {
+  id: '',
+  name: '',
+  avatar: '',
+  size: 1,
+  hp: 20,
+  ac: 13,
+  speed: 30,
+  initiativeBonus: 2,
+  inInitiative: true,
+  vfxTheme: 'divine',
+  traits: '',
+  actions: []
+};
+
+export default function CharacterSummonsSection({
+  summons = [],
+  onChangeSummons,
+  onRoll,
+  showToast
+}) {
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [form, setForm] = useState(EMPTY_SUMMON);
+  const [newAction, setNewAction] = useState({ name: '', bonus: '+4', damage: '1d6+2', desc: '' });
+  const [previewBurst, setPreviewBurst] = useState(0);
+  const [cardBursts, setCardBursts] = useState({});
+
+  const list = Array.isArray(summons) ? summons : [];
+
+  const triggerCardBurst = (id) => {
+    setCardBursts((prev) => ({ ...prev, [id]: (prev[id] || 0) + 1 }));
+  };
+
+  const openCreate = () => {
+    setEditingId(null);
+    setForm({ ...EMPTY_SUMMON, id: createUniqueId('sum'), actions: [] });
+    setNewAction({ name: '', bonus: '+4', damage: '1d6+2', desc: '' });
+    setPreviewBurst((k) => k + 1);
+    setModalOpen(true);
+  };
+
+  const openEdit = (item) => {
+    setEditingId(item.id);
+    setForm({
+      id: item.id,
+      name: item.name || '',
+      avatar: item.avatar || '',
+      size: Number(item.size) || 1,
+      hp: Number(item.hp) || 10,
+      ac: Number(item.ac) || 10,
+      speed: Number(item.speed) || 30,
+      initiativeBonus: Number(item.initiativeBonus) || 0,
+      inInitiative: Boolean(item.inInitiative),
+      vfxTheme: item.vfxTheme || 'divine',
+      traits: item.traits || '',
+      actions: Array.isArray(item.actions) ? item.actions : []
+    });
+    setNewAction({ name: '', bonus: '+4', damage: '1d6+2', desc: '' });
+    setPreviewBurst((k) => k + 1);
+    setModalOpen(true);
+  };
+
+  const handleDuplicate = (item) => {
+    const copy = {
+      ...item,
+      id: createUniqueId('sum'),
+      name: `${item.name || 'Призыв'} (копия)`,
+      actions: Array.isArray(item.actions)
+        ? item.actions.map((a) => ({ ...a, id: createUniqueId('sact') }))
+        : []
+    };
+    onChangeSummons?.([...list, copy]);
+    showToast?.(`Создана копия «${copy.name}»`);
+  };
+
+  const handleUploadAvatar = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !file.type?.startsWith('image/')) return;
+    try {
+      const dataUrl = await compressImageFile(file, 512, 0.85);
+      setForm((prev) => ({ ...prev, avatar: dataUrl }));
+    } catch {
+      showToast?.('Не удалось загрузить изображение');
+    }
+    e.target.value = '';
+  };
+
+  const handleAddAction = () => {
+    if (!newAction.name.trim()) return;
+    setForm((prev) => ({
+      ...prev,
+      actions: [
+        ...(prev.actions || []),
+        {
+          id: createUniqueId('sact'),
+          name: newAction.name.trim(),
+          bonus: newAction.bonus.trim(),
+          damage: newAction.damage.trim(),
+          desc: newAction.desc.trim()
+        }
+      ]
+    }));
+    setNewAction({ name: '', bonus: '+4', damage: '1d6+2', desc: '' });
+  };
+
+  const handleSave = (e) => {
+    e.preventDefault();
+    if (!form.name.trim()) return;
+    const saved = {
+      id: editingId || form.id || createUniqueId('sum'),
+      name: form.name.trim(),
+      avatar: form.avatar || '',
+      size: Math.max(1, Math.min(3, Number(form.size) || 1)),
+      hp: Math.max(1, Number(form.hp) || 10),
+      ac: Math.max(0, Number(form.ac) || 10),
+      speed: Math.max(0, Number(form.speed) || 30),
+      initiativeBonus: Number(form.initiativeBonus) || 0,
+      inInitiative: Boolean(form.inInitiative),
+      vfxTheme: form.vfxTheme || 'divine',
+      traits: form.traits.trim(),
+      actions: Array.isArray(form.actions) ? form.actions : []
+    };
+    const next = editingId
+      ? list.map((item) => (item.id === editingId ? saved : item))
+      : [...list, saved];
+    onChangeSummons?.(next);
+    setModalOpen(false);
+    showToast?.(editingId ? `Призыв «${saved.name}» обновлён` : `Призыв «${saved.name}» добавлен`);
+    if (editingId) {
+      triggerCardBurst(saved.id);
+    }
+  };
+
+  const handleDelete = (id, name) => {
+    onChangeSummons?.(list.filter((item) => item.id !== id));
+    showToast?.(`Призыв «${name}» удалён`);
+  };
+
+  const handleRollAttack = (summon, act) => {
+    if (!onRoll) return;
+    if (act.bonus) {
+      const cleaned = String(act.bonus).trim();
+      const sign = cleaned.startsWith('+') || cleaned.startsWith('-') ? cleaned : `+${cleaned}`;
+      onRoll(`1d20${sign}`, `${summon.name}: ${act.name} (атака)`);
+    }
+    if (act.damage) {
+      const dmg = String(act.damage).trim();
+      if (/d|к/i.test(dmg)) {
+        onRoll(dmg.replace(/к/gi, 'd'), `${summon.name}: ${act.name} (урон)`);
+      }
+    }
+  };
+
+  const activeVfx = getSummonVfxMeta(form.vfxTheme);
+
+  return (
+    <div className="ud-summons-scope ud-tab-reveal space-y-5 font-serif">
+      {/* Header panel */}
+      <div className="ud-ornate bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h3 className="ud-section-title text-lg sm:text-xl font-bold text-amber-300 tracking-wide flex items-center gap-2.5">
+              <SummonSigilIcon className="w-5 h-5 shrink-0" />
+              <span>Призывы и Питомцы</span>
+            </h3>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+              <span className="tabular-nums">
+                {list.length} {list.length === 1 ? 'существо' : list.length >= 2 && list.length <= 4 ? 'существа' : 'существ'}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>Собственные фамильяры, духи, конструкты и компаньоны</span>
+              <span aria-hidden="true">·</span>
+              <span>Доступны на боевом столе с анимацией появления</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={openCreate}
+            className="px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/70 text-amber-200 text-xs sm:text-sm font-bold flex items-center gap-2 transition-all hover:shadow-lg hover:shadow-amber-500/15 whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4" /> Добавить призыв
+          </button>
+        </div>
+      </div>
+
+      {/* Empty state or Gallery */}
+      {list.length === 0 ? (
+        <div className="ud-ornate bg-slate-900/5 backdrop-blur-xl border border-amber-200/25 rounded-2xl px-6 py-14 text-center flex flex-col items-center gap-4">
+          <div className="relative w-24 h-24 rounded-full bg-slate-950/70 border border-amber-400/35 flex items-center justify-center">
+            <div
+              className="ud-aura-breath absolute inset-0 rounded-full pointer-events-none"
+              style={{
+                background:
+                  'radial-gradient(circle, rgba(245, 198, 96, 0.22) 0%, rgba(245, 198, 96, 0.04) 60%, transparent 75%)'
+              }}
+            />
+            <SummonSigilIcon className="w-9 h-9 text-amber-300/85 relative z-10" />
+          </div>
+          <div className="space-y-1.5 max-w-md">
+            <h4 className="text-base font-bold text-slate-100">
+              Список призывов пока пуст
+            </h4>
+            <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+              Создайте питомца, духа, фамильяра или любое существо: задайте портрет, характеристики, атаки и стиль появления — и призывайте его на боевом столе одним нажатием.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={openCreate}
+            className="mt-1 px-5 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/70 text-amber-200 text-sm font-bold flex items-center gap-2 transition-colors"
+          >
+            <Plus className="w-4 h-4" /> Создать первый призыв
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
+          {list.map((s, idx) => {
+            const vfx = getSummonVfxMeta(s.vfxTheme);
+            const burstCount = cardBursts[s.id] || 0;
+            const actions = Array.isArray(s.actions) ? s.actions : [];
+            const initBonusVal = Number(s.initiativeBonus) || 0;
+            const initText = initBonusVal >= 0 ? `+${initBonusVal}` : String(initBonusVal);
+
+            return (
+              <div
+                key={s.id}
+                style={{ animationDelay: `${Math.min(idx * 55, 280)}ms` }}
+                className="ud-card-enter ud-ornate flex flex-col bg-slate-900/5 backdrop-blur-xl border border-amber-200/30 rounded-2xl overflow-hidden transition-colors hover:border-amber-300/55"
+              >
+                {/* Top showcase area */}
+                <div
+                  className="relative px-5 pt-5 pb-4 flex items-center gap-4 border-b border-slate-800/70"
+                  style={{
+                    background: `radial-gradient(ellipse 85% 95% at 18% 50%, ${vfx.hex}24 0%, rgba(15, 23, 42, 0) 70%)`
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => triggerCardBurst(s.id)}
+                    title="Нажмите, чтобы проиграть анимацию появления"
+                    className="relative w-20 h-20 rounded-full bg-slate-950/90 border-2 flex items-center justify-center shrink-0 overflow-visible cursor-pointer transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                    style={{
+                      borderColor: `${vfx.hex}bb`,
+                      boxShadow: `0 0 22px ${vfx.hex}33`
+                    }}
+                  >
+                    <div
+                      className="ud-aura-breath absolute -inset-1 rounded-full pointer-events-none"
+                      style={{
+                        background: `radial-gradient(circle, ${vfx.hex}30 0%, transparent 72%)`
+                      }}
+                    />
+                    <div className="relative w-full h-full rounded-full overflow-hidden flex items-center justify-center z-10">
+                      {s.avatar ? (
+                        <img
+                          src={s.avatar}
+                          alt={s.name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-contain"
+                        />
+                      ) : (
+                        <SummonSigilIcon className="w-8 h-8" style={{ color: vfx.hex }} />
+                      )}
+                    </div>
+                    {burstCount > 0 && (
+                      <SummonVfxOverlay
+                        key={`${s.id}_${s.vfxTheme}_${burstCount}`}
+                        theme={s.vfxTheme}
+                        isSummoning
+                        preview
+                      />
+                    )}
+                  </button>
+
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <h4 className="text-base font-bold text-slate-100 truncate">{s.name}</h4>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-400">
+                      <span style={{ color: vfx.secondary }} className="font-semibold">
+                        {vfx.short}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">
+                        {s.size || 1}×{s.size || 1}
+                      </span>
+                      {s.inInitiative && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="text-amber-300/90">В очереди хода</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Stats strip */}
+                <div className="grid grid-cols-4 divide-x divide-slate-800/70 border-b border-slate-800/70 bg-slate-950/35">
+                  <div className="py-2.5 px-1.5 text-center">
+                    <div className="text-[10px] text-slate-400 flex items-center justify-center gap-1">
+                      <Heart className="w-3 h-3 text-rose-400" /> Хиты
+                    </div>
+                    <div className="font-mono tabular-nums text-sm font-bold text-rose-200 mt-0.5">
+                      {s.hp}
+                    </div>
+                  </div>
+                  <div className="py-2.5 px-1.5 text-center">
+                    <div className="text-[10px] text-slate-400 flex items-center justify-center gap-1">
+                      <Shield className="w-3 h-3 text-sky-400" /> КД
+                    </div>
+                    <div className="font-mono tabular-nums text-sm font-bold text-sky-200 mt-0.5">
+                      {s.ac}
+                    </div>
+                  </div>
+                  <div className="py-2.5 px-1.5 text-center">
+                    <div className="text-[10px] text-slate-400 flex items-center justify-center gap-1">
+                      <Wind className="w-3 h-3 text-emerald-400" /> Скор.
+                    </div>
+                    <div className="font-mono tabular-nums text-sm font-bold text-emerald-200 mt-0.5">
+                      {s.speed || 30}
+                    </div>
+                  </div>
+                  <div className="py-2.5 px-1.5 text-center">
+                    <div className="text-[10px] text-slate-400 flex items-center justify-center gap-1">
+                      <Zap className="w-3 h-3 text-amber-400" /> Иниц.
+                    </div>
+                    <div className="font-mono tabular-nums text-sm font-bold text-amber-200 mt-0.5">
+                      {s.inInitiative ? initText : '—'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Attacks & traits */}
+                <div className="p-4 flex-1 space-y-3">
+                  {actions.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-semibold text-slate-400 flex items-center gap-1.5">
+                        <Swords className="w-3.5 h-3.5 text-amber-400/80" /> Атаки и действия
+                      </div>
+                      <div className="space-y-1">
+                        {actions.map((act) => (
+                          <button
+                            key={act.id}
+                            type="button"
+                            onClick={() => handleRollAttack(s, act)}
+                            disabled={!onRoll}
+                            title={onRoll ? 'Нажмите для броска атаки и урона' : act.name}
+                            className="w-full text-left flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-950/55 border border-slate-800/80 hover:border-amber-400/50 transition-colors text-xs disabled:cursor-default"
+                          >
+                            <span className="font-semibold text-slate-100 truncate">
+                              {act.name}
+                            </span>
+                            <span className="flex items-center gap-2 font-mono tabular-nums shrink-0 text-[11px]">
+                              {act.bonus && <span className="text-amber-300">{act.bonus}</span>}
+                              {act.damage && <span className="text-rose-300">{act.damage}</span>}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {s.traits ? (
+                    <p className="text-xs text-slate-300/90 leading-relaxed whitespace-pre-wrap line-clamp-3">
+                      {s.traits}
+                    </p>
+                  ) : actions.length === 0 ? (
+                    <p className="text-xs text-slate-500 italic">
+                      Атаки и заметки не добавлены.
+                    </p>
+                  ) : null}
+                </div>
+
+                {/* Action bar */}
+                <div className="px-4 py-2.5 border-t border-slate-800/70 bg-slate-950/40 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => triggerCardBurst(s.id)}
+                    className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-amber-200 hover:bg-slate-800/70 flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                  >
+                    <Play className="w-3.5 h-3.5" style={{ color: vfx.hex }} />
+                    <span>Эффект</span>
+                  </button>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleDuplicate(s)}
+                      className="p-2 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800/70 transition-colors"
+                      title="Дублировать"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openEdit(s)}
+                      className="p-2 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-slate-800/70 transition-colors"
+                      title="Изменить"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(s.id, s.name)}
+                      className="p-2 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-rose-950/60 transition-colors"
+                      title="Удалить"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {modalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) setModalOpen(false);
+            }}
+            className="fixed inset-0 z-[9998] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
+          >
+            <div className="w-full max-w-[540px]">
+              <form
+                onSubmit={handleSave}
+                className="ud-ornate relative w-full max-h-[90dvh] flex flex-col bg-slate-950/95 border border-amber-500/40 rounded-2xl shadow-2xl text-slate-100 overflow-hidden"
+              >
+                <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-800 bg-slate-900/75 shrink-0">
+                  <h3 className="text-sm font-bold text-amber-300 flex items-center gap-2">
+                    <SummonSigilIcon className="w-4 h-4" />
+                    {editingId ? 'Редактировать призыв' : 'Новый призыв'}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(false)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                    aria-label="Закрыть"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
+                  {/* Live preview + upload */}
+                  <div className="flex items-center gap-4">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewBurst((k) => k + 1)}
+                      title="Нажмите для повтора анимации"
+                      className="relative w-24 h-24 rounded-full bg-slate-900 border-2 flex items-center justify-center shrink-0 overflow-visible cursor-pointer"
+                      style={{ borderColor: activeVfx.hex, boxShadow: `0 0 22px ${activeVfx.hex}33` }}
+                    >
+                      <div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
+                        {form.avatar ? (
+                          <img
+                            src={form.avatar}
+                            alt={form.name}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-contain"
+                          />
+                        ) : (
+                          <SummonSigilIcon className="w-8 h-8" style={{ color: activeVfx.hex }} />
+                        )}
+                      </div>
+                      <SummonVfxOverlay
+                        key={`${form.vfxTheme}_${previewBurst}`}
+                        theme={form.vfxTheme}
+                        isSummoning={previewBurst > 0}
+                        preview
+                      />
+                    </button>
+
+                    <div className="flex-1 space-y-2 min-w-0">
+                      <input
+                        type="text"
+                        required
+                        maxLength={40}
+                        value={form.name}
+                        onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+                        placeholder="Имя существа (напр. Теневой волк)"
+                        className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+                      />
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <label className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5 cursor-pointer transition-colors">
+                          <Upload className="w-3.5 h-3.5 text-amber-300" />
+                          <span>{form.avatar ? 'Сменить портрет' : 'Загрузить портрет'}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleUploadAvatar}
+                            className="hidden"
+                          />
+                        </label>
+                        {form.avatar && (
+                          <button
+                            type="button"
+                            onClick={() => setForm((p) => ({ ...p, avatar: '' }))}
+                            className="text-xs text-rose-300 hover:text-rose-200"
+                          >
+                            Убрать
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* VFX style */}
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-semibold text-slate-400">
+                      Эффект появления
+                    </div>
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {SUMMON_VFX_THEMES.map((v) => {
+                        const active = form.vfxTheme === v.id;
+                        return (
+                          <button
+                            key={v.id}
+                            type="button"
+                            onClick={() => {
+                              setForm((p) => ({ ...p, vfxTheme: v.id }));
+                              setPreviewBurst((k) => k + 1);
+                            }}
+                            title={v.label}
+                            className={`py-2 px-1 rounded-xl border flex flex-col items-center gap-1.5 transition-all ${
+                              active
+                                ? 'bg-slate-900 text-white'
+                                : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                            }`}
+                            style={
+                              active
+                                ? { borderColor: v.hex, boxShadow: `0 0 12px ${v.hex}33` }
+                                : undefined
+                            }
+                          >
+                            <span
+                              className="w-4 h-4 rounded-full"
+                              style={{
+                                backgroundColor: v.hex,
+                                boxShadow: `0 0 10px ${v.hex}aa`
+                              }}
+                            />
+                            <span className="text-[11px] font-bold">{v.short}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Numeric stats */}
+                  <div className="grid grid-cols-5 gap-2">
+                    <div>
+                      <label className="text-[11px] font-semibold text-slate-400 block mb-1">Хиты</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={999}
+                        value={form.hp}
+                        onChange={(e) => setForm((p) => ({ ...p, hp: e.target.value }))}
+                        className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono tabular-nums text-xs text-rose-300 text-center focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-semibold text-slate-400 block mb-1">КД</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={40}
+                        value={form.ac}
+                        onChange={(e) => setForm((p) => ({ ...p, ac: e.target.value }))}
+                        className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono tabular-nums text-xs text-sky-300 text-center focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-semibold text-slate-400 block mb-1">Скор.</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={120}
+                        step={5}
+                        value={form.speed}
+                        onChange={(e) => setForm((p) => ({ ...p, speed: e.target.value }))}
+                        className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono tabular-nums text-xs text-emerald-300 text-center focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-semibold text-slate-400 block mb-1">Иниц. +</label>
+                      <input
+                        type="number"
+                        min={-10}
+                        max={20}
+                        value={form.initiativeBonus}
+                        onChange={(e) => setForm((p) => ({ ...p, initiativeBonus: e.target.value }))}
+                        className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono tabular-nums text-xs text-amber-300 text-center focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-semibold text-slate-400 block mb-1">Размер</label>
+                      <select
+                        value={form.size}
+                        onChange={(e) => setForm((p) => ({ ...p, size: Number(e.target.value) }))}
+                        className="w-full px-1 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono tabular-nums text-xs text-slate-200 focus:outline-none focus:border-amber-400"
+                      >
+                        <option value={1}>1×1</option>
+                        <option value={2}>2×2</option>
+                        <option value={3}>3×3</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Initiative toggle */}
+                  <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={form.inInitiative}
+                      onChange={(e) => setForm((p) => ({ ...p, inInitiative: e.target.checked }))}
+                      className="rounded border-slate-600 bg-slate-900 accent-amber-500"
+                    />
+                    <span>Добавлять в очередь инициативы (бросает 1к20 + бонус при призыве)</span>
+                  </label>
+
+                  {/* Actions */}
+                  <div className="space-y-2">
+                    <div className="text-xs font-semibold text-slate-400">
+                      Атаки и действия
+                    </div>
+                    {(form.actions || []).map((act) => (
+                      <div
+                        key={act.id}
+                        className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-bold text-slate-100">{act.name}</span>{' '}
+                          {act.bonus && <span className="font-mono tabular-nums text-amber-300">{act.bonus}</span>}{' '}
+                          {act.damage && <span className="font-mono tabular-nums text-rose-300">{act.damage}</span>}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setForm((p) => ({
+                              ...p,
+                              actions: p.actions.filter((a) => a.id !== act.id)
+                            }))
+                          }
+                          className="text-slate-500 hover:text-rose-300 p-1"
+                          aria-label="Удалить атаку"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="Название (Укус)"
+                        value={newAction.name}
+                        onChange={(e) => setNewAction((p) => ({ ...p, name: e.target.value }))}
+                        className="sm:col-span-4 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+                      />
+                      <input
+                        type="text"
+                        placeholder="+5"
+                        value={newAction.bonus}
+                        onChange={(e) => setNewAction((p) => ({ ...p, bonus: e.target.value }))}
+                        className="sm:col-span-2 px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono tabular-nums text-xs text-amber-300 focus:outline-none focus:border-amber-400"
+                      />
+                      <input
+                        type="text"
+                        placeholder="2d6+3"
+                        value={newAction.damage}
+                        onChange={(e) => setNewAction((p) => ({ ...p, damage: e.target.value }))}
+                        className="sm:col-span-3 px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono tabular-nums text-xs text-rose-300 focus:outline-none focus:border-amber-400"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddAction}
+                        className="sm:col-span-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-amber-200 transition-colors"
+                      >
+                        Добавить
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Traits */}
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-400">
+                      Особенности и заметки
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={form.traits}
+                      onChange={(e) => setForm((p) => ({ ...p, traits: e.target.value }))}
+                      placeholder="Напр.: Тактика стаи, сопротивление холоду, парение..."
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400 resize-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-slate-800 bg-slate-900/75 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(false)}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white"
+                  >
+                    Отмена
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-200 text-xs font-bold transition-colors"
+                  >
+                    Сохранить
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+}

@@ -1,10 +1,26 @@
 import { useState, useMemo } from 'react';
 import { collection, doc, updateDoc, deleteDoc, addDoc } from 'firebase/firestore';
-import { X, Skull, Edit3, Plus, Trash2, Upload, Search } from 'lucide-react';
+import { X, Skull, Edit3, Plus, Trash2, Upload, Search, Crown, Wand2 } from 'lucide-react';
 import { db, appId } from '../firebase.js';
 import { ABILITIES } from '../constants/dnd.js';
 import { compressImageFile, getModifier, formatMod, createUniqueId, getNowTimestamp } from '../utils/dndHelpers.js';
 import DiceFormulaText from './DiceFormulaText.jsx';
+import { MonsterLegendaryActionsEditor, MonsterSpellsEditor } from './BestiaryExtrasEditor.jsx';
+
+const EMPTY_SPELLCASTING = {
+  enabled: false,
+  ability: 'int',
+  saveDc: 13,
+  attackBonus: '+5',
+  slots: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0 },
+  note: ''
+};
+
+const SPELL_ABILITY_LABELS = {
+  int: 'Интеллект',
+  wis: 'Мудрость',
+  cha: 'Харизма'
+};
 
 export default function BestiaryTab({
   user,
@@ -40,7 +56,12 @@ export default function BestiaryTab({
     senses: '',
     languages: 'Общий',
     traits: '',
-    actions: [{ id: 'act_1', name: 'Атака оружием', bonus: '+4', damage: '1d6+2', desc: '' }]
+    actions: [{ id: 'act_1', name: 'Атака оружием', bonus: '+4', damage: '1d6+2', desc: '' }],
+    legendaryActionsMax: 0,
+    legendaryActionsNote: '',
+    legendaryActions: [],
+    spellcasting: { ...EMPTY_SPELLCASTING },
+    spells: []
   });
 
   const filteredMonsters = useMemo(() => {
@@ -79,7 +100,12 @@ export default function BestiaryTab({
       senses: '',
       languages: 'Общий',
       traits: '',
-      actions: [{ id: 'act_1', name: 'Атака оружием', bonus: '+4', damage: '1d6+2', desc: '' }]
+      actions: [{ id: 'act_1', name: 'Атака оружием', bonus: '+4', damage: '1d6+2', desc: '' }],
+      legendaryActionsMax: 0,
+      legendaryActionsNote: '',
+      legendaryActions: [],
+      spellcasting: { ...EMPTY_SPELLCASTING, slots: { ...EMPTY_SPELLCASTING.slots } },
+      spells: []
     });
     setIsEditing(true);
   };
@@ -103,7 +129,16 @@ export default function BestiaryTab({
       senses: m.senses || '',
       languages: m.languages || '',
       traits: m.traits || '',
-      actions: Array.isArray(m.actions) ? m.actions : []
+      actions: Array.isArray(m.actions) ? m.actions : [],
+      legendaryActionsMax: Number(m.legendaryActionsMax) || 0,
+      legendaryActionsNote: m.legendaryActionsNote || '',
+      legendaryActions: Array.isArray(m.legendaryActions) ? m.legendaryActions : [],
+      spellcasting: {
+        ...EMPTY_SPELLCASTING,
+        ...(m.spellcasting || {}),
+        slots: { ...EMPTY_SPELLCASTING.slots, ...(m.spellcasting?.slots || {}) }
+      },
+      spells: Array.isArray(m.spells) ? m.spells : []
     });
     setIsEditing(true);
   };
@@ -228,7 +263,9 @@ export default function BestiaryTab({
                   <div className="flex-1 min-w-0">
                     <div className="font-bold text-sm truncate">{m.name}</div>
                     <div className="text-[11px] text-slate-400 truncate">
-                      {m.size} {m.creatureType} • ПО {m.cr || '1/4'}
+                      {m.size} {m.creatureType} · ПО {m.cr || '1/4'}
+                      {Number(m.legendaryActionsMax) > 0 && ' · лег.'}
+                      {Array.isArray(m.spells) && m.spells.length > 0 && ' · магия'}
                     </div>
                   </div>
                   <div className="text-right font-mono text-[11px] shrink-0">
@@ -574,6 +611,22 @@ export default function BestiaryTab({
               />
             </div>
 
+            <MonsterLegendaryActionsEditor
+              maxCount={form.legendaryActionsMax}
+              note={form.legendaryActionsNote}
+              actions={form.legendaryActions}
+              onChangeMaxCount={(val) => setForm((p) => ({ ...p, legendaryActionsMax: val }))}
+              onChangeNote={(val) => setForm((p) => ({ ...p, legendaryActionsNote: val }))}
+              onChangeActions={(next) => setForm((p) => ({ ...p, legendaryActions: next }))}
+            />
+
+            <MonsterSpellsEditor
+              spellcasting={form.spellcasting}
+              spells={form.spells}
+              onChangeSpellcasting={(next) => setForm((p) => ({ ...p, spellcasting: next }))}
+              onChangeSpells={(next) => setForm((p) => ({ ...p, spells: next }))}
+            />
+
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
@@ -783,6 +836,185 @@ export default function BestiaryTab({
                 </div>
               )}
             </div>
+
+            {Number(selectedMonster.legendaryActionsMax) > 0 && (
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/35 pb-1">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                    <Crown className="w-3.5 h-3.5" /> Легендарные действия
+                  </h4>
+                  <span className="font-mono text-[11px] text-amber-300">
+                    {selectedMonster.legendaryActionsMax} за раунд
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  {selectedMonster.legendaryActionsNote ||
+                    `Существо может совершить ${selectedMonster.legendaryActionsMax} легендарных действия, выбирая из вариантов ниже. За один раз можно использовать только одно легендарное действие, и только в конце хода другого существа. Потраченные легендарные действия восстанавливаются в начале хода этого существа.`}
+                </p>
+                {(selectedMonster.legendaryActions || []).length > 0 && (
+                  <div className="space-y-2">
+                    {selectedMonster.legendaryActions.map((act) => (
+                      <div
+                        key={act.id}
+                        className="bg-slate-950 border border-amber-500/30 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                      >
+                        <div className="space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-bold text-amber-200">{act.name}</span>
+                            <span className="text-[11px] font-mono text-amber-400/85">
+                              ({act.cost || 1} {Number(act.cost) === 1 ? 'действие' : 'действия'})
+                            </span>
+                          </div>
+                          {act.desc && (
+                            <p className="text-xs text-slate-400">
+                              <DiceFormulaText
+                                text={act.desc}
+                                onRoll={onRoll}
+                                rollLabel={`${selectedMonster.name}: ${act.name}`}
+                              />
+                            </p>
+                          )}
+                        </div>
+                        {(act.bonus || act.damage) && (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {act.bonus && (
+                              <button
+                                onClick={() =>
+                                  onRoll(
+                                    `${selectedMonster.name}: ${act.name} (Попадание)`,
+                                    `1d20${String(act.bonus).startsWith('+') || String(act.bonus).startsWith('-') ? act.bonus : `+${act.bonus}`}`
+                                  )
+                                }
+                                className="px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 font-mono text-xs font-bold transition-colors"
+                              >
+                                Попадание {act.bonus}
+                              </button>
+                            )}
+                            {act.damage && (
+                              <button
+                                onClick={() =>
+                                  onRoll(`${selectedMonster.name}: ${act.name} (Урон)`, act.damage)
+                                }
+                                className="px-3 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 hover:bg-rose-500/30 font-mono text-xs font-bold transition-colors"
+                              >
+                                Урон {act.damage}
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {Array.isArray(selectedMonster.spells) && selectedMonster.spells.length > 0 && (() => {
+              const sc = selectedMonster.spellcasting || EMPTY_SPELLCASTING;
+              const activeSlots = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+                .map((lvl) => ({ lvl, max: Number(sc.slots?.[lvl]) || 0 }))
+                .filter((x) => x.max > 0);
+              return (
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-purple-500/35 pb-1">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-purple-300 flex items-center gap-1.5">
+                      <Wand2 className="w-3.5 h-3.5" /> Заклинания
+                    </h4>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300 font-mono">
+                      <span>{SPELL_ABILITY_LABELS[sc.ability] || 'Интеллект'}</span>
+                      <span>·</span>
+                      <span className="text-purple-200 font-bold">Сл {sc.saveDc ?? 13}</span>
+                      {sc.attackBonus && (
+                        <>
+                          <span>·</span>
+                          <span className="text-amber-300 font-bold">Атака {sc.attackBonus}</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {activeSlots.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                      <span className="font-semibold">Ячейки:</span>
+                      {activeSlots.map((s) => (
+                        <span key={s.lvl} className="font-mono text-purple-200">
+                          {s.lvl} кр.: {s.max}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="space-y-2">
+                    {selectedMonster.spells.map((sp) => (
+                      <div
+                        key={sp.id}
+                        className="bg-slate-950 border border-purple-500/25 rounded-xl p-3 space-y-1.5"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-sm font-bold text-slate-100">{sp.name}</span>
+                              <span className="text-[11px] text-slate-400">
+                                · {Number(sp.level) === 0 ? 'Заговор' : `${sp.level} круг`}
+                                {sp.school ? ` · ${sp.school}` : ''}
+                                {sp.usageType === 'atWill'
+                                  ? ' · неогр.'
+                                  : sp.usageType === 'perDay'
+                                  ? ` · ${sp.usesPerDay || 1}/д.`
+                                  : ''}
+                              </span>
+                            </div>
+                            {(sp.castingTime || sp.range || sp.duration) && (
+                              <div className="text-[11px] text-slate-500 mt-0.5">
+                                {[sp.castingTime, sp.range, sp.duration].filter(Boolean).join(' · ')}
+                              </div>
+                            )}
+                          </div>
+
+                          {(sp.attackBonus || sp.damage) && (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {sp.attackBonus && (
+                                <button
+                                  onClick={() =>
+                                    onRoll(
+                                      `${selectedMonster.name}: ${sp.name} (Атака)`,
+                                      `1d20${String(sp.attackBonus).startsWith('+') || String(sp.attackBonus).startsWith('-') ? sp.attackBonus : `+${sp.attackBonus}`}`
+                                    )
+                                  }
+                                  className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 font-mono text-xs font-bold transition-colors"
+                                >
+                                  Атака {sp.attackBonus}
+                                </button>
+                              )}
+                              {sp.damage && (
+                                <button
+                                  onClick={() =>
+                                    onRoll(`${selectedMonster.name}: ${sp.name} (Урон)`, sp.damage)
+                                  }
+                                  className="px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 hover:bg-rose-500/30 font-mono text-xs font-bold transition-colors"
+                                >
+                                  Урон {sp.damage}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {sp.description && (
+                          <p className="text-xs text-slate-400 leading-relaxed whitespace-pre-line">
+                            <DiceFormulaText
+                              text={sp.description}
+                              onRoll={onRoll}
+                              rollLabel={`${selectedMonster.name}: ${sp.name}`}
+                            />
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         ) : (
           <div className="bg-slate-900/50 border border-dashed border-slate-800 rounded-2xl p-16 text-center space-y-2">
