@@ -14,7 +14,8 @@ import {
   Swords,
   Wind
 } from 'lucide-react';
-import { compressImageFile, createUniqueId } from '../utils/dndHelpers.js';
+import { createUniqueId } from '../utils/dndHelpers.js';
+import { uploadMediaImage } from '../utils/mediaStorage.js';
 import { SUMMON_VFX_THEMES, getSummonVfxMeta } from '../constants/summonVfx.js';
 import SummonVfxOverlay from './SummonVfxOverlay.jsx';
 import { SummonSigilIcon } from './FantasyIcons.jsx';
@@ -104,12 +105,18 @@ export default function CharacterSummonsSection({
 
   const handleUploadAvatar = async (e) => {
     const file = e.target.files?.[0];
-    if (!file || !file.type?.startsWith('image/')) return;
+    if (!file) return;
     try {
-      const dataUrl = await compressImageFile(file, 512, 0.85);
-      setForm((prev) => ({ ...prev, avatar: dataUrl }));
-    } catch {
-      showToast?.('Не удалось загрузить изображение');
+      const { url } = await uploadMediaImage(file, {
+        folder: 'summon',
+        maxDim: 512,
+        quality: 0.84,
+        maxMb: 5
+      });
+      setForm((prev) => ({ ...prev, avatar: url }));
+      showToast?.('Портрет призыва загружен!');
+    } catch (err) {
+      showToast?.(err?.message || 'Не удалось загрузить изображение');
     }
     e.target.value = '';
   };

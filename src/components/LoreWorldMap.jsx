@@ -34,7 +34,8 @@ import {
   ZoomIn,
   ZoomOut
 } from 'lucide-react';
-import { compressImageFile, createUniqueId } from '../utils/dndHelpers.js';
+import { createUniqueId } from '../utils/dndHelpers.js';
+import { uploadMediaImage } from '../utils/mediaStorage.js';
 
 const MAP_PIN_ICONS = [
   { id: 'pin', label: 'Метка', Icon: MapPin },
@@ -228,13 +229,22 @@ export default function LoreWorldMap({
     if (!file || !onUpdateWorldMap) return;
     setSavingMap(true);
     try {
-      const dataUrl = await compressImageFile(file, 1600, 0.84);
-      await onUpdateWorldMap({ worldMapImage: dataUrl });
+      const { url, storedIn } = await uploadMediaImage(file, {
+        folder: 'world',
+        maxDim: 1600,
+        quality: 0.84,
+        maxMb: 10
+      });
+      await onUpdateWorldMap({ worldMapImage: url });
       setZoom(1);
       setPan({ x: 0, y: 0 });
-      showToast?.('Карта мира загружена!');
-    } catch {
-      showToast?.('Не удалось загрузить изображение карты.');
+      showToast?.(
+        storedIn === 'storage'
+          ? 'Карта мира загружена в облачное хранилище!'
+          : 'Карта мира сжата и загружена!'
+      );
+    } catch (err) {
+      showToast?.(err?.message || 'Не удалось загрузить изображение карты.');
     } finally {
       setSavingMap(false);
     }

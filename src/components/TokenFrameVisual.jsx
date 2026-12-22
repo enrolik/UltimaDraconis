@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, memo } from 'react';
 import { EyeOff, Skull } from 'lucide-react';
 
 const BUILTIN_PNG_FRAMES = {
@@ -39,7 +39,7 @@ const BUILTIN_PNG_FRAMES = {
   }
 };
 
-export function TokenOrnateOverlay({
+export const TokenOrnateOverlay = memo(function TokenOrnateOverlay({
   frameId = 'default',
   customFrameUrl = '',
   accentColor = '#38bdf8',
@@ -66,6 +66,8 @@ export function TokenOrnateOverlay({
       <img
         src={builtinPng.src}
         alt=""
+        loading="lazy"
+        decoding="async"
         draggable={false}
         style={centeredStyle(pct)}
         className="absolute left-1/2 top-1/2 max-w-none object-contain pointer-events-none select-none z-10"
@@ -79,6 +81,8 @@ export function TokenOrnateOverlay({
       <img
         src={customFrameUrl}
         alt=""
+        loading="lazy"
+        decoding="async"
         draggable={false}
         style={centeredStyle(pct)}
         className="absolute left-1/2 top-1/2 max-w-none object-contain pointer-events-none select-none z-10"
@@ -381,9 +385,9 @@ export function TokenOrnateOverlay({
   }
 
   return null;
-}
+});
 
-export default function TokenFrameVisual({
+function TokenFrameVisual({
   avatar = '',
   name = '',
   color = '#38bdf8',
@@ -444,6 +448,8 @@ export default function TokenFrameVisual({
           <img
             src={avatar}
             alt={name}
+            loading="lazy"
+            decoding="async"
             draggable={false}
             style={{
               transform: `translate(${Number(imageX) || 0}%, ${Number(imageY) || 0}%) scale(${
@@ -526,3 +532,5 @@ export default function TokenFrameVisual({
     </div>
   );
 }
+
+export default memo(TokenFrameVisual);

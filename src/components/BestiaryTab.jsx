@@ -11,8 +11,9 @@ import {
 import { db, appId } from '../firebase.js';
 import { ABILITIES } from '../constants/dnd.js';
 import {
-  compressImageFile, getModifier, formatMod, createUniqueId, getNowTimestamp
+  getModifier, formatMod, createUniqueId, getNowTimestamp
 } from '../utils/dndHelpers.js';
+import { uploadMediaImage } from '../utils/mediaStorage.js';
 import DiceFormulaText from './DiceFormulaText.jsx';
 import { MonsterLegendaryActionsEditor, MonsterSpellsEditor } from './BestiaryExtrasEditor.jsx';
 import { FantasySelect, FantasyNumberInput } from './FantasyControls.jsx';
@@ -611,12 +612,23 @@ export default function BestiaryTab({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const dataUrl = await compressImageFile(file, 360, 0.82);
-      setForm((prev) => ({ ...prev, avatar: dataUrl }));
-      showToast('Портрет существа загружен!');
-    } catch {
-      showToast('Не удалось обработать изображение.');
+      const { url, storedIn } = await uploadMediaImage(file, {
+        folder: 'bestiary',
+        ownerId: ownerUid,
+        maxDim: 480,
+        quality: 0.82,
+        maxMb: 5
+      });
+      setForm((prev) => ({ ...prev, avatar: url }));
+      showToast(
+        storedIn === 'storage'
+          ? 'Портрет существа загружен в облачное хранилище!'
+          : 'Портрет существа сжат и загружен!'
+      );
+    } catch (err) {
+      showToast(err?.message || 'Не удалось обработать изображение.');
     }
+    e.target.value = '';
   };
 
   const handleSaveMonster = async (e) => {

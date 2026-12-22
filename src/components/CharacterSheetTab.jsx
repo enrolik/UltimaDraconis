@@ -11,10 +11,11 @@ import {
   EXHAUSTION_LEVELS, TOKEN_BORDER_COLORS, TOKEN_FRAMES
 } from '../constants/dnd.js';
 import {
-  compressImageFile, getModifier, formatMod, getProficiencyBonus,
+  getModifier, formatMod, getProficiencyBonus,
   DND_XP_THRESHOLDS, getLevelFromXp, getXpProgressInfo,
   createUniqueId, rollSingleDie
 } from '../utils/dndHelpers.js';
+import { uploadMediaImage } from '../utils/mediaStorage.js';
 import RichCharacterTextBlock from './RichCharacterTextBlock.jsx';
 import TokenFrameVisual from './TokenFrameVisual.jsx';
 import AttacksCombatPanel from './AttacksCombatPanel.jsx';
@@ -761,13 +762,19 @@ export default function CharacterSheetTab({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const dataUrl = await compressImageFile(file, 512, 0.82);
+      const { url, storedIn } = await uploadMediaImage(file, {
+        folder: 'avatar',
+        ownerId: activeChar?.id || '',
+        maxDim: 512,
+        quality: 0.84,
+        maxMb: 5
+      });
       heroImageDraftRef.current = null;
       setHeroImageDraft(null);
       portraitDraftRef.current = null;
       setPortraitDraft(null);
       await onUpdateChar({
-        avatar: dataUrl,
+        avatar: url,
         tokenImageScale: 1,
         tokenImageX: 0,
         tokenImageY: 0,
@@ -777,9 +784,13 @@ export default function CharacterSheetTab({
         portraitImageY: 0,
         portraitImageFit: 'contain'
       });
-      showToast('Изображение загружено без обрезки! Настройте положение токена и портрета.');
-    } catch {
-      showToast('Не удалось загрузить изображение.');
+      showToast(
+        storedIn === 'storage'
+          ? 'Изображение загружено в облачное хранилище!'
+          : 'Изображение сжато и загружено без обрезки!'
+      );
+    } catch (err) {
+      showToast(err?.message || 'Не удалось загрузить изображение.');
     }
     e.target.value = '';
   };
@@ -788,11 +799,18 @@ export default function CharacterSheetTab({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const dataUrl = await compressImageFile(file, 256, 0.9, true);
-      await onUpdateChar({ tokenFrame: 'custom', tokenCustomFrame: dataUrl });
+      const { url } = await uploadMediaImage(file, {
+        folder: 'frame',
+        ownerId: activeChar?.id || '',
+        maxDim: 256,
+        quality: 0.9,
+        preserveAlpha: true,
+        maxMb: 3
+      });
+      await onUpdateChar({ tokenFrame: 'custom', tokenCustomFrame: url });
       showToast('Своя рамка PNG загружена!');
-    } catch {
-      showToast('Не удалось загрузить рамку.');
+    } catch (err) {
+      showToast(err?.message || 'Не удалось загрузить рамку.');
     }
     e.target.value = '';
   };
@@ -801,18 +819,28 @@ export default function CharacterSheetTab({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const dataUrl = await compressImageFile(file, 1200, 0.78);
+      const { url, storedIn } = await uploadMediaImage(file, {
+        folder: 'banner',
+        ownerId: activeChar?.id || '',
+        maxDim: 1200,
+        quality: 0.8,
+        maxMb: 8
+      });
       headerBgDraftRef.current = null;
       setHeaderBgDraft(null);
       await onUpdateChar({
-        headerBgImage: dataUrl,
+        headerBgImage: url,
         headerBgScale: 1,
         headerBgX: 0,
         headerBgY: 0
       });
-      showToast('Задний фон шапки обновлён!');
-    } catch {
-      showToast('Не удалось загрузить задний фон.');
+      showToast(
+        storedIn === 'storage'
+          ? 'Задний фон шапки загружен в облачное хранилище!'
+          : 'Задний фон шапки сжат и обновлён!'
+      );
+    } catch (err) {
+      showToast(err?.message || 'Не удалось загрузить задний фон.');
     }
     e.target.value = '';
   };

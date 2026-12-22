@@ -25,7 +25,7 @@ import {
   ATLAS_ENTRY_ICONS,
   getAtlasEntryIconComponent
 } from '../constants/atlasIcons.js';
-import { compressImageFile } from '../utils/dndHelpers.js';
+import { uploadMediaImage } from '../utils/mediaStorage.js';
 
 // Детерминированный псевдослучайный сдвиг по ID записи, чтобы стартовые позиции не скакали
 function hashIdToUnit(str, salt = 0) {
@@ -214,11 +214,20 @@ export default function LoreAtlasCanvas({
     if (!file) return;
     e.target.value = '';
     try {
-      const dataUrl = await compressImageFile(file, 1400, 0.82);
-      await commitBgImmediate({ image: dataUrl });
-      showToast?.('Фон атласа загружен!');
-    } catch {
-      showToast?.('Не удалось обработать изображение фона.');
+      const { url, storedIn } = await uploadMediaImage(file, {
+        folder: 'atlas',
+        maxDim: 1400,
+        quality: 0.82,
+        maxMb: 10
+      });
+      await commitBgImmediate({ image: url });
+      showToast?.(
+        storedIn === 'storage'
+          ? 'Фон атласа загружен в облачное хранилище!'
+          : 'Фон атласа сжат и загружен!'
+      );
+    } catch (err) {
+      showToast?.(err?.message || 'Не удалось обработать изображение фона.');
     }
   };
 

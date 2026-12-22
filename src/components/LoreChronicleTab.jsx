@@ -17,8 +17,9 @@ import {
   getAtlasEntryIconComponent
 } from '../constants/atlasIcons.js';
 import {
-  compressImageFile, getModifier, formatMod, getProficiencyBonus, generateCode, getNowTimestamp
+  getModifier, formatMod, getProficiencyBonus, generateCode, getNowTimestamp
 } from '../utils/dndHelpers.js';
+import { uploadMediaImage } from '../utils/mediaStorage.js';
 import LoreAtlasCanvas, { AtlasShapePreviewIcon } from './LoreAtlasCanvas.jsx';
 import LoreWorldMap from './LoreWorldMap.jsx';
 import DiceFormulaText from './DiceFormulaText.jsx';
@@ -471,12 +472,23 @@ export default function LoreChronicleTab({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const dataUrl = await compressImageFile(file, 480, 0.8);
-      setFormState((prev) => ({ ...prev, image: dataUrl }));
-      showToast('Изображение загружено!');
-    } catch {
-      showToast('Не удалось обработать изображение.');
+      const { url, storedIn } = await uploadMediaImage(file, {
+        folder: 'lore',
+        ownerId: user?.uid || '',
+        maxDim: 640,
+        quality: 0.82,
+        maxMb: 5
+      });
+      setFormState((prev) => ({ ...prev, image: url }));
+      showToast(
+        storedIn === 'storage'
+          ? 'Изображение загружено в облачное хранилище!'
+          : 'Изображение сжато и загружено!'
+      );
+    } catch (err) {
+      showToast(err?.message || 'Не удалось обработать изображение.');
     }
+    e.target.value = '';
   };
 
   const handleSaveEntry = async (e) => {
