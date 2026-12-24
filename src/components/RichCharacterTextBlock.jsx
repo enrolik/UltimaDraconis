@@ -434,6 +434,7 @@ export default function RichCharacterTextBlock({
   onChange,
   placeholder,
   minHeight = 140,
+  fillHeight = false,
   onRoll,
   rollLabel = 'Бросок из описания'
 }) {
@@ -653,7 +654,10 @@ export default function RichCharacterTextBlock({
     }`;
 
   return (
-    <div ref={containerRef} className="relative group">
+    <div
+      ref={containerRef}
+      className={fillHeight ? 'relative group flex-1 min-h-0 flex flex-col' : 'relative group'}
+    >
       {interactiveReadMode && !isEditing ? (
         <div
           key="readonly"
@@ -669,9 +673,11 @@ export default function RichCharacterTextBlock({
               handleEnterEdit(null);
             }
           }}
-          style={{ minHeight: `${minHeight}px` }}
+          style={{ minHeight: fillHeight ? 0 : `${minHeight}px` }}
           title="Нажмите на текст для редактирования или на формулу костей для броска"
-          className="ud-rich-surface relative w-full p-3.5 pr-9 rounded-xl bg-slate-950 border border-slate-800 hover:border-slate-700 text-sm text-slate-200 leading-relaxed whitespace-pre-wrap break-words cursor-text transition-colors"
+          className={`ud-rich-surface relative w-full p-3.5 pr-9 rounded-xl bg-slate-950 border border-slate-800 hover:border-slate-700 text-sm text-slate-200 leading-relaxed whitespace-pre-wrap break-words cursor-text transition-colors ${
+            fillHeight ? 'flex-1 min-h-0 overflow-y-auto' : ''
+          }`}
         >
           <span className="ud-rich-edit-badge absolute top-2.5 right-2.5 p-1 rounded-lg bg-slate-900/90 border border-slate-800 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
             <Edit3 className="w-3.5 h-3.5" />
@@ -684,11 +690,15 @@ export default function RichCharacterTextBlock({
           />
         </div>
       ) : (
-        <div className="ud-rich-editor-shell rounded-xl bg-slate-950 border border-slate-800 focus-within:border-amber-500/80 transition-colors overflow-visible">
+        <div
+          className={`ud-rich-editor-shell rounded-xl bg-slate-950 border border-slate-800 focus-within:border-amber-500/80 transition-colors overflow-visible ${
+            fillHeight ? 'flex-1 min-h-0 flex flex-col' : ''
+          }`}
+        >
           {/* Fixed Top Formatting Toolbar */}
           <div
             onMouseDown={(e) => e.preventDefault()}
-            className="ud-rich-topbar flex flex-wrap items-center gap-0.5 px-2 py-1.5 border-b border-slate-800/90 bg-slate-900/75 rounded-t-xl select-none"
+            className="ud-rich-topbar shrink-0 flex flex-wrap items-center gap-0.5 px-2 py-1.5 border-b border-slate-800/90 bg-slate-900/75 rounded-t-xl select-none"
           >
             {/* Basic styles */}
             <button
@@ -949,8 +959,10 @@ export default function RichCharacterTextBlock({
                 }
               }, 160);
             }}
-            style={{ minHeight: `${minHeight}px` }}
-            className="ud-rich-surface ud-rich-editable w-full p-3.5 rounded-b-xl bg-transparent text-sm text-slate-200 leading-relaxed focus:outline-none whitespace-pre-wrap break-words empty:before:content-[attr(data-placeholder)] empty:before:text-slate-500 empty:before:pointer-events-none"
+            style={{ minHeight: fillHeight ? 0 : `${minHeight}px` }}
+            className={`ud-rich-surface ud-rich-editable w-full p-3.5 rounded-b-xl bg-transparent text-sm text-slate-200 leading-relaxed focus:outline-none whitespace-pre-wrap break-words empty:before:content-[attr(data-placeholder)] empty:before:text-slate-500 empty:before:pointer-events-none ${
+              fillHeight ? 'flex-1 min-h-0 overflow-y-auto' : ''
+            }`}
           />
         </div>
       )}

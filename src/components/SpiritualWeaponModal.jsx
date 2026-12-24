@@ -61,9 +61,9 @@ export default function SpiritualWeaponModal({
       className="fixed inset-0 z-[9998] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
     >
       <div className="w-full max-w-[460px]">
-        <div className="ud-ornate relative w-full max-h-[90dvh] flex flex-col bg-slate-950/95 border border-amber-500/40 rounded-2xl shadow-[0_28px_80px_rgba(0,0,0,0.88)] text-slate-100 overflow-hidden">
+        <div className="ud-ornate ud-modal-polish relative w-full max-h-[90dvh] flex flex-col bg-slate-950/95 border border-amber-500/40 rounded-2xl shadow-[0_28px_80px_rgba(0,0,0,0.88)] text-slate-100 overflow-hidden">
           {/* Header */}
-          <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-800/90 bg-slate-900/75 shrink-0">
+          <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-amber-500/20 bg-slate-900/50 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
               <Sparkles className="w-4 h-4 shrink-0" style={{ color: selectedColorMeta.hex }} />
               <div className="min-w-0">
@@ -78,7 +78,7 @@ export default function SpiritualWeaponModal({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors"
+              className="ud-modal-close p-1.5 shrink-0"
               title="Закрыть"
             >
               <X className="w-4 h-4" />

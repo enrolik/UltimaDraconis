@@ -23,6 +23,8 @@ import {
 import {
   ATLAS_ARCHIVE_IMAGE_ICON_ID,
   ATLAS_ENTRY_ICONS,
+  LORE_CATEGORIES,
+  getLoreCategoryMeta,
   getAtlasEntryIconComponent
 } from '../constants/atlasIcons.js';
 import { uploadMediaImage } from '../utils/mediaStorage.js';
@@ -252,10 +254,20 @@ export default function LoreAtlasCanvas({
             id: pairKey,
             a: source.id,
             b: lnk.targetId,
-            label: lnk.label || ''
+            label: lnk.label || '',
+            edgeStyle: lnk.edgeStyle || '',
+            edgeColor: lnk.edgeColor || ''
           });
-        } else if (!existing.label && lnk.label) {
-          existing.label = lnk.label;
+        } else {
+          if (!existing.label && lnk.label) {
+            existing.label = lnk.label;
+          }
+          if (!existing.edgeStyle && lnk.edgeStyle) {
+            existing.edgeStyle = lnk.edgeStyle;
+          }
+          if (!existing.edgeColor && lnk.edgeColor) {
+            existing.edgeColor = lnk.edgeColor;
+          }
         }
       });
     });
@@ -827,33 +839,42 @@ export default function LoreAtlasCanvas({
               </filter>
             </defs>
 
-            {edgeGeometries.map((edge) => (
-              <g key={edge.id} style={{ opacity: edge.isDimmed ? 0.35 : 1 }}>
-                {/* Мягкое внешнее свечение линии */}
-                <path
-                  d={edge.pathD}
-                  fill="none"
-                  stroke={edge.isHighlighted ? edgeColorObj.highlight : edgeColorObj.glow}
-                  strokeWidth={edge.isHighlighted ? 7.5 : 4.8}
-                  strokeOpacity={edge.isHighlighted ? 0.38 : 0.18}
-                  strokeDasharray={edgeStyleObj.dashArray}
-                  strokeLinecap="round"
-                  vectorEffect="non-scaling-stroke"
-                />
-                {/* Настраиваемая линия связи */}
-                <path
-                  d={edge.pathD}
-                  fill="none"
-                  stroke={edge.isHighlighted ? edgeColorObj.highlight : edgeColorObj.stroke}
-                  strokeWidth={edge.isHighlighted ? 3.5 : 2.3}
-                  strokeOpacity={edge.isHighlighted ? 0.98 : 0.82}
-                  strokeDasharray={edgeStyleObj.dashArray}
-                  strokeLinecap="round"
-                  vectorEffect="non-scaling-stroke"
-                  filter={edge.isHighlighted ? 'url(#atlas-line-glow)' : undefined}
-                />
-              </g>
-            ))}
+            {edgeGeometries.map((edge) => {
+              const resolvedStyle = edge.edgeStyle
+                ? ATLAS_EDGE_STYLES.find((s) => s.id === edge.edgeStyle) || edgeStyleObj
+                : edgeStyleObj;
+              const resolvedColor = edge.edgeColor
+                ? resolveAtlasEdgeColor(edge.edgeColor)
+                : edgeColorObj;
+
+              return (
+                <g key={edge.id} style={{ opacity: edge.isDimmed ? 0.35 : 1 }}>
+                  {/* Мягкое внешнее свечение линии */}
+                  <path
+                    d={edge.pathD}
+                    fill="none"
+                    stroke={edge.isHighlighted ? resolvedColor.highlight : resolvedColor.glow}
+                    strokeWidth={edge.isHighlighted ? 7.5 : 4.8}
+                    strokeOpacity={edge.isHighlighted ? 0.38 : 0.18}
+                    strokeDasharray={resolvedStyle.dashArray}
+                    strokeLinecap="round"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  {/* Настраиваемая линия связи */}
+                  <path
+                    d={edge.pathD}
+                    fill="none"
+                    stroke={edge.isHighlighted ? resolvedColor.highlight : resolvedColor.stroke}
+                    strokeWidth={edge.isHighlighted ? 3.5 : 2.3}
+                    strokeOpacity={edge.isHighlighted ? 0.98 : 0.82}
+                    strokeDasharray={resolvedStyle.dashArray}
+                    strokeLinecap="round"
+                    vectorEffect="non-scaling-stroke"
+                    filter={edge.isHighlighted ? 'url(#atlas-line-glow)' : undefined}
+                  />
+                </g>
+              );
+            })}
 
             {/* Временная линия при ручном проведении связи к другой записи */}
             {manualLinkState && activeManualLinkSourcePos && (
@@ -922,8 +943,7 @@ export default function LoreAtlasCanvas({
               const pos = livePositions.get(item.id);
               if (!pos) return null;
 
-              const isNpc = item.category === 'npc';
-              const isEvent = item.category === 'event';
+              const catMeta = getLoreCategoryMeta(item.category);
               const degree = degreeMap.get(item.id) || 0;
               const isMajor = Boolean(item.isMain) || degree >= 3;
               const isSelected = selectedEntryId === item.id;
@@ -975,27 +995,13 @@ export default function LoreAtlasCanvas({
                 ? 'rgba(254, 240, 138, 0.42)'
                 : isManualLinkSource || isSelected || isHighlightedNeighbor
                 ? 'rgba(251, 191, 36, 0.36)'
-                : isNpc
-                ? item.isMain
-                  ? 'rgba(56, 189, 248, 0.3)'
-                  : 'rgba(56, 189, 248, 0.22)'
-                : isEvent
-                ? item.isMain
-                  ? 'rgba(251, 191, 36, 0.3)'
-                  : 'rgba(251, 191, 36, 0.22)'
-                : item.isMain
-                ? 'rgba(52, 211, 153, 0.3)'
-                : 'rgba(52, 211, 153, 0.22)';
+                : `rgba(${catMeta.glowRgb}, ${item.isMain ? 0.3 : 0.22})`;
 
               const glowMidColor = isManualLinkTarget
                 ? 'rgba(254, 240, 138, 0.16)'
                 : isManualLinkSource || isSelected || isHighlightedNeighbor
                 ? 'rgba(251, 191, 36, 0.13)'
-                : isNpc
-                ? 'rgba(56, 189, 248, 0.08)'
-                : isEvent
-                ? 'rgba(251, 191, 36, 0.08)'
-                : 'rgba(52, 211, 153, 0.08)';
+                : `rgba(${catMeta.glowRgb}, 0.08)`;
 
               const ringClass = isManualLinkTarget
                 ? 'border-amber-200 ring-4 ring-amber-300/75 shadow-xl shadow-amber-400/50'
@@ -1005,21 +1011,13 @@ export default function LoreAtlasCanvas({
                 ? 'border-amber-400 ring-4 ring-amber-500/35 shadow-xl shadow-amber-500/30'
                 : isHighlightedNeighbor
                 ? 'border-amber-300 ring-2 ring-amber-400/55 shadow-lg shadow-amber-500/25'
-                : isNpc
-                ? 'border-sky-400/80 hover:border-sky-300'
-                : isEvent
-                ? 'border-amber-400/80 hover:border-amber-300'
-                : 'border-emerald-400/80 hover:border-emerald-300';
+                : catMeta.ringClass;
 
               const polyStrokeColor = isManualLinkTarget
                 ? '#fef08a'
                 : isManualLinkSource || isSelected || isHighlightedNeighbor
                 ? '#fbbf24'
-                : isNpc
-                ? '#38bdf8'
-                : isEvent
-                ? '#fbbf24'
-                : '#34d399';
+                : catMeta.strokeHex;
 
               return (
                 <div
@@ -1284,13 +1282,7 @@ export default function LoreAtlasCanvas({
                               />
                             ) : (
                               <NodeFallbackIcon
-                                className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} ${
-                                  isNpc
-                                    ? 'text-sky-400'
-                                    : isEvent
-                                    ? 'text-amber-400'
-                                    : 'text-emerald-400'
-                                }`}
+                                className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} ${catMeta.textClass}`}
                               />
                             )}
                           </div>
@@ -1334,13 +1326,7 @@ export default function LoreAtlasCanvas({
                             />
                           ) : (
                             <NodeFallbackIcon
-                              className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} ${
-                                isNpc
-                                  ? 'text-sky-400'
-                                  : isEvent
-                                  ? 'text-amber-400'
-                                  : 'text-emerald-400'
-                              }`}
+                              className={`${isMajor ? 'w-7 h-7' : 'w-5 h-5'} ${catMeta.textClass}`}
                             />
                           )}
                         </div>
@@ -1436,24 +1422,12 @@ export default function LoreAtlasCanvas({
                 dotClass: 'bg-gradient-to-br from-sky-400 via-amber-400 to-emerald-400',
                 activeTextClass: 'text-white'
               },
-              {
-                id: 'npc',
-                label: 'NPC',
-                dotClass: 'bg-sky-400',
-                activeTextClass: 'text-sky-300'
-              },
-              {
-                id: 'event',
-                label: 'События',
-                dotClass: 'bg-amber-400',
-                activeTextClass: 'text-amber-300'
-              },
-              {
-                id: 'location',
-                label: 'Локации',
-                dotClass: 'bg-emerald-400',
-                activeTextClass: 'text-emerald-300'
-              },
+              ...LORE_CATEGORIES.map((c) => ({
+                id: c.id,
+                label: c.pluralLabel,
+                dotClass: c.dotClass,
+                activeTextClass: c.activeTextClass
+              })),
               {
                 id: 'main',
                 label: 'Главные записи',

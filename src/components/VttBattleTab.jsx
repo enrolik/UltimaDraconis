@@ -8,10 +8,11 @@ import {
   Skull, Sword, Crown, Check, Trash2, Eye,
   Users, UserPlus, EyeOff, Move, Ruler, Pencil, Circle, Triangle, Minus,
   Square, Grid, ZoomOut, ZoomIn, RotateCcw, SkipForward, MessageSquare, Settings, Crosshair,
-  SlidersHorizontal, Hand, Send, Plus,
-  Shield, FlaskConical, ArrowDownToLine, Sparkles, Ghost, CircleDot
+  SlidersHorizontal, Hand, Send, Plus, Undo2, Eraser,
+  Shield, FlaskConical, ArrowDownToLine, Sparkles, Ghost, CircleDot, Copy
 } from 'lucide-react';
 import { db, appId } from '../firebase.js';
+import { useI18n } from '../i18n/useI18n.js';
 import {
   AOE_COLORS,
   TOKEN_BORDER_COLORS,
@@ -43,6 +44,13 @@ import {
 } from '../constants/spiritualWeapon.js';
 import SpiritualWeaponModal from './SpiritualWeaponModal.jsx';
 import SummonVfxOverlay from './SummonVfxOverlay.jsx';
+import BossEntranceOverlay from './BossEntranceOverlay.jsx';
+import {
+  BOSS_ENTRANCE_DURATION_MS,
+  DEFAULT_BOSS_ENTRANCE_CONFIG,
+  resolveBossEntranceConfig,
+  shouldUseBossEntrance
+} from '../utils/bossEntrance.js';
 import { SUMMON_VFX_THEMES, getSummonVfxMeta } from '../constants/summonVfx.js';
 import { SummonSigilIcon } from './FantasyIcons.jsx';
 
@@ -132,6 +140,13 @@ function buildMonsterStatblockSnapshot(monster) {
         }))
       : [],
     legendaryActionsMax: Math.max(0, Math.min(5, Number(monster.legendaryActionsMax) || 0)),
+    bossEntrance:
+      typeof monster.bossEntrance === 'boolean'
+        ? monster.bossEntrance
+        : Number(monster.legendaryActionsMax) > 0,
+    ...(monster.bossEntranceConfig && typeof monster.bossEntranceConfig === 'object'
+      ? { bossEntranceConfig: monster.bossEntranceConfig }
+      : {}),
     legendaryActionsNote: monster.legendaryActionsNote || '',
     legendaryActions: Array.isArray(monster.legendaryActions)
       ? monster.legendaryActions.map((act, idx) => ({
@@ -288,6 +303,16 @@ export default function VttBattleTab({
     }
   });
   const [snapToGrid, setSnapToGrid] = useState(true);
+  const { t } = useI18n();
+  const [joinCodeOpen, setJoinCodeOpen] = useState(false);
+  const [createTableModalOpen, setCreateTableModalOpen] = useState(false);
+  const [newTableName, setNewTableName] = useState('');
+  const [editingRoomCode, setEditingRoomCode] = useState('');
+  const [editingRoomName, setEditingRoomName] = useState('');
+  const [copiedRoomCode, setCopiedRoomCode] = useState('');
+  const [confirmDeleteRoom, setConfirmDeleteRoom] = useState(null);
+  const [deletingRoomCode, setDeletingRoomCode] = useState('');
+  const [localRoomNames, setLocalRoomNames] = useState({});
   const [localWeatherEnabled, setLocalWeatherEnabled] = useState(true);
   const [weatherSoundEnabled, setWeatherSoundEnabled] = useState(false);
   const [weatherSoundVolume, setWeatherSoundVolume] = useState(() => {
@@ -812,7 +837,7 @@ export default function VttBattleTab({
   const [wispNow, setWispNow] = useState(getNowTimestamp);
   const WISP_DURATION_MS = 3000;
 
-  // Реал-тайм синхронизация линейки, указателя-виспа и черновика рисования через Firestore
+  // Реал-тайм синхронизация линейки, пинг-указателя и черновика рисования через Firestore
   const liveRuler = roomData?.liveRuler || null;
   const liveDrawing = roomData?.liveDrawing || null;
   const lastLiveSyncRef = useRef(0);
@@ -889,7 +914,9 @@ export default function VttBattleTab({
     ac: 15,
     initiative: 12,
     quantity: 1,
-    hiddenForPlayers: true
+    hiddenForPlayers: true,
+    bossEntrance: false,
+    bossEntranceConfig: { ...DEFAULT_BOSS_ENTRANCE_CONFIG }
   });
   const [isDraggingEnemyImage, setIsDraggingEnemyImage] = useState(false);
   const [enemyImagePanelOpen, setEnemyImagePanelOpen] = useState(false);
@@ -1556,15 +1583,17 @@ export default function VttBattleTab({
     };
   }, [roomCode, hasRoomData]);
 
-  const handleCreateRoom = async () => {
+  const handleCreateRoom = async (customName = '') => {
     if (!user || !canCreateRoom) {
-      showToast('Создавать комнаты может только пользователь в роли Мастера.');
+      showToast(t('battle.dmOnlyToast', 'Создавать комнаты может только пользователь в роли Мастера.'));
       return;
     }
     const code = generateCode();
+    const cleanedName = String(customName || '').trim().slice(0, 60) || t('battle.defaultDmTableName', 'Стол Мастера');
     const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'vtt_rooms', code);
     await setDoc(roomRef, {
       code,
+      name: cleanedName,
       hostId: actorUid,
       hostName: profile.displayName,
       mapImage: '',
@@ -1597,10 +1626,93 @@ export default function VttBattleTab({
       },
       createdAt: getNowTimestamp()
     });
+    setLocalRoomNames((prev) => ({ ...prev, [code]: cleanedName }));
+    setCreateTableModalOpen(false);
+    setNewTableName('');
     setRoomCode(code);
     setRoomInput(code);
     await persistActiveRoom(code);
-    showToast(`Постоянное лобби ${code} создано! Передайте код игрокам.`);
+    showToast(`«${cleanedName}» — ${t('battle.tableCreated', 'стол создан!')}`);
+  };
+
+  const handleRenameRoom = async (code, rawName) => {
+    const trimmed = String(rawName || '').trim().slice(0, 60);
+    setEditingRoomCode('');
+    setEditingRoomName('');
+    if (!code || !trimmed) return;
+    setLocalRoomNames((prev) => ({ ...prev, [code]: trimmed }));
+    try {
+      const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'vtt_rooms', code);
+      await updateDoc(roomRef, { name: trimmed });
+      showToast(t('battle.renamedToast', 'Название стола обновлено!'));
+    } catch {
+      showToast('Не удалось переименовать стол.');
+    }
+  };
+
+  const handleDeleteRoomFromMenu = async (targetRoom) => {
+    const code = targetRoom?.code;
+    if (!user || !code || !isOwnedByActor(targetRoom?.hostId)) return;
+    setDeletingRoomCode(code);
+    try {
+      await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'vtt_rooms', code));
+      const nextSaved = (profile.savedRooms || []).filter((c) => c !== code);
+      try {
+        if (window.localStorage?.getItem(`arcane_vtt_room_${appId}_${actorUid}`) === code) {
+          window.localStorage.removeItem(`arcane_vtt_room_${appId}_${actorUid}`);
+        }
+      } catch {}
+      const profilePatch = { savedRooms: nextSaved };
+      if (profile.activeRoomId === code) {
+        profilePatch.activeRoomId = '';
+      }
+      await updateProfile(profilePatch);
+      if (roomCode === code) {
+        setRoomCode('');
+      }
+      setConfirmDeleteRoom(null);
+      showToast(t('battle.tableDeleted', 'Стол удалён для всех участников.'));
+    } catch {
+      showToast(t('battle.tableDeleteError', 'Не удалось удалить стол.'));
+    } finally {
+      setDeletingRoomCode('');
+    }
+  };
+
+  const handleCopyInviteCode = (code) => {
+    if (!code) return;
+    const markDone = () => {
+      setCopiedRoomCode(code);
+      setTimeout(() => setCopiedRoomCode((prev) => (prev === code ? '' : prev)), 2000);
+      showToast(t('battle.inviteCopied', 'Код приглашения скопирован!'));
+    };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(code).then(markDone).catch(() => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = code;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          markDone();
+        } catch {}
+      });
+    } else {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = code;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        markDone();
+      } catch {}
+    }
   };
 
   const joinRoomByCode = async (rawCode) => {
@@ -2022,6 +2134,8 @@ export default function VttBattleTab({
       dexMod = 0,
       quantity = 1,
       hiddenForPlayers = true,
+      bossEntrance = null,
+      bossEntranceConfig = null,
       monster = null
     }) => {
       if (!user || !roomCode || !isRoomDM) return 0;
@@ -2115,6 +2229,27 @@ export default function VttBattleTab({
           conditions: [],
           hideStats: true,
           hiddenForPlayers: Boolean(hiddenForPlayers),
+          ...(() => {
+            const effectiveBoss =
+              typeof bossEntrance === 'boolean'
+                ? bossEntrance
+                : monster && typeof monster.bossEntrance === 'boolean'
+                ? monster.bossEntrance
+                : Number(statblockSnapshot?.legendaryActionsMax) > 0;
+            const resolvedCfg =
+              bossEntranceConfig && typeof bossEntranceConfig === 'object'
+                ? bossEntranceConfig
+                : monster?.bossEntranceConfig && typeof monster.bossEntranceConfig === 'object'
+                ? monster.bossEntranceConfig
+                : null;
+            return {
+              ...(typeof bossEntrance === 'boolean' || (monster && typeof monster.bossEntrance === 'boolean')
+                ? { bossEntrance: effectiveBoss }
+                : {}),
+              ...(resolvedCfg ? { bossEntranceConfig: resolvedCfg } : {}),
+              bossRevealAt: !hiddenForPlayers && effectiveBoss ? getNowTimestamp() : 0
+            };
+          })(),
           x: freePos.x,
           y: freePos.y
         });
@@ -2177,6 +2312,14 @@ export default function VttBattleTab({
       dexMod,
       quantity,
       hiddenForPlayers,
+      bossEntrance:
+        typeof monster.bossEntrance === 'boolean'
+          ? monster.bossEntrance
+          : Number(monster.legendaryActionsMax) > 0,
+      bossEntranceConfig:
+        monster.bossEntranceConfig && typeof monster.bossEntranceConfig === 'object'
+          ? monster.bossEntranceConfig
+          : null,
       monster
     })
       .then((addedCount) => {
@@ -2224,6 +2367,10 @@ export default function VttBattleTab({
       initiativeBase: Number(enemyForm.initiative) || 10,
       quantity: qty,
       hiddenForPlayers: hidden,
+      bossEntrance: Boolean(enemyForm.bossEntrance),
+      bossEntranceConfig: enemyForm.bossEntrance
+        ? enemyForm.bossEntranceConfig || DEFAULT_BOSS_ENTRANCE_CONFIG
+        : null,
       monster: null
     });
     setEnemyForm((prev) => ({
@@ -2365,6 +2512,23 @@ export default function VttBattleTab({
     await saveDrawingsToRoom(current.filter((d) => d.id !== drawingId));
   };
 
+  const handleToggleDrawingAoeStyle = async (drawingId) => {
+    const current = roomData?.drawings || [];
+    const target = current.find((d) => d.id === drawingId);
+    if (!target || (target.type !== 'circle' && target.type !== 'cone')) return;
+    if (!isRoomDM && !isOwnedByActor(target.ownerId)) return;
+    const nextStyle = (target.aoeStyle || 'grid') === 'grid' ? 'smooth' : 'grid';
+    const next = current.map((d) =>
+      d.id === drawingId ? { ...d, aoeStyle: nextStyle } : d
+    );
+    await saveDrawingsToRoom(next);
+    showToast(
+      nextStyle === 'grid'
+        ? 'Шаблон переключён: по квадратам'
+        : 'Шаблон переключён: нормально'
+    );
+  };
+
   const updateToken = async (tokenId, patch) => {
     if (!user || !roomCode) return;
     const target = tokens.find((t) => t.id === tokenId);
@@ -2467,14 +2631,21 @@ export default function VttBattleTab({
     myActiveSummonTokens.find((t) => t.summonKind === 'spiritual_weapon') || null;
 
   useEffect(() => {
-    const swTokens = mapScopedTokens.filter((t) => t.type === 'summon');
-    if (swTokens.length === 0) return;
+    const animatedTokens = mapScopedTokens.filter(
+      (t) => t.type === 'summon' || (t.type === 'enemy' && Number(t.bossRevealAt) > 0)
+    );
+    if (animatedTokens.length === 0) return;
     const now = getNowTimestamp();
     let maxRemaining = 0;
-    swTokens.forEach((t) => {
-      const summonRem = 1550 - (now - (Number(t.summonedAt) || 0));
-      const attackRem = 620 - (now - (Number(t.attackedAt) || 0));
-      maxRemaining = Math.max(maxRemaining, summonRem, attackRem);
+    animatedTokens.forEach((t) => {
+      if (t.type === 'summon') {
+        const summonRem = 1550 - (now - (Number(t.summonedAt) || 0));
+        const attackRem = 620 - (now - (Number(t.attackedAt) || 0));
+        maxRemaining = Math.max(maxRemaining, summonRem, attackRem);
+      } else if (t.type === 'enemy' && !t.hiddenForPlayers) {
+        const bossRem = BOSS_ENTRANCE_DURATION_MS + 100 - (now - (Number(t.bossRevealAt) || 0));
+        maxRemaining = Math.max(maxRemaining, bossRem);
+      }
     });
     if (maxRemaining <= 0) return;
     const timer = setTimeout(() => {
@@ -2616,6 +2787,9 @@ export default function VttBattleTab({
       vfxTheme: vfxMeta.id,
       tokenFrame: 'default',
       tokenImageFit: 'contain',
+      tokenImageScale: Math.max(0.4, Math.min(3, Number(tpl.tokenImageScale) || 1)),
+      tokenImageX: Math.max(-100, Math.min(100, Number(tpl.tokenImageX) || 0)),
+      tokenImageY: Math.max(-100, Math.min(100, Number(tpl.tokenImageY) || 0)),
       tokenShowName: true,
       tokenShowHp: true,
       size: sz,
@@ -3349,6 +3523,52 @@ export default function VttBattleTab({
               strokeLinecap="round"
             />
           </g>
+          {(d.type === 'circle' || d.type === 'cone') && (() => {
+            const isGridNow = (d.aoeStyle || 'grid') === 'grid';
+            return (
+              <g
+                transform={`translate(${sx - 23}, ${sy - 23})`}
+                onMouseDown={(e) => {
+                  e.stopPropagation();
+                  handleToggleDrawingAoeStyle(d.id);
+                }}
+                onTouchStart={(e) => {
+                  e.stopPropagation();
+                  handleToggleDrawingAoeStyle(d.id);
+                }}
+                className="cursor-pointer"
+              >
+                <title>
+                  {isGridNow ? 'Переключить на нормальный вид' : 'Переключить по квадратам'}
+                </title>
+                <circle r="13" fill="#f59e0b" fillOpacity="0.14" />
+                <circle
+                  r="9.5"
+                  fill="#020617"
+                  fillOpacity="0.94"
+                  stroke="#fbbf24"
+                  strokeWidth="1.6"
+                />
+                {isGridNow ? (
+                  <path
+                    d="M-4.2 -4.2 H4.2 V4.2 H-4.2 Z M0 -4.2 V4.2 M-4.2 0 H4.2"
+                    fill="none"
+                    stroke="#fcd34d"
+                    strokeWidth="1.2"
+                  />
+                ) : (
+                  <circle
+                    cx="0"
+                    cy="0"
+                    r="4.2"
+                    fill="none"
+                    stroke="#fcd34d"
+                    strokeWidth="1.35"
+                  />
+                )}
+              </g>
+            );
+          })()}
         </g>
       );
     };
@@ -3775,6 +3995,14 @@ export default function VttBattleTab({
   };
 
   if (!roomCode || !roomData) {
+    const sortRooms = (list) =>
+      [...list].sort((a, b) => {
+        const aLast = profile.activeRoomId === a.code ? 1 : 0;
+        const bLast = profile.activeRoomId === b.code ? 1 : 0;
+        if (aLast !== bLast) return bLast - aLast;
+        return (b.createdAt || 0) - (a.createdAt || 0);
+      });
+
     const myPersistentRooms = allRoomsList.filter(
       (r) =>
         isOwnedByActor(r.hostId) ||
@@ -3783,121 +4011,551 @@ export default function VttBattleTab({
         (profile.savedRooms || []).includes(r.code)
     );
 
-    return (
-      <div className="max-w-2xl mx-auto py-8 space-y-6">
-        <div className="bg-slate-900 border border-amber-500/30 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
-          <div className="text-center space-y-2">
-            <div className="w-14 h-14 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center mx-auto text-amber-400">
-              <Sword className="w-7 h-7" />
+    const masterRooms = sortRooms(myPersistentRooms.filter((r) => isOwnedByActor(r.hostId)));
+    const playerRooms = sortRooms(myPersistentRooms.filter((r) => !isOwnedByActor(r.hostId)));
+
+    const renderRoomCard = (r) => {
+      const isOwner = isOwnedByActor(r.hostId);
+      const isLast = profile.activeRoomId === r.code;
+      const isEditing = editingRoomCode === r.code;
+      const isCopied = copiedRoomCode === r.code;
+      const membersCount = Object.entries(r.members || {}).filter(
+        ([uid, m]) => (m?.uid || uid) !== r.hostId
+      ).length;
+      const scenesList = Array.isArray(r.maps) ? r.maps : [];
+      const publishedSceneObj = r.activeMapId
+        ? scenesList.find((m) => m.id === r.activeMapId) || null
+        : null;
+      const dmSceneObj = isOwner
+        ? scenesList.find((m) => m.id === r.dmMapId) ||
+          scenesList.find((m) => Boolean(m?.image || m?.mapImage)) ||
+          scenesList[0] ||
+          null
+        : null;
+      const activeSceneObj = publishedSceneObj || dmSceneObj;
+      const previewImg =
+        publishedSceneObj?.image ||
+        publishedSceneObj?.mapImage ||
+        r.mapImage ||
+        dmSceneObj?.image ||
+        dmSceneObj?.mapImage ||
+        '';
+      const sceneName = activeSceneObj?.title || activeSceneObj?.name || '';
+      const displayName =
+        localRoomNames[r.code] ||
+        r.name ||
+        (isOwner
+          ? t('battle.defaultDmTableName', 'Стол Мастера')
+          : t('battle.defaultPlayerTableName', 'Игровой стол'));
+
+      return (
+        <div
+          key={r.code}
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            if (isEditing) return;
+            joinRoomByCode(r.code);
+          }}
+          onKeyDown={(e) => {
+            if (isEditing) return;
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              joinRoomByCode(r.code);
+            }
+          }}
+          className={`ud-ornate group relative overflow-hidden rounded-2xl p-4 sm:p-5 text-left transition-all cursor-pointer border ${
+            isLast
+              ? 'border-amber-400/60 hover:border-amber-300 shadow-[0_0_24px_rgba(212,162,74,0.16)]'
+              : 'border-amber-500/30 hover:border-amber-400/70'
+          }`}
+        >
+          {previewImg && (
+            <>
+              <img
+                src={previewImg}
+                alt=""
+                aria-hidden="true"
+                className="absolute inset-0 w-full h-full object-cover object-center opacity-30 group-hover:opacity-45 group-hover:scale-105 transition-all duration-500 pointer-events-none select-none"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-r from-[#0e0b0f]/95 via-[#0e0b0f]/82 to-[#0e0b0f]/45 pointer-events-none"
+              />
+            </>
+          )}
+
+          <div className="relative z-10 flex flex-col justify-between gap-4 min-h-[112px]">
+            <div className="space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1 flex flex-wrap items-center gap-2">
+                  {isEditing ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handleRenameRoom(r.code, editingRoomName);
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                      className="flex items-center gap-1.5 w-full"
+                    >
+                      <input
+                        type="text"
+                        autoFocus
+                        maxLength={60}
+                        value={editingRoomName}
+                        onChange={(e) => setEditingRoomName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') {
+                            e.stopPropagation();
+                            setEditingRoomCode('');
+                            setEditingRoomName('');
+                          }
+                        }}
+                        className="flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-slate-950/95 border border-amber-400/60 text-sm font-bold text-amber-100 focus:outline-none focus:border-amber-300"
+                      />
+                      <button
+                        type="submit"
+                        className="p-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 hover:bg-emerald-500/30 cursor-pointer shrink-0"
+                        title={t('common.save', 'Сохранить')}
+                        aria-label={t('common.save', 'Сохранить')}
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingRoomCode('');
+                          setEditingRoomName('');
+                        }}
+                        className="p-1.5 rounded-lg bg-slate-950/90 border border-slate-700 text-slate-300 hover:text-amber-200 cursor-pointer shrink-0"
+                        title={t('common.cancel', 'Отмена')}
+                        aria-label={t('common.cancel', 'Отмена')}
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </form>
+                  ) : (
+                    <>
+                      <h4 className="font-bold text-base sm:text-lg text-amber-100 drop-shadow truncate max-w-full">
+                        {displayName}
+                      </h4>
+                      {isLast && (
+                        <span className="px-2 py-0.5 rounded border border-amber-400/50 bg-amber-500/15 text-[10px] font-bold uppercase tracking-wider text-amber-200 shrink-0">
+                          {t('battle.last', 'Последний')}
+                        </span>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                {!isEditing && (
+                  <div className="flex items-center gap-1 shrink-0">
+                    {isOwner && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingRoomCode(r.code);
+                            setEditingRoomName(displayName);
+                          }}
+                          className="p-1.5 rounded-lg bg-slate-950/75 border border-amber-500/25 text-slate-300 hover:text-amber-200 hover:border-amber-400/60 transition-colors cursor-pointer"
+                          title={t('battle.renameTable', 'Переименовать стол')}
+                          aria-label={t('battle.renameTable', 'Переименовать стол')}
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleCopyInviteCode(r.code);
+                          }}
+                          className="p-1.5 rounded-lg bg-slate-950/75 border border-amber-500/25 text-slate-300 hover:text-amber-200 hover:border-amber-400/60 transition-colors cursor-pointer"
+                          title={t('battle.copyInvite', 'Скопировать код приглашения')}
+                          aria-label={t('battle.copyInvite', 'Скопировать код приглашения')}
+                        >
+                          {isCopied ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-300" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setConfirmDeleteRoom({ code: r.code, hostId: r.hostId, name: displayName });
+                          }}
+                          className="p-1.5 rounded-lg bg-slate-950/75 border border-rose-500/25 text-slate-300 hover:text-rose-200 hover:border-rose-400/60 hover:bg-rose-950/45 transition-colors cursor-pointer"
+                          title={t('battle.deleteTable', 'Удалить стол')}
+                          aria-label={t('battle.deleteTable', 'Удалить стол')}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                        isOwner
+                          ? 'bg-purple-950/80 text-purple-200 border-purple-400/40'
+                          : 'bg-sky-950/80 text-sky-200 border-sky-400/40'
+                      }`}
+                    >
+                      {isOwner
+                        ? t('battle.roleYouDm', 'Мастер')
+                        : t('battle.roleYouPlayer', 'Игрок')}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-300/90">
+                <span className="flex items-center gap-1">
+                  <Crown className="w-3 h-3 text-amber-400/90 shrink-0" />
+                  {r.hostName || t('role.dm', 'Мастер')}
+                </span>
+                <span className="flex items-center gap-1">
+                  <Users className="w-3 h-3 text-sky-400/90 shrink-0" />
+                  {t('battle.playersCount', 'Игроков')}: {membersCount}
+                </span>
+                {scenesList.length > 0 && (
+                  <span className="flex items-center gap-1 text-slate-400">
+                    {t('battle.scenesCount', 'Сцен')}: {scenesList.length}
+                  </span>
+                )}
+                {r.combatActive && (
+                  <span className="flex items-center gap-1 text-rose-300 font-semibold">
+                    <Sword className="w-3 h-3 shrink-0" />
+                    {t('battle.combatRound', 'Бой • Раунд')} {r.round || 1}
+                  </span>
+                )}
+              </div>
+              {sceneName && (
+                <p className="text-[11px] text-amber-200/75 truncate">
+                  {t('battle.activeScene', 'Активная сцена')}: {sceneName}
+                </p>
+              )}
             </div>
-            <h2 className="text-2xl font-bold text-amber-300">Тактический Боевой Стол (VTT)</h2>
-            <p className="text-xs sm:text-sm text-slate-400 max-w-md mx-auto">
-              Постоянные лобби с синхронизацией карты, сетки, AoE-шаблонов заклинаний и токенов в реальном времени.
+
+            <div className="flex items-center justify-end">
+              <span className="ud-btn-gold px-4 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 group-hover:brightness-110 transition-all">
+                <DoorOpen className="w-3.5 h-3.5" />
+                <span>{t('battle.enterTable', 'Войти за стол')}</span>
+              </span>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    return (
+      <div className="max-w-5xl mx-auto py-2 sm:py-4 space-y-6 font-serif">
+        {/* Frameless open title matching Compendium & Chronicle + compact top actions */}
+        <section className="ud-compendium-header pt-2 pb-1 space-y-4">
+          <div className="flex flex-col items-center text-center gap-1.5">
+            <h2 className="ud-compendium-title text-xl sm:text-3xl font-bold text-amber-300 flex items-center justify-center gap-3 w-full">
+              <Sword className="w-5 h-5 sm:w-6 sm:h-6 text-amber-400 shrink-0" />
+              <span>{t('battle.title', 'Боевой стол')}</span>
+            </h2>
+            <p className="text-[11px] sm:text-xs text-slate-300/85 max-w-2xl px-2 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+              {t('battle.subtitle', 'Выберите стол для продолжения игры, создайте новый или присоединитесь по коду приглашения.')}
             </p>
           </div>
 
-          {myPersistentRooms.length > 0 && (
-            <div className="bg-slate-950/90 border border-amber-500/25 rounded-2xl p-4 space-y-2.5">
-              <div className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                <DoorOpen className="w-4 h-4" /> Ваши активные лобби (постоянные сессии)
-              </div>
-              <div className="space-y-2">
-                {myPersistentRooms.map((r) => {
-                  const isOwner = isOwnedByActor(r.hostId);
-                  const membersCount = Object.entries(r.members || {}).filter(
-                    ([uid, m]) => (m?.uid || uid) !== r.hostId
-                  ).length;
-                  return (
-                    <div
-                      key={r.code}
-                      className="flex flex-wrap items-center justify-between gap-2 bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-xl px-3.5 py-2.5"
-                    >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-extrabold text-sm text-amber-300 tracking-wider">
-                            {r.code}
-                          </span>
-                          <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                              isOwner
-                                ? 'bg-purple-950 text-purple-300 border border-purple-500/30'
-                                : 'bg-sky-950 text-sky-300 border border-sky-500/30'
-                            }`}
-                          >
-                            {isOwner ? 'Вы Мастер' : 'Игрок в лобби'}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-400 mt-0.5">
-                          Ведущий: {r.hostName || 'Мастер'} • Игроков: {membersCount}
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => joinRoomByCode(r.code)}
-                        className="px-3.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-300 font-bold text-xs transition-all"
-                      >
-                        Вернуться за стол
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div
-              className={`p-5 rounded-2xl border space-y-4 ${
-                canCreateRoom
-                  ? 'bg-purple-950/25 border-purple-500/40'
-                  : 'bg-slate-950/60 border-slate-800 opacity-75'
-              }`}
-            >
-              <div className="flex items-center gap-2 text-purple-300 font-bold text-sm">
-                <Crown className="w-5 h-5 text-amber-400" />
-                <span>Создать стол (Для Мастера)</span>
-              </div>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                Создайте постоянное лобби, загрузите карту сражения, настройте сетку и добавьте врагов.
-              </p>
+          <div className="ud-compendium-tabs flex flex-wrap items-center justify-center gap-2 sm:gap-2.5 pt-3">
+            {canCreateRoom ? (
               <button
-                onClick={handleCreateRoom}
-                disabled={!canCreateRoom}
-                className="w-full py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 disabled:bg-slate-800 disabled:border-slate-700 disabled:text-slate-500 text-amber-300 font-bold text-xs transition-all shadow-lg shadow-amber-500/15"
+                type="button"
+                data-variant="gold"
+                onClick={() => {
+                  setNewTableName('');
+                  setCreateTableModalOpen(true);
+                }}
+                className="ud-compendium-tab cursor-pointer whitespace-nowrap"
+                title={t('battle.createTable', 'Создать стол')}
               >
-                {canCreateRoom ? 'Создать постоянное лобби' : 'Переключите роль на «Мастер» в шапке'}
+                <span className="ud-compendium-tab-inner px-4 sm:px-5 py-1.5 text-xs font-bold flex items-center gap-1.5">
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t('battle.createTable', 'Создать стол')}</span>
+                </span>
               </button>
-            </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() =>
+                  showToast(t('battle.dmOnlyToast', 'Чтобы создавать столы, переключите роль на «Мастер» в профиле.'))
+                }
+                className="ud-compendium-tab opacity-65 cursor-pointer whitespace-nowrap"
+                title={t('battle.dmOnlyTitle', 'Только для роли «Мастер»')}
+              >
+                <span className="ud-compendium-tab-inner px-4 py-1.5 text-xs font-bold flex items-center gap-1.5">
+                  <Crown className="w-3.5 h-3.5 shrink-0 text-purple-300" />
+                  <span>{t('battle.createTable', 'Создать стол')}</span>
+                </span>
+              </button>
+            )}
 
-            <form
-              onSubmit={handleJoinRoom}
-              className="p-5 rounded-2xl bg-slate-950 border border-slate-800 space-y-4"
-            >
-              <div className="flex items-center gap-2 text-sky-300 font-bold text-sm">
-                <Users className="w-5 h-5" />
-                <span>Войти в лобби (Для Игрока)</span>
-              </div>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                Введите 6-значный код от Мастера. Вы останетесь в лобби до нажатия кнопки «Покинуть лобби».
-              </p>
-              <div className="flex gap-2">
+            {joinCodeOpen ? (
+              <form
+                onSubmit={async (e) => {
+                  await handleJoinRoom(e);
+                  setJoinCodeOpen(false);
+                }}
+                className="flex items-center gap-1.5"
+              >
                 <input
                   type="text"
+                  autoFocus
                   maxLength={8}
-                  placeholder="КОД ЛОББИ"
+                  placeholder={t('battle.joinCodePlaceholder', 'КОД СТОЛА')}
                   value={roomInput}
                   onChange={(e) => setRoomInput(e.target.value.toUpperCase())}
-                  className="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 font-mono text-sm uppercase tracking-widest text-amber-300 focus:outline-none focus:border-amber-500"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') setJoinCodeOpen(false);
+                  }}
+                  className="w-32 sm:w-36 px-3 py-1.5 rounded-lg bg-slate-950/90 border border-amber-400/50 font-mono text-xs uppercase tracking-[0.18em] text-amber-200 text-center placeholder:text-slate-500 focus:outline-none focus:border-amber-300"
                 />
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400 text-sky-300 font-bold text-xs transition-colors"
+                  data-active="true"
+                  className="ud-compendium-tab cursor-pointer whitespace-nowrap"
                 >
-                  Войти
+                  <span className="ud-compendium-tab-inner px-4 py-1.5 text-xs font-bold flex items-center gap-1.5">
+                    <DoorOpen className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t('battle.join', 'Войти')}</span>
+                  </span>
                 </button>
-              </div>
-            </form>
+                <button
+                  type="button"
+                  onClick={() => setJoinCodeOpen(false)}
+                  className="p-1.5 rounded-lg border border-amber-500/25 bg-slate-950/80 text-slate-400 hover:text-amber-200 hover:border-amber-400/50 transition-colors cursor-pointer"
+                  aria-label={t('common.close', 'Закрыть')}
+                  title={t('common.close', 'Закрыть')}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </form>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setJoinCodeOpen(true)}
+                className="ud-compendium-tab cursor-pointer whitespace-nowrap"
+                title={t('battle.joinByCode', 'Войти по коду')}
+              >
+                <span className="ud-compendium-tab-inner px-4 sm:px-5 py-1.5 text-xs font-bold flex items-center gap-1.5">
+                  <Users className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t('battle.joinByCode', 'Войти по коду')}</span>
+                </span>
+              </button>
+            )}
           </div>
-        </div>
+        </section>
+
+        {/* Master & Player grouped table lists */}
+        {myPersistentRooms.length > 0 ? (
+          <div className="space-y-7">
+            {masterRooms.length > 0 && (
+              <section className="space-y-3.5">
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-purple-200 flex items-center gap-2">
+                    <Crown className="w-4 h-4 text-purple-300 shrink-0" />
+                    <span>{t('battle.masterTables', 'Мои столы (Мастер)')}</span>
+                    <span className="text-[11px] font-mono font-normal text-slate-400">
+                      ({masterRooms.length})
+                    </span>
+                  </h3>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {masterRooms.map(renderRoomCard)}
+                </div>
+              </section>
+            )}
+
+            {playerRooms.length > 0 && (
+              <section className="space-y-3.5">
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-sky-200 flex items-center gap-2">
+                    <Users className="w-4 h-4 text-sky-300 shrink-0" />
+                    <span>{t('battle.playerTables', 'Столы как игрок')}</span>
+                    <span className="text-[11px] font-mono font-normal text-slate-400">
+                      ({playerRooms.length})
+                    </span>
+                  </h3>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {playerRooms.map(renderRoomCard)}
+                </div>
+              </section>
+            )}
+          </div>
+        ) : (
+          <div className="ud-ornate rounded-2xl p-6 sm:p-8 text-center border border-amber-500/25 space-y-2">
+            <Sword className="w-8 h-8 text-amber-400/45 mx-auto" />
+            <p className="text-sm font-semibold text-amber-200/90">
+              {t('battle.emptyTitle', 'У вас пока нет боевых столов')}
+            </p>
+            <p className="text-xs text-slate-400 max-w-md mx-auto">
+              {canCreateRoom
+                ? t('battle.emptyHintDm', 'Нажмите «Создать стол» выше, чтобы задать название, загрузить карту и пригласить игроков.')
+                : t('battle.emptyHintPlayer', 'Нажмите «Войти по коду» выше или переключите роль на «Мастер» в профиле.')}
+            </p>
+          </div>
+        )}
+
+        {/* Create Table Modal */}
+        {createTableModalOpen &&
+          typeof document !== 'undefined' &&
+          createPortal(
+            <div
+              className="fixed inset-0 z-[9996] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 font-serif"
+              onMouseDown={(e) => {
+                if (e.target === e.currentTarget) setCreateTableModalOpen(false);
+              }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="ud-create-table-title"
+            >
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleCreateRoom(newTableName);
+                }}
+                className="ud-ornate ud-modal-polish w-full max-w-md rounded-2xl p-5 sm:p-6 space-y-4 border border-amber-500/45 bg-slate-900 shadow-2xl"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <h3
+                      id="ud-create-table-title"
+                      className="text-base sm:text-lg font-bold text-amber-200 flex items-center gap-2"
+                    >
+                      <Sword className="w-4 h-4 text-amber-400" />
+                      <span>{t('battle.createTableTitle', 'Новый боевой стол')}</span>
+                    </h3>
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      {t('battle.createTableHint', 'Дайте столу название — код приглашения сгенерируется автоматически и останется скрытым на карточке.')}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCreateTableModalOpen(false)}
+                    className="p-1.5 rounded-lg border border-amber-500/20 text-slate-400 hover:text-amber-200 hover:border-amber-400/50 cursor-pointer shrink-0"
+                    aria-label={t('common.close', 'Закрыть')}
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="ud-new-table-name"
+                    className="block text-[11px] font-bold uppercase tracking-wider text-amber-300/90"
+                  >
+                    {t('battle.tableNameLabel', 'Название стола')}
+                  </label>
+                  <input
+                    id="ud-new-table-name"
+                    type="text"
+                    autoFocus
+                    maxLength={60}
+                    value={newTableName}
+                    onChange={(e) => setNewTableName(e.target.value)}
+                    placeholder={t('battle.tableNamePlaceholder', 'Напр. Логово Красного Дракона')}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/90 border border-amber-500/35 text-sm text-amber-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setCreateTableModalOpen(false)}
+                    className="ud-btn-obsidian px-4 py-2 text-xs font-bold cursor-pointer"
+                  >
+                    {t('common.cancel', 'Отмена')}
+                  </button>
+                  <button
+                    type="submit"
+                    className="ud-btn-gold px-5 py-2 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{t('battle.createConfirm', 'Создать')}</span>
+                  </button>
+                </div>
+              </form>
+            </div>,
+            document.body
+          )}
+
+        {/* Confirm Delete Table Modal */}
+        {confirmDeleteRoom &&
+          typeof document !== 'undefined' &&
+          createPortal(
+            <div
+              className="fixed inset-0 z-[9997] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 font-serif"
+              onMouseDown={(e) => {
+                if (e.target === e.currentTarget && !deletingRoomCode) {
+                  setConfirmDeleteRoom(null);
+                }
+              }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="ud-delete-table-title"
+            >
+              <div className="ud-ornate ud-modal-polish w-full max-w-md rounded-2xl p-5 sm:p-6 space-y-4 border border-rose-500/45 bg-slate-900 shadow-2xl">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <h3
+                      id="ud-delete-table-title"
+                      className="text-base sm:text-lg font-bold text-rose-200 flex items-center gap-2"
+                    >
+                      <Trash2 className="w-4 h-4 text-rose-400 shrink-0" />
+                      <span>{t('battle.deleteTableTitle', 'Удалить боевой стол?')}</span>
+                    </h3>
+                    <p className="text-xs text-slate-300/90 leading-relaxed">
+                      Стол <span className="font-bold text-amber-200">«{confirmDeleteRoom.name}»</span> будет удалён безвозвратно для всех участников.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={Boolean(deletingRoomCode)}
+                    onClick={() => setConfirmDeleteRoom(null)}
+                    className="p-1.5 rounded-lg border border-amber-500/20 text-slate-400 hover:text-amber-200 hover:border-amber-400/50 cursor-pointer shrink-0 disabled:opacity-50"
+                    aria-label={t('common.close', 'Закрыть')}
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="h-px bg-gradient-to-r from-transparent via-rose-500/35 to-transparent" />
+
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={Boolean(deletingRoomCode)}
+                    onClick={() => setConfirmDeleteRoom(null)}
+                    className="ud-btn-obsidian px-4 py-2 text-xs font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    {t('common.cancel', 'Отмена')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(deletingRoomCode)}
+                    onClick={() => handleDeleteRoomFromMenu(confirmDeleteRoom)}
+                    className="px-5 py-2 rounded-xl border border-rose-400/55 bg-rose-950/70 hover:bg-rose-900/80 text-xs font-bold text-rose-100 inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>
+                      {deletingRoomCode === confirmDeleteRoom.code
+                        ? t('common.deleting', 'Удаление…')
+                        : t('battle.deleteConfirm', 'Удалить')}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )}
       </div>
     );
   }
@@ -4234,7 +4892,15 @@ export default function VttBattleTab({
                         : 'left 260ms cubic-bezier(0.22, 1, 0.36, 1), top 260ms cubic-bezier(0.22, 1, 0.36, 1)',
                       width: `${tokenPx}px`,
                       height: `${tokenPx}px`,
-                      zIndex: isBeingDragged ? 28 : isHovered || isSelected ? 22 : 16,
+                      zIndex: (() => {
+                        const enteringBoss =
+                          t.type === 'enemy' &&
+                          !isHiddenFromPlayers &&
+                          shouldUseBossEntrance(t) &&
+                          swAnimTick - (Number(t.bossRevealAt) || 0) < BOSS_ENTRANCE_DURATION_MS;
+                        if (enteringBoss) return 48;
+                        return isBeingDragged ? 28 : isHovered || isSelected ? 22 : 16;
+                      })(),
                       pointerEvents: isMapEntering ? 'none' : undefined
                     }}
                     className={`absolute group ${
@@ -4292,39 +4958,61 @@ export default function VttBattleTab({
                           isSummoning={swAnimTick - (Number(t.summonedAt) || 0) < 1500}
                           isAttacking={swAnimTick - (Number(t.attackedAt) || 0) < 580}
                         />
-                      ) : (
-                        <div className="relative w-full h-full">
-                          <TokenFrameVisual
-                            avatar={t.avatar || ''}
-                            name={t.name || ''}
-                            color={t.color || (t.type === 'enemy' ? '#ef4444' : '#38bdf8')}
-                            tokenFrame={t.tokenFrame || 'default'}
-                            customFrameUrl={t.tokenCustomFrame || ''}
-                            frameScale={t.tokenFrameScale ?? 1}
-                            imageScale={t.tokenImageScale ?? 1}
-                            imageX={t.tokenImageX ?? 0}
-                            imageY={t.tokenImageY ?? 0}
-                            imageFit={t.tokenImageFit || 'contain'}
-                            allowBorderOnNone={Boolean(t.tokenContourOnNone)}
-                            isActiveTurn={isActiveTurn}
-                            isBlinded={isBlinded}
-                            isInvisible={isInvisible}
-                            isProne={isProne}
-                            isDefeated={isDefeated}
-                            isDimmed={isRoomDM && isHiddenFromPlayers}
-                            showHpBar={showTokenHp}
-                            hpPct={hpPct}
-                          />
-                          {t.type === 'summon' && t.summonKind === 'custom' && (
-                            <SummonVfxOverlay
-                              key={`${t.id}_${t.summonedAt || 0}_${t.attackedAt || 0}`}
-                              theme={t.vfxTheme || 'divine'}
-                              isSummoning={swAnimTick - (Number(t.summonedAt) || 0) < 1500}
-                              isAttacking={swAnimTick - (Number(t.attackedAt) || 0) < 580}
-                            />
-                          )}
-                        </div>
-                      )}
+                      ) : (() => {
+                        const isBossEntering =
+                          t.type === 'enemy' &&
+                          !isHiddenFromPlayers &&
+                          shouldUseBossEntrance(t) &&
+                          swAnimTick - (Number(t.bossRevealAt) || 0) < BOSS_ENTRANCE_DURATION_MS;
+                        return (
+                          <div className="relative w-full h-full">
+                            <div
+                              key={isBossEntering ? `${t.id}_boss_${t.bossRevealAt || 0}` : `${t.id}_static`}
+                              className={`relative w-full h-full ${
+                                isBossEntering ? 'ud-boss-token-emerge' : ''
+                              }`}
+                            >
+                              <TokenFrameVisual
+                                avatar={t.avatar || ''}
+                                name={t.name || ''}
+                                color={t.color || (t.type === 'enemy' ? '#ef4444' : '#38bdf8')}
+                                tokenFrame={t.tokenFrame || 'default'}
+                                customFrameUrl={t.tokenCustomFrame || ''}
+                                frameScale={t.tokenFrameScale ?? 1}
+                                imageScale={t.tokenImageScale ?? 1}
+                                imageX={t.tokenImageX ?? 0}
+                                imageY={t.tokenImageY ?? 0}
+                                imageFit={t.tokenImageFit || 'contain'}
+                                allowBorderOnNone={Boolean(t.tokenContourOnNone)}
+                                isActiveTurn={isActiveTurn}
+                                isBlinded={isBlinded}
+                                isInvisible={isInvisible}
+                                isProne={isProne}
+                                isDefeated={isDefeated}
+                                isDimmed={isRoomDM && isHiddenFromPlayers}
+                                showHpBar={showTokenHp}
+                                hpPct={hpPct}
+                              />
+                            </div>
+                            {isBossEntering && (
+                              <BossEntranceOverlay
+                                key={`${t.id}_vfx_${t.bossRevealAt || 0}`}
+                                name={t.name || ''}
+                                active
+                                config={resolveBossEntranceConfig(t)}
+                              />
+                            )}
+                            {t.type === 'summon' && t.summonKind === 'custom' && (
+                              <SummonVfxOverlay
+                                key={`${t.id}_${t.summonedAt || 0}_${t.attackedAt || 0}`}
+                                theme={t.vfxTheme || 'divine'}
+                                isSummoning={swAnimTick - (Number(t.summonedAt) || 0) < 1500}
+                                isAttacking={swAnimTick - (Number(t.attackedAt) || 0) < 580}
+                              />
+                            )}
+                          </div>
+                        );
+                      })()}
 
                       {isRoomDM && isHiddenFromPlayers && !showEyeToggle && (
                         <span
@@ -4431,7 +5119,13 @@ export default function VttBattleTab({
                           onClick={(e) => {
                             e.stopPropagation();
                             const nextHidden = !isHiddenFromPlayers;
-                            updateToken(t.id, { hiddenForPlayers: nextHidden });
+                            const useBoss = shouldUseBossEntrance(t);
+                            updateToken(t.id, {
+                              hiddenForPlayers: nextHidden,
+                              ...(useBoss
+                                ? { bossRevealAt: nextHidden ? 0 : getNowTimestamp() }
+                                : {})
+                            });
                             showToast(
                               nextHidden
                                 ? `Токен «${t.name}» скрыт для игроков`
@@ -4444,7 +5138,11 @@ export default function VttBattleTab({
                               : 'Скрыть токен от игроков'
                           }
                           className={`pointer-events-auto absolute ${
-                            showTokenName ? '-top-9' : '-top-7'
+                            showTokenName
+                              ? shouldUseBossEntrance(t)
+                                ? '-top-12'
+                                : '-top-9'
+                              : '-top-7'
                           } left-1/2 -translate-x-1/2 p-0.5 bg-transparent border-0 transition-transform hover:scale-125 active:scale-95 focus:outline-none`}
                           style={{
                             filter:
@@ -4459,24 +5157,96 @@ export default function VttBattleTab({
                         </button>
                       )}
 
-                      {showTokenName && (
-                        <div
-                          className={`absolute left-1/2 -translate-x-1/2 truncate whitespace-nowrap text-[10px] leading-tight font-semibold pointer-events-none transition-all duration-150 ${
-                            isHovered
-                              ? '-top-5 max-w-[200px] bg-slate-950/90 border border-slate-700/80 px-1.5 py-0.5 rounded shadow-lg text-white opacity-100'
-                              : `-top-4 max-w-[calc(100%+14px)] ${
-                                  isActiveTurn
-                                    ? 'text-amber-200 opacity-100'
-                                    : 'text-slate-100/90 opacity-90'
-                                }`
-                          }`}
-                          style={{
-                            textShadow: '0 1px 3px rgba(2, 6, 23, 0.98), 0 0 6px rgba(2, 6, 23, 0.9)'
-                          }}
-                        >
-                          {t.name}
-                        </div>
-                      )}
+                      {showTokenName &&
+                        (shouldUseBossEntrance(t) ? (() => {
+                          const bossCfg = resolveBossEntranceConfig(t);
+                          const isDarkSec = [
+                            '#1e293b',
+                            '#0f172a',
+                            '#1f2937',
+                            '#0f4c5c',
+                            '#14532d',
+                            '#064e3b',
+                            '#065f46',
+                            '#4c1d95',
+                            '#6b21a8'
+                          ].includes(String(bossCfg.secondaryColor || '').toLowerCase());
+                          const subColor = isDarkSec ? bossCfg.primaryColor : bossCfg.secondaryColor;
+                          return (
+                            <div
+                              className={`absolute left-1/2 -translate-x-1/2 flex flex-col items-center whitespace-nowrap pointer-events-none transition-all duration-200 ${
+                                isHovered ? '-top-9 scale-105' : '-top-7'
+                              }`}
+                              style={{
+                                background: isHovered
+                                  ? 'linear-gradient(90deg, transparent 0%, rgba(10, 6, 12, 0.9) 18%, rgba(10, 6, 12, 0.9) 82%, transparent 100%)'
+                                  : 'none',
+                                padding: isHovered ? '2px 10px' : '0 4px'
+                              }}
+                            >
+                              {isHovered && bossCfg.subtitle && (
+                                <span
+                                  className="text-[7px] font-bold uppercase tracking-[0.24em] leading-none mb-0.5"
+                                  style={{
+                                    color: subColor,
+                                    textShadow: '0 1px 4px rgba(0, 0, 0, 1)'
+                                  }}
+                                >
+                                  {bossCfg.subtitle}
+                                </span>
+                              )}
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className="w-1 h-1 rotate-45 shrink-0"
+                                  style={{
+                                    backgroundColor: bossCfg.primaryColor,
+                                    boxShadow: `0 0 6px ${hexToRgba(bossCfg.primaryColor, 0.95)}`
+                                  }}
+                                />
+                                <span
+                                  className="font-serif font-extrabold text-[11px] uppercase tracking-[0.11em] leading-tight"
+                                  style={{
+                                    color: bossCfg.primaryColor,
+                                    textShadow: `0 1px 4px rgba(0, 0, 0, 1), 0 0 10px ${hexToRgba(bossCfg.secondaryColor, 0.85)}`
+                                  }}
+                                >
+                                  {t.name}
+                                </span>
+                                <span
+                                  className="w-1 h-1 rotate-45 shrink-0"
+                                  style={{
+                                    backgroundColor: bossCfg.primaryColor,
+                                    boxShadow: `0 0 6px ${hexToRgba(bossCfg.primaryColor, 0.95)}`
+                                  }}
+                                />
+                              </div>
+                              <span
+                                className="h-px mt-0.5 transition-all duration-200"
+                                style={{
+                                  width: isHovered ? '100%' : '76%',
+                                  background: `linear-gradient(90deg, transparent, ${hexToRgba(bossCfg.primaryColor, 0.9)}, ${hexToRgba(bossCfg.secondaryColor, 0.85)}, ${hexToRgba(bossCfg.primaryColor, 0.9)}, transparent)`
+                                }}
+                              />
+                            </div>
+                          );
+                        })() : (
+                          <div
+                            className={`absolute left-1/2 -translate-x-1/2 truncate whitespace-nowrap text-[10px] leading-tight font-semibold pointer-events-none transition-all duration-150 ${
+                              isHovered
+                                ? '-top-5 max-w-[200px] bg-slate-950/90 border border-slate-700/80 px-1.5 py-0.5 rounded shadow-lg text-white opacity-100'
+                                : `-top-4 max-w-[calc(100%+14px)] ${
+                                    isActiveTurn
+                                      ? 'text-amber-200 opacity-100'
+                                      : 'text-slate-100/90 opacity-90'
+                                  }`
+                            }`}
+                            style={{
+                              textShadow: '0 1px 3px rgba(2, 6, 23, 0.98), 0 0 6px rgba(2, 6, 23, 0.9)'
+                            }}
+                          >
+                            {t.name}
+                          </div>
+                        ))}
 
                       {condList.length > 0 && !isBeingDragged && (
                         <div className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 flex items-center gap-0.5 pointer-events-none">
@@ -4605,7 +5375,7 @@ export default function VttBattleTab({
                 );
               })()}
 
-              {/* Временные точки-отметки виспа от игроков и Мастера */}
+              {/* Временные точки-отметки пинг-указателя от игроков и Мастера */}
               {(() => {
                 const mergedWisps = { ...(roomData?.liveWisps || {}) };
                 if (localWisp && actorUid) {
@@ -4734,7 +5504,7 @@ export default function VttBattleTab({
               </div>
             )}
 
-            {/* Висп, прикреплённый к курсору мыши при выборе инструмента «Висп» */}
+            {/* Пинг-указатель, прикреплённый к курсору мыши при выборе инструмента «Пинг-указатель» */}
             {tool === 'wisp' && wispCursorPos && (() => {
               const cursorWispColor = getUserWispColor();
               return (
@@ -4756,7 +5526,7 @@ export default function VttBattleTab({
                       className="relative w-10 h-10 overflow-visible drop-shadow-[0_0_10px_rgba(255,255,255,0.75)]"
                       fill="none"
                     >
-                      {/* Шлейф духа-виспа */}
+                      {/* Шлейф пинг-указателя */}
                       <path
                         d="M24 7C29 12.6 33.2 17.4 33.2 23.4C33.2 28.8 29.1 33 24 33.4C18.9 33 14.8 28.8 14.8 23.4C14.8 17.4 19 12.6 24 7Z"
                         fill={cursorWispColor}
@@ -4774,7 +5544,7 @@ export default function VttBattleTab({
                       {/* Ядро-точка точно по центру курсора (24, 24) */}
                       <circle cx="24" cy="24" r="5.2" fill={cursorWispColor} opacity="0.7" />
                       <circle cx="24" cy="24" r="2.7" fill="#ffffff" />
-                      {/* Маленькие искорки вокруг виспа */}
+                      {/* Маленькие искорки вокруг пинг-указателя */}
                       <circle cx="13" cy="14" r="1.5" fill="#ffffff" opacity="0.9" />
                       <circle cx="35" cy="15" r="1.3" fill={cursorWispColor} />
                     </svg>
@@ -4817,12 +5587,12 @@ export default function VttBattleTab({
               data-vtt-ui="true"
               onMouseDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
-              className="absolute top-3 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-24px)] flex flex-wrap items-center justify-center gap-1.5 bg-transparent border-none rounded-2xl shadow-2xl"
+              className="absolute top-2 sm:top-3 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-16px)] sm:max-w-[calc(100%-24px)] flex flex-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible items-center justify-start sm:justify-center gap-1.5 bg-transparent border-none rounded-2xl shadow-2xl"
             >
-              <div className="flex items-center bg-slate-950/90 border border-slate-800 rounded-xl p-1 gap-0.5">
+              <div className="flex items-center bg-slate-950/90 border border-slate-800 rounded-xl p-1 gap-0.5 shrink-0">
                 {[
                   { id: 'move', label: 'Токены', icon: Move, title: 'Перемещение токенов и карты' },
-                  { id: 'wisp', label: 'Висп', icon: WispToolIcon, title: 'Висп: следует за курсором, клик ставит временную точку для всех' },
+                  { id: 'wisp', label: 'Пинг-указатель', icon: WispToolIcon, title: 'Пинг-указатель: следует за курсором, клик ставит временную точку для всех' },
                   { id: 'ruler', label: 'Линейка', icon: Ruler, title: 'Измерение дистанции' },
                   { id: 'freehand', label: 'Кисть', icon: Pencil, title: 'Свободное рисование' },
                   { id: 'circle', label: 'Сфера', icon: Circle, title: 'AoE Сфера' },
@@ -4839,7 +5609,7 @@ export default function VttBattleTab({
                         if (item.id !== 'wisp') setWispCursorPos(null);
                       }}
                       title={item.title || item.label}
-                      className={`px-2 py-1 rounded-lg text-[11px] font-semibold border flex items-center gap-1 transition-colors ${
+                      className={`min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 px-2 py-1 rounded-lg text-[11px] font-semibold border flex items-center justify-center gap-1 transition-colors shrink-0 ${
                         tool === item.id
                           ? 'bg-amber-500/20 border-amber-400 text-amber-300'
                           : 'border-transparent text-slate-400 hover:text-white'
@@ -4871,57 +5641,63 @@ export default function VttBattleTab({
 
               {['circle', 'cone'].includes(tool) && (
                 <div
-                  className="flex items-center gap-0.5 bg-slate-950/90 border border-slate-800 rounded-xl p-0.5"
-                  title="Стиль отрисовки круга и конуса"
+                  className="flex items-center gap-0.5 bg-slate-950/90 border border-amber-500/40 rounded-xl p-0.5 shrink-0"
+                  title="Режим отображения сферы и конуса"
                 >
                   <button
                     type="button"
                     onClick={() => setAoeDrawStyle('smooth')}
-                    className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap ${
                       aoeDrawStyle === 'smooth'
-                        ? 'bg-amber-500/20 text-amber-300 border border-amber-400/50'
+                        ? 'bg-amber-500/25 text-amber-200 border border-amber-400/60'
                         : 'text-slate-400 hover:text-slate-200 border border-transparent'
                     }`}
                   >
-                    Обычный
+                    Обычно
                   </button>
                   <button
                     type="button"
                     onClick={() => setAoeDrawStyle('grid')}
-                    className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap ${
                       aoeDrawStyle === 'grid'
-                        ? 'bg-amber-500/20 text-amber-300 border border-amber-400/50'
+                        ? 'bg-amber-500/25 text-amber-200 border border-amber-400/60'
                         : 'text-slate-400 hover:text-slate-200 border border-transparent'
                     }`}
                   >
-                    По сетке
+                    По квадратам
                   </button>
                 </div>
               )}
 
               {drawingsList.length > 0 && (
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-0.5 pl-1.5 ml-1 border-l border-amber-500/20">
                   <button
+                    type="button"
                     onClick={handleUndoLastDrawing}
-                    className="px-2.5 py-1 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-[11px] font-semibold text-amber-300"
-                    title="Убрать последний нарисованный элемент"
+                    className="w-7 h-7 rounded-lg flex items-center justify-center text-amber-200/85 hover:text-amber-100 hover:bg-amber-500/15 transition-colors cursor-pointer"
+                    title="Убрать последний элемент"
+                    aria-label="Убрать последний элемент"
                   >
-                    Убрать последний
+                    <Undo2 className="w-3.5 h-3.5" />
                   </button>
                   <button
+                    type="button"
                     onClick={handleClearMyDrawings}
-                    className="px-2.5 py-1 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-slate-800 text-[11px] text-slate-300"
-                    title="Удалить только ваши рисунки и шаблоны"
+                    className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-300 hover:text-amber-200 hover:bg-slate-800/80 transition-colors cursor-pointer"
+                    title="Очистить мои рисунки"
+                    aria-label="Очистить мои рисунки"
                   >
-                    Очистить мои
+                    <Eraser className="w-3.5 h-3.5" />
                   </button>
                   {isRoomDM && (
                     <button
+                      type="button"
                       onClick={handleClearAllDrawings}
-                      className="px-2.5 py-1 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/30 text-[11px] text-rose-300"
-                      title="Очистить все рисунки на поле"
+                      className="w-7 h-7 rounded-lg flex items-center justify-center text-rose-300/85 hover:text-rose-200 hover:bg-rose-950/60 transition-colors cursor-pointer"
+                      title="Стереть все рисунки на поле"
+                      aria-label="Стереть все рисунки на поле"
                     >
-                      Стереть всё
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </div>
@@ -5023,7 +5799,7 @@ export default function VttBattleTab({
               data-vtt-ui="true"
               onMouseDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
-              className="ud-vtt-rail absolute left-3 top-1/2 -translate-y-1/2 z-[25] flex flex-col gap-1.5 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 p-1.5 rounded-2xl shadow-2xl"
+              className="ud-vtt-rail absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 z-[25] flex flex-col gap-1.5 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 p-1.5 rounded-2xl shadow-2xl"
             >
               {isDmModeActive ? (
                 <>
@@ -5038,7 +5814,7 @@ export default function VttBattleTab({
                     title="Настройки карты и тактической сетки"
                     className={`ud-vtt-rail-btn w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
                       leftDockPanel === 'map_settings'
-                        ? 'bg-purple-500/25 border border-purple-400 text-purple-200 shadow-sm'
+                        ? 'bg-amber-500/18 border border-amber-400/55 text-amber-200 shadow-sm'
                         : 'text-slate-300 hover:bg-slate-800 hover:text-amber-300 border border-transparent'
                     }`}
                   >
@@ -5231,7 +6007,7 @@ export default function VttBattleTab({
                 data-vtt-ui="true"
                 onMouseDown={(e) => e.stopPropagation()}
                 onTouchStart={(e) => e.stopPropagation()}
-                className="absolute left-16 top-1/2 -translate-y-1/2 z-30 w-[calc(100vw-88px)] max-w-[316px] pointer-events-auto"
+                className="absolute left-[54px] sm:left-16 top-1/2 -translate-y-1/2 z-30 w-[calc(100vw-66px)] sm:w-[calc(100vw-88px)] max-w-[316px] max-h-[min(68dvh,calc(100%-108px))] pointer-events-auto"
               >
                 <div className="ud-ornate relative w-full max-h-[68vh] flex flex-col bg-slate-950/95 backdrop-blur-xl rounded-2xl p-3.5 shadow-2xl text-slate-100 border border-amber-400/40 overflow-hidden">
                   <div className="flex items-center justify-between border-b border-slate-800 pb-2 mb-2.5 shrink-0">
@@ -5408,7 +6184,7 @@ export default function VttBattleTab({
                 data-vtt-ui="true"
                 onMouseDown={(e) => e.stopPropagation()}
                 onTouchStart={(e) => e.stopPropagation()}
-                className="absolute left-16 top-1/2 -translate-y-1/2 z-30 w-[calc(100vw-80px)] max-w-[368px]"
+                className="absolute left-[54px] sm:left-16 top-1/2 -translate-y-1/2 z-30 w-[calc(100vw-66px)] sm:w-[calc(100vw-80px)] max-w-[368px] max-h-[min(68dvh,calc(100%-108px))]"
               >
                 <div className="ud-ornate ud-lobby-panel max-h-[70vh] flex flex-col bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 rounded-2xl p-4 space-y-3 shadow-2xl text-slate-100">
                   {/* Заголовок без обрезания + кнопка закрытия */}
@@ -5638,7 +6414,7 @@ export default function VttBattleTab({
                 data-vtt-ui="true"
                 onMouseDown={(e) => e.stopPropagation()}
                 onTouchStart={(e) => e.stopPropagation()}
-                className="absolute left-16 top-1/2 -translate-y-1/2 z-30 w-[calc(100vw-80px)] max-w-[368px] max-h-[68vh] flex flex-col bg-slate-950/92 backdrop-blur-2xl border border-amber-400/30 rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,0.85),0_0_30px_rgba(245,158,11,0.08)] overflow-hidden"
+                className="ud-modal-polish absolute left-[54px] sm:left-16 top-1/2 -translate-y-1/2 z-30 w-[calc(100vw-66px)] sm:w-[calc(100vw-80px)] max-w-[368px] max-h-[min(68dvh,calc(100%-108px))] flex flex-col bg-slate-950/92 backdrop-blur-2xl border border-amber-400/30 rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,0.85),0_0_30px_rgba(245,158,11,0.08)] overflow-hidden"
               >
                 <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-amber-500/10 via-slate-900/60 to-transparent border-b border-amber-200/15 shrink-0">
                   <div className="flex items-center gap-2">
@@ -5943,22 +6719,22 @@ export default function VttBattleTab({
                     data-vtt-ui="true"
                     onMouseDown={(e) => e.stopPropagation()}
                     onTouchStart={(e) => e.stopPropagation()}
-                    className="absolute left-16 top-1/2 -translate-y-1/2 z-30 w-[calc(100vw-80px)] max-w-[348px] max-h-[68vh] flex flex-col bg-slate-900/95 backdrop-blur-xl border border-purple-500/40 rounded-2xl shadow-2xl overflow-hidden text-slate-100"
+                    className="ud-modal-polish absolute left-[54px] sm:left-16 top-1/2 -translate-y-1/2 z-30 w-[calc(100vw-66px)] sm:w-[calc(100vw-80px)] max-w-[348px] max-h-[min(68dvh,calc(100%-108px))] flex flex-col bg-slate-900/95 backdrop-blur-xl border border-amber-500/30 rounded-2xl shadow-2xl overflow-hidden text-slate-100"
                   >
-                    <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-slate-800 shrink-0">
-                      <span className="text-xs font-bold uppercase tracking-wider text-purple-300 flex items-center gap-1.5">
-                        <Settings className="w-3.5 h-3.5" /> Карта и сетка
+                    <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-amber-500/20 shrink-0">
+                      <span className="text-xs font-bold uppercase tracking-wider text-amber-200 flex items-center gap-1.5">
+                        <Settings className="w-3.5 h-3.5 text-amber-300" /> Карта и сетка
                       </span>
                       <button
                         type="button"
                         onClick={() => setLeftDockPanel(null)}
-                        className="p-1 rounded-lg text-slate-400 hover:text-white"
+                        className="p-1 rounded-lg text-slate-400 hover:text-amber-200 cursor-pointer"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-1 p-1.5 bg-slate-950/70 border-b border-slate-800 shrink-0">
+                    <div className="grid grid-cols-2 gap-1 px-2 py-1.5 border-b border-amber-500/15 shrink-0">
                       {[
                         { id: 'maps', label: 'Карта', icon: ImageIcon },
                         { id: 'grid', label: 'Сетка', icon: Grid }
@@ -5970,9 +6746,9 @@ export default function VttBattleTab({
                             key={tabItem.id}
                             type="button"
                             onClick={() => setMapSettingsTab(tabItem.id)}
-                            className={`px-2 py-1.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 transition-all ${
+                            className={`px-2 py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                               active
-                                ? 'bg-purple-500/20 border border-purple-400/50 text-purple-200'
+                                ? 'bg-amber-500/15 border border-amber-400/45 text-amber-200'
                                 : 'text-slate-400 hover:text-slate-200 border border-transparent'
                             }`}
                           >
@@ -6016,11 +6792,11 @@ export default function VttBattleTab({
                                     className={`flex items-center justify-between gap-1.5 rounded-xl border px-2 py-1.5 transition-all ${
                                       isDmViewing
                                         ? isLiveForPlayers
-                                          ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-100'
-                                          : 'bg-purple-500/20 border-purple-400/70 text-purple-100'
+                                          ? 'bg-emerald-500/12 border-emerald-500/45 text-emerald-100'
+                                          : 'bg-amber-500/12 border-amber-400/45 text-amber-100'
                                         : isLiveForPlayers
-                                        ? 'bg-amber-500/10 border-amber-500/40 text-amber-200'
-                                        : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                                        ? 'bg-amber-500/8 border-amber-500/30 text-amber-200'
+                                        : 'bg-transparent border-amber-500/12 text-slate-300 hover:border-amber-500/30'
                                     }`}
                                   >
                                     {isEditingThisMap ? (
@@ -6163,15 +6939,15 @@ export default function VttBattleTab({
                       )}
 
                       {mapSettingsTab === 'grid' && (
-                        <>
-                          <div className="grid grid-cols-2 gap-1.5">
+                        <div className="space-y-3.5">
+                          <div className="grid grid-cols-2 gap-2">
                             <button
                               type="button"
                               onClick={() => updateActiveMapSettings({ gridEnabled: !activeGridEnabled })}
-                              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition-colors ${
+                              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
                                 activeGridEnabled
-                                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
-                                  : 'bg-slate-950 border-slate-800 text-slate-400'
+                                  ? 'bg-emerald-950/45 border-emerald-500/40 text-emerald-300'
+                                  : 'bg-transparent border-slate-700/60 text-slate-400 hover:border-amber-500/35'
                               }`}
                             >
                               Сетка: {activeGridEnabled ? 'Вкл' : 'Скрыта'}
@@ -6179,20 +6955,23 @@ export default function VttBattleTab({
                             <button
                               type="button"
                               onClick={() => setSnapToGrid(!snapToGrid)}
-                              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition-colors ${
+                              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
                                 snapToGrid
-                                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
-                                  : 'bg-slate-950 border-slate-800 text-slate-400'
+                                  ? 'bg-emerald-950/45 border-emerald-500/40 text-emerald-300'
+                                  : 'bg-transparent border-slate-700/60 text-slate-400 hover:border-amber-500/35'
                               }`}
                             >
                               Магнит: {snapToGrid ? 'Вкл' : 'Выкл'}
                             </button>
                           </div>
 
-                          <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
+                          <div aria-hidden="true" className="h-px w-full bg-gradient-to-r from-transparent via-amber-500/25 to-transparent" />
+
+                          {/* Cell size (unboxed) */}
+                          <div className="space-y-1.5 py-0.5">
                             <div className="flex items-center justify-between text-[11px]">
-                              <span className="text-slate-400">Размер клетки</span>
-                              <span className="font-mono font-bold text-amber-400">
+                              <span className="text-slate-300">Размер клетки</span>
+                              <span className="font-mono font-bold text-amber-300">
                                 {activeGridSize} px
                               </span>
                             </div>
@@ -6209,14 +6988,17 @@ export default function VttBattleTab({
                             />
                           </div>
 
-                          <div className="grid grid-cols-2 gap-2">
-                            <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-2 space-y-1">
-                              <div className="flex items-center justify-between text-[10px]">
-                                <span className="text-slate-400">Сдвиг X</span>
+                          <div aria-hidden="true" className="h-px w-full bg-gradient-to-r from-transparent via-amber-500/25 to-transparent" />
+
+                          {/* X / Y offset (unboxed) */}
+                          <div className="grid grid-cols-2 gap-4 py-0.5">
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between text-[10.5px]">
+                                <span className="text-slate-300">Сдвиг X</span>
                                 <button
                                   type="button"
                                   onClick={() => updateActiveMapSettings({ gridOffsetX: 0 })}
-                                  className="font-mono font-bold text-amber-400 hover:underline"
+                                  className="font-mono font-bold text-amber-300 hover:underline cursor-pointer"
                                   title="Сбросить на 0"
                                 >
                                   {activeGridOffsetX}
@@ -6235,13 +7017,13 @@ export default function VttBattleTab({
                               />
                             </div>
 
-                            <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-2 space-y-1">
-                              <div className="flex items-center justify-between text-[10px]">
-                                <span className="text-slate-400">Сдвиг Y</span>
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between text-[10.5px]">
+                                <span className="text-slate-300">Сдвиг Y</span>
                                 <button
                                   type="button"
                                   onClick={() => updateActiveMapSettings({ gridOffsetY: 0 })}
-                                  className="font-mono font-bold text-amber-400 hover:underline"
+                                  className="font-mono font-bold text-amber-300 hover:underline cursor-pointer"
                                   title="Сбросить на 0"
                                 >
                                   {activeGridOffsetY}
@@ -6261,10 +7043,13 @@ export default function VttBattleTab({
                             </div>
                           </div>
 
-                          <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 space-y-2">
+                          <div aria-hidden="true" className="h-px w-full bg-gradient-to-r from-transparent via-amber-500/25 to-transparent" />
+
+                          {/* Color & opacity (unboxed) */}
+                          <div className="space-y-2 py-0.5">
                             <div className="flex items-center justify-between text-[11px]">
-                              <span className="text-slate-400">Цвет и прозрачность</span>
-                              <span className="font-mono font-bold text-amber-400">
+                              <span className="text-slate-300">Цвет и прозрачность</span>
+                              <span className="font-mono font-bold text-amber-300">
                                 {Math.round(activeGridOpacity * 100)}%
                               </span>
                             </div>
@@ -6276,7 +7061,7 @@ export default function VttBattleTab({
                                 { label: 'Небесный', hex: '#38bdf8' },
                                 { label: 'Изумрудный', hex: '#10b981' },
                                 { label: 'Алый', hex: '#ef4444' },
-                                { label: 'Фиолетовый', hex: '#a855f7' }
+                                { label: 'Бронзовый', hex: '#a88b68' }
                               ].map((presetColor) => {
                                 const active = activeGridColor.toLowerCase() === presetColor.hex;
                                 return (
@@ -6288,17 +7073,17 @@ export default function VttBattleTab({
                                       updateActiveMapSettings({ gridColor: presetColor.hex })
                                     }
                                     style={{ backgroundColor: presetColor.hex }}
-                                    className={`w-5 h-5 rounded-full border transition-transform ${
+                                    className={`w-5 h-5 rounded-full border transition-colors cursor-pointer ${
                                       active
-                                        ? 'border-white scale-115 ring-2 ring-amber-400/70'
-                                        : 'border-slate-600 hover:scale-110'
+                                        ? 'border-white ring-2 ring-amber-400/70'
+                                        : 'border-slate-600 hover:border-amber-300/70'
                                     }`}
                                   />
                                 );
                               })}
                               <label
                                 title="Свой RGB-цвет"
-                                className="ml-auto px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-semibold text-slate-300 flex items-center gap-1 cursor-pointer"
+                                className="ml-auto px-2 py-0.5 rounded-lg bg-transparent hover:bg-amber-500/10 border border-amber-500/25 text-[10px] font-semibold text-slate-300 flex items-center gap-1 cursor-pointer"
                               >
                                 <span>RGB</span>
                                 <input
@@ -6325,7 +7110,7 @@ export default function VttBattleTab({
                               className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-500"
                             />
                           </div>
-                        </>
+                        </div>
                       )}
                     </div>
                   </div>
@@ -6887,7 +7672,9 @@ export default function VttBattleTab({
               data-vtt-ui="true"
               onMouseDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
-              className="ud-zoom-bar absolute bottom-3 left-3 z-20 flex items-center gap-1 bg-slate-900/95 border border-slate-700/90 p-1 rounded-xl shadow-lg"
+              className={`ud-zoom-bar absolute left-2 sm:left-3 z-20 flex items-center gap-0.5 sm:gap-1 bg-slate-900/95 border border-slate-700/90 p-1 rounded-xl shadow-lg ${
+                roomData?.combatMode ? 'bottom-[148px] sm:bottom-3' : 'bottom-3'
+              }`}
             >
               <button
                 type="button"
@@ -6928,7 +7715,7 @@ export default function VttBattleTab({
               {tool === 'move'
                 ? '1 клетка = 5 фт.'
                 : tool === 'wisp'
-                ? 'Кликните по карте — временная точка вспыхнет для всех'
+                ? 'Кликните по карте — пинг-указатель вспыхнет для всех'
                 : tool === 'ruler'
                 ? 'Тяните от токена или точки для измерения'
                 : 'Зажмите и тяните — AoE-шаблон виден всем'}
@@ -7207,10 +7994,11 @@ export default function VttBattleTab({
                             <button
                               type="button"
                               onClick={nextTurn}
-                              className="px-3.5 py-2.5 rounded-full bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400 backdrop-blur-md active:scale-95 text-amber-200 font-extrabold text-xs flex items-center gap-1.5 shadow-[0_8px_22px_rgba(245,158,11,0.25)] transition-all whitespace-nowrap"
+                              className="ud-btn-gold px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-full backdrop-blur-md active:scale-95 font-extrabold text-[11px] sm:text-xs flex items-center gap-1 sm:gap-1.5 transition-all whitespace-nowrap"
                               title="Передать ход следующему (первый токен уйдёт в конец очереди)"
                             >
-                              <span>След. ход</span>
+                              <span className="hidden sm:inline">След. ход</span>
+                              <span className="sm:hidden">Ход</span>
                               <SkipForward className="w-3.5 h-3.5" />
                             </button>
                           </div>

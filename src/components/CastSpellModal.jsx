@@ -10,9 +10,14 @@ import {
   METAMAGIC_OPTIONS,
   SORCERY_SLOT_COSTS,
   getMetamagicCost,
-  isSelfRangeSpell
+  isSelfRangeSpell,
+  inferSpellDamageType
 } from '../utils/spellCasting.js';
-import { formatMod } from '../utils/dndHelpers.js';
+import {
+  formatMod,
+  rollSegmentedDamage,
+  getBreakdownSegmentStyle
+} from '../utils/dndHelpers.js';
 import { ROMAN_CIRCLES } from '../constants/grimoireSpells.js';
 
 export default function CastSpellModal({
@@ -87,6 +92,18 @@ export default function CastSpellModal({
         spellAbilityMod: spellAbilityKey !== 'none' ? spellAbilityMod : 0
       }),
     [spell, effectiveCastLevel, charLevel, spellAbilityMod, spellAbilityKey]
+  );
+
+  const spellElement = useMemo(
+    () => (preview.isHealing ? 'Лечение' : inferSpellDamageType(spell)),
+    [spell, preview.isHealing]
+  );
+  const spellElementStyle = useMemo(
+    () =>
+      spellElement
+        ? getBreakdownSegmentStyle(spellElement, spellElement === 'Лечение' ? 'heal' : 'element')
+        : null,
+    [spellElement]
   );
 
   const selectedSlotInfo = useMemo(() => {
@@ -211,7 +228,8 @@ export default function CastSpellModal({
   const buildSpellMeta = () => ({
     ...spell,
     level: effectiveCastLevel,
-    castLevel: effectiveCastLevel
+    castLevel: effectiveCastLevel,
+    damageType: spellElement || ''
   });
 
   const handleRollAttack = () => {
@@ -224,7 +242,17 @@ export default function CastSpellModal({
   const handleRollEffect = (formulaToRoll, suffix = '', closeAfter = false) => {
     if (!formulaToRoll) return;
     if (!consumeResourcesIfNeeded()) return;
-    onRoll(buildLabel(suffix), formulaToRoll, buildSpellMeta());
+    const parsedBreakdown = spellElement
+      ? rollSegmentedDamage([
+          {
+            label: spellElement,
+            category: spellElement === 'Лечение' ? 'heal' : 'element',
+            formula: formulaToRoll,
+            displayFormula: formulaToRoll
+          }
+        ])
+      : null;
+    onRoll(buildLabel(suffix), formulaToRoll, buildSpellMeta(), parsedBreakdown);
     if (closeAfter) onClose();
   };
 
@@ -248,7 +276,7 @@ export default function CastSpellModal({
         aria-modal="true"
         aria-label={`Сотворение: ${spell.name}`}
         onMouseDown={(e) => e.stopPropagation()}
-        className="ud-ornate w-full max-w-lg rounded-2xl bg-slate-900 border border-amber-500/40 shadow-2xl p-5 space-y-4 font-serif text-slate-100 max-h-[92vh] overflow-y-auto"
+        className="ud-ornate ud-modal-polish w-full max-w-lg rounded-2xl bg-slate-900 border border-amber-500/40 shadow-2xl p-4 sm:p-5 space-y-4 font-serif text-slate-100 max-h-[92dvh] overflow-y-auto"
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-800">
@@ -266,6 +294,13 @@ export default function CastSpellModal({
               {spell.ritual && (
                 <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/40 text-sky-300 text-[10px] font-bold">
                   Ритуал
+                </span>
+              )}
+              {spellElement && spellElementStyle && (
+                <span
+                  className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${spellElementStyle.badge}`}
+                >
+                  {spellElement}
                 </span>
               )}
             </div>
@@ -287,7 +322,7 @@ export default function CastSpellModal({
             type="button"
             onClick={onClose}
             aria-label="Закрыть"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-amber-200 hover:bg-slate-800 transition-colors shrink-0"
+            className="ud-modal-close p-1.5 shrink-0"
           >
             <X className="w-4 h-4" />
           </button>

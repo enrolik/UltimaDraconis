@@ -16,11 +16,14 @@ import {
   Plus,
   Eye,
   EyeOff,
-  MapPin
+  MapPin,
+  Crown
 } from 'lucide-react';
 import { TOKEN_FRAMES, TOKEN_BORDER_COLORS } from '../../constants/dnd.js';
 import { rollSingleDie } from '../../utils/dndHelpers.js';
 import TokenFrameVisual from '../TokenFrameVisual.jsx';
+import BossEntranceConfigEditor from '../BossEntranceConfigEditor.jsx';
+import { DEFAULT_BOSS_ENTRANCE_CONFIG } from '../../utils/bossEntrance.js';
 
 export default function VttAddCreatureModal({
   open,
@@ -794,7 +797,41 @@ export default function VttAddCreatureModal({
                 </>
               )}
             </button>
+
+            <button
+              type="button"
+              aria-pressed={Boolean(enemyForm.bossEntrance)}
+              onClick={() =>
+                setEnemyForm((prev) => ({
+                  ...prev,
+                  bossEntrance: !prev.bossEntrance
+                }))
+              }
+              title="Эпичная медленная анимация появления на боевом столе (срабатывает, когда токен становится видимым)"
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-all cursor-pointer whitespace-nowrap ${
+                enemyForm.bossEntrance
+                  ? 'bg-amber-500/20 border-amber-400/70 text-amber-200 shadow-[0_0_12px_rgba(245,158,11,0.2)]'
+                  : 'bg-slate-950/70 border-slate-700/80 text-slate-400 hover:border-amber-500/40 hover:text-amber-200'
+              }`}
+            >
+              <Crown className="w-3.5 h-3.5 shrink-0" />
+              <span>Появление Босса</span>
+            </button>
           </div>
+
+          {enemyForm.bossEntrance && (
+            <BossEntranceConfigEditor
+              compact
+              value={enemyForm.bossEntranceConfig || DEFAULT_BOSS_ENTRANCE_CONFIG}
+              onChange={(nextCfg) =>
+                setEnemyForm((prev) => ({
+                  ...prev,
+                  bossEntranceConfig: nextCfg
+                }))
+              }
+              previewName={enemyForm.name || 'Босс'}
+            />
+          )}
 
           {/* Footer Actions */}
           <div className="flex items-center gap-2.5 pt-2">

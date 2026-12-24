@@ -170,6 +170,25 @@ export const TOKEN_CONDITIONS = [
   }
 ];
 
+export const CHARACTER_CONDITIONS = [
+  { id: 'blinded', label: 'Ослеплён', short: 'Ослепл.', badgeClass: 'border-slate-500/60 bg-slate-800/80 text-slate-200', ruleHint: 'Проваливает проверки зрения; атаки с помехой, атаки по нему с преимуществом.' },
+  { id: 'charmed', label: 'Очарован', short: 'Очар.', badgeClass: 'border-pink-500/50 bg-pink-950/60 text-pink-200', ruleHint: 'Не может атаковать очаровавшего; у того преимущество на социальные проверки против него.' },
+  { id: 'deafened', label: 'Оглох', short: 'Оглох', badgeClass: 'border-zinc-500/60 bg-zinc-900/75 text-zinc-200', ruleHint: 'Не слышит и автоматически проваливает проверки, требующие слуха.' },
+  { id: 'frightened', label: 'Испуган', short: 'Испуг', badgeClass: 'border-violet-500/55 bg-violet-950/65 text-violet-200', ruleHint: 'Помеха на проверки и атаки, пока видит источник страха; не может добровольно приближаться к нему.' },
+  { id: 'grappled', label: 'Схвачен', short: 'Схвач.', badgeClass: 'border-orange-500/55 bg-orange-950/60 text-orange-200', ruleHint: 'Скорость равна 0, бонусы к скорости не действуют.' },
+  { id: 'incapacitated', label: 'Недееспособен', short: 'Недеесп.', badgeClass: 'border-stone-500/60 bg-stone-900/75 text-stone-200', ruleHint: 'Не может совершать действия и реакции.' },
+  { id: 'invisible', label: 'Невидим', short: 'Невид.', badgeClass: 'border-indigo-400/55 bg-indigo-950/60 text-indigo-200', ruleHint: 'Не виден без магии или особых чувств; атаки с преимуществом, по нему — с помехой.' },
+  { id: 'paralyzed', label: 'Парализован', short: 'Парал.', badgeClass: 'border-yellow-500/60 bg-yellow-950/60 text-yellow-200', ruleHint: 'Недееспособен, не двигается и не говорит; автопровал Сил./Ловк., атаки с преимуществом, вблизи автокрит.' },
+  { id: 'petrified', label: 'Окаменел', short: 'Камень', badgeClass: 'border-neutral-400/60 bg-neutral-900/80 text-neutral-200', ruleHint: 'Превращён в камень; сопротивление всему урону, иммунитет к яду и болезням, вес ×10.' },
+  { id: 'poisoned', label: 'Отравлен', short: 'Яд', badgeClass: 'border-emerald-500/55 bg-emerald-950/60 text-emerald-200', ruleHint: 'Помеха на броски атак и проверки характеристик.' },
+  { id: 'prone', label: 'Сбит с ног', short: 'Лежит', badgeClass: 'border-amber-500/55 bg-amber-950/60 text-amber-200', ruleHint: 'Может только ползать; помеха на атаки, ближние атаки по нему с преимуществом, дальние с помехой.' },
+  { id: 'restrained', label: 'Опутан', short: 'Опутан', badgeClass: 'border-teal-500/55 bg-teal-950/60 text-teal-200', ruleHint: 'Скорость 0; атаки и спасброски Ловкости с помехой, атаки по нему с преимуществом.' },
+  { id: 'stunned', label: 'Ошеломлён', short: 'Ошелом.', badgeClass: 'border-cyan-500/55 bg-cyan-950/60 text-cyan-200', ruleHint: 'Недееспособен, автопровал спасбросков Силы и Ловкости, атаки по нему с преимуществом.' },
+  { id: 'unconscious', label: 'Без сознания', short: 'Б/созн.', badgeClass: 'border-rose-500/65 bg-rose-950/70 text-rose-200', ruleHint: 'Недееспособен, падает ничком, автопровал Сил./Ловк., в пределах 5 фт. попадания — криты.' },
+  { id: 'concentration', label: 'Концентрация', short: 'Конц.', badgeClass: 'border-purple-500/55 bg-purple-950/60 text-purple-200', ruleHint: 'При уроне спасбросок Телосложения (Сл 10 или половина урона).' },
+  { id: 'cover', label: 'Укрытие', short: 'Укр.', badgeClass: 'border-sky-500/55 bg-sky-950/60 text-sky-200', ruleHint: '+2 к КД и спасброскам Ловкости (половина) или +5 (три четверти).' }
+];
+
 export const TOKEN_AURA_RADII = [5, 10, 15, 20, 30, 40, 60];
 
 export const TOKEN_AURAS = [

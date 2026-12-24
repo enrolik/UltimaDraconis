@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { collection, addDoc } from 'firebase/firestore';
 import {
   Skull,
@@ -6,6 +7,7 @@ import {
   Trash2,
   X,
   Crown,
+  SlidersHorizontal,
   RotateCcw,
   Wand2,
   ChevronDown,
@@ -20,6 +22,11 @@ import { db, appId } from '../../firebase.js';
 import { ABILITIES, TOKEN_CONDITIONS } from '../../constants/dnd.js';
 import { getModifier, formatMod, getNowTimestamp } from '../../utils/dndHelpers.js';
 import DiceFormulaText from '../DiceFormulaText.jsx';
+import BossEntranceConfigEditor from '../BossEntranceConfigEditor.jsx';
+import {
+  resolveBossEntranceConfig,
+  shouldUseBossEntrance
+} from '../../utils/bossEntrance.js';
 
 export function TokenConditionIcon({ id, className = 'w-3 h-3' }) {
   switch (id) {
@@ -55,6 +62,8 @@ export default function VttEnemyInspector({
   showToast,
   onRoll
 }) {
+  const [bossConfigOpen, setBossConfigOpen] = useState(false);
+
   if (!et) return null;
 
   const condList = Array.isArray(et.conditions) ? et.conditions : [];
@@ -111,7 +120,13 @@ export default function VttEnemyInspector({
                 type="button"
                 onClick={() => {
                   const nextHidden = !isHidden;
-                  updateToken(et.id, { hiddenForPlayers: nextHidden });
+                  const useBoss = shouldUseBossEntrance(et);
+                  updateToken(et.id, {
+                    hiddenForPlayers: nextHidden,
+                    ...(useBoss
+                      ? { bossRevealAt: nextHidden ? 0 : getNowTimestamp() }
+                      : {})
+                  });
                   showToast(
                     nextHidden
                       ? `Токен «${et.name}» скрыт для игроков`
@@ -128,6 +143,47 @@ export default function VttEnemyInspector({
                 {isHidden ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
                 <span>{isHidden ? 'Скрыт' : 'Виден'}</span>
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const nextBoss = !shouldUseBossEntrance(et);
+                  updateToken(et.id, {
+                    bossEntrance: nextBoss,
+                    ...(nextBoss ? {} : { bossRevealAt: 0 })
+                  });
+                  if (nextBoss) setBossConfigOpen(true);
+                  else setBossConfigOpen(false);
+                  showToast(
+                    nextBoss
+                      ? `Анимация Босса включена для «${et.name}» (сработает при появлении)`
+                      : `Анимация Босса отключена для «${et.name}»`
+                  );
+                }}
+                className={`px-2 py-0.5 rounded-lg border text-[10px] font-semibold flex items-center gap-1 transition-colors cursor-pointer ${
+                  shouldUseBossEntrance(et)
+                    ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
+                    : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-amber-300'
+                }`}
+                title="Эпичная медленная анимация появления при раскрытии токена игрокам"
+              >
+                <Crown className="w-3 h-3" />
+                <span>Босс</span>
+              </button>
+              {shouldUseBossEntrance(et) && (
+                <button
+                  type="button"
+                  onClick={() => setBossConfigOpen((v) => !v)}
+                  className={`p-1 rounded-lg border transition-colors cursor-pointer ${
+                    bossConfigOpen
+                      ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
+                      : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-amber-300'
+                  }`}
+                  title="Настроить цвет, форму и волны появления Босса"
+                  aria-label="Настроить анимацию Босса"
+                >
+                  <SlidersHorizontal className="w-3 h-3" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -156,6 +212,17 @@ export default function VttEnemyInspector({
 
         {/* Прокручиваемое тело статблока */}
         <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
+          {bossConfigOpen && shouldUseBossEntrance(et) && (
+            <div className="pb-1">
+              <BossEntranceConfigEditor
+                compact
+                value={resolveBossEntranceConfig(et)}
+                onChange={(nextCfg) => updateToken(et.id, { bossEntranceConfig: nextCfg })}
+                previewName={et.name || 'Босс'}
+              />
+              <div className="h-px bg-gradient-to-r from-transparent via-amber-500/25 to-transparent mt-3" />
+            </div>
+          )}
           {/* КД, Инициатива, Скорость */}
           <div className="grid grid-cols-3 gap-1.5">
             <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-2 text-center">

@@ -776,3 +776,31 @@ export function getSpellCastPreview({
     altFormula: ''
   };
 }
+
+// Определяет стихию/тип урона (или лечение) заклинания по явному полю damageType либо по описанию
+export function inferSpellDamageType(spell) {
+  if (!spell) return '';
+  const explicit = String(spell.damageType || '').trim();
+  if (explicit) return explicit;
+
+  const desc = String(spell.description || '').toLowerCase();
+  if (!desc) return '';
+
+  if (/урона?\s+огн|огненн[а-яё]+\s+урон/.test(desc)) return 'Огонь';
+  if (/урона?\s+холод|урон\s+холод/.test(desc)) return 'Холод';
+  if (/урона?\s+электрич|молние/.test(desc)) return 'Электричество';
+  if (/урона?\s+звук/.test(desc)) return 'Звук';
+  if (/урона?\s+излучен/.test(desc)) return 'Излучение';
+  if (/урона?\s+некрот/.test(desc)) return 'Некротический';
+  if (/урона?\s+психич/.test(desc)) return 'Психический';
+  if (/урона?\s+силов/.test(desc)) return 'Силовое поле';
+  if (/урона?\s+кислот/.test(desc)) return 'Кислота';
+  if (/урона?\s+ядом|урон\s+ядом|урона?\s+яд\b/.test(desc)) return 'Яд';
+  if (/колющ[а-яё]+\s+урон|урона?\s+колющ/.test(desc)) return 'Колющий';
+  if (/рубящ[а-яё]+\s+урон|урона?\s+рубящ/.test(desc)) return 'Рубящий';
+  if (/дробящ[а-яё]+\s+урон|урона?\s+дробящ/.test(desc)) return 'Дробящий';
+  if (/восстанавливает[^.]{0,35}хит|исцеляет/.test(desc)) return 'Лечение';
+
+  return '';
+}
+

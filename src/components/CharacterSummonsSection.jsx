@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Plus,
@@ -12,7 +12,11 @@ import {
   Copy,
   Play,
   Swords,
-  Wind
+  Wind,
+  RotateCcw,
+  ZoomIn,
+  ZoomOut,
+  Move
 } from 'lucide-react';
 import { createUniqueId } from '../utils/dndHelpers.js';
 import { uploadMediaImage } from '../utils/mediaStorage.js';
@@ -31,6 +35,9 @@ const EMPTY_SUMMON = {
   id: '',
   name: '',
   avatar: '',
+  tokenImageScale: 1,
+  tokenImageX: 0,
+  tokenImageY: 0,
   size: 1,
   hp: 20,
   ac: 13,
@@ -54,6 +61,8 @@ export default function CharacterSummonsSection({
   const [newAction, setNewAction] = useState({ name: '', bonus: '+4', damage: '1d6+2', desc: '' });
   const [previewBurst, setPreviewBurst] = useState(0);
   const [cardBursts, setCardBursts] = useState({});
+  const [isDraggingPortrait, setIsDraggingPortrait] = useState(false);
+  const portraitDragRef = useRef(null);
 
   const list = Array.isArray(summons) ? summons : [];
 
@@ -75,6 +84,9 @@ export default function CharacterSummonsSection({
       id: item.id,
       name: item.name || '',
       avatar: item.avatar || '',
+      tokenImageScale: Math.max(0.4, Math.min(3, Number(item.tokenImageScale) || 1)),
+      tokenImageX: Math.max(-100, Math.min(100, Number(item.tokenImageX) || 0)),
+      tokenImageY: Math.max(-100, Math.min(100, Number(item.tokenImageY) || 0)),
       size: Number(item.size) || 1,
       hp: Number(item.hp) || 10,
       ac: Number(item.ac) || 10,
@@ -113,12 +125,65 @@ export default function CharacterSummonsSection({
         quality: 0.84,
         maxMb: 5
       });
-      setForm((prev) => ({ ...prev, avatar: url }));
+      setForm((prev) => ({
+        ...prev,
+        avatar: url,
+        tokenImageScale: 1,
+        tokenImageX: 0,
+        tokenImageY: 0
+      }));
       showToast?.('Портрет призыва загружен!');
     } catch (err) {
       showToast?.(err?.message || 'Не удалось загрузить изображение');
     }
     e.target.value = '';
+  };
+
+  const clampPortraitScale = (val) => Math.max(0.4, Math.min(3, Math.round(val * 100) / 100));
+  const clampPortraitOffset = (val) => Math.max(-100, Math.min(100, Math.round(val * 10) / 10));
+
+  const handlePortraitPointerDown = (e) => {
+    if (!form.avatar || e.button !== 0) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    portraitDragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: Number(form.tokenImageX) || 0,
+      origY: Number(form.tokenImageY) || 0,
+      size: Math.max(1, e.currentTarget.clientWidth || 112)
+    };
+    setIsDraggingPortrait(true);
+  };
+
+  const handlePortraitPointerMove = (e) => {
+    const drag = portraitDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const dxPct = ((e.clientX - drag.startX) / drag.size) * 100;
+    const dyPct = ((e.clientY - drag.startY) / drag.size) * 100;
+    setForm((prev) => ({
+      ...prev,
+      tokenImageX: clampPortraitOffset(drag.origX + dxPct),
+      tokenImageY: clampPortraitOffset(drag.origY + dyPct)
+    }));
+  };
+
+  const handlePortraitPointerEnd = (e) => {
+    if (portraitDragRef.current && portraitDragRef.current.pointerId === e.pointerId) {
+      portraitDragRef.current = null;
+      setIsDraggingPortrait(false);
+    }
+  };
+
+  const handlePortraitWheel = (e) => {
+    if (!form.avatar) return;
+    e.preventDefault();
+    const step = e.deltaY < 0 ? 0.08 : -0.08;
+    setForm((prev) => ({
+      ...prev,
+      tokenImageScale: clampPortraitScale((Number(prev.tokenImageScale) || 1) + step)
+    }));
   };
 
   const handleAddAction = () => {
@@ -146,6 +211,9 @@ export default function CharacterSummonsSection({
       id: editingId || form.id || createUniqueId('sum'),
       name: form.name.trim(),
       avatar: form.avatar || '',
+      tokenImageScale: clampPortraitScale(Number(form.tokenImageScale) || 1),
+      tokenImageX: clampPortraitOffset(Number(form.tokenImageX) || 0),
+      tokenImageY: clampPortraitOffset(Number(form.tokenImageY) || 0),
       size: Math.max(1, Math.min(3, Number(form.size) || 1)),
       hp: Math.max(1, Number(form.hp) || 10),
       ac: Math.max(0, Number(form.ac) || 10),
@@ -293,7 +361,12 @@ export default function CharacterSummonsSection({
                           src={s.avatar}
                           alt={s.name}
                           referrerPolicy="no-referrer"
-                          className="w-full h-full object-contain"
+                          style={{
+                            transform: `translate(${Number(s.tokenImageX) || 0}%, ${
+                              Number(s.tokenImageY) || 0
+                            }%) scale(${Number(s.tokenImageScale) || 1})`
+                          }}
+                          className="w-full h-full object-contain pointer-events-none select-none"
                         />
                       ) : (
                         <SummonSigilIcon className="w-8 h-8" style={{ color: vfx.hex }} />
@@ -462,17 +535,17 @@ export default function CharacterSummonsSection({
             <div className="w-full max-w-[540px]">
               <form
                 onSubmit={handleSave}
-                className="ud-ornate relative w-full max-h-[90dvh] flex flex-col bg-slate-950/95 border border-amber-500/40 rounded-2xl shadow-2xl text-slate-100 overflow-hidden"
+                className="ud-ornate ud-modal-polish relative w-full max-h-[90dvh] flex flex-col bg-slate-950/95 border border-amber-500/40 rounded-2xl shadow-2xl text-slate-100 overflow-hidden"
               >
-                <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-800 bg-slate-900/75 shrink-0">
-                  <h3 className="text-sm font-bold text-amber-300 flex items-center gap-2">
-                    <SummonSigilIcon className="w-4 h-4" />
-                    {editingId ? 'Редактировать призыв' : 'Новый призыв'}
+                <div className="relative flex items-center justify-center px-5 py-3.5 border-b border-amber-500/20 bg-slate-900/50 shrink-0">
+                  <h3 className="ud-modal-title w-full text-sm font-bold uppercase text-amber-300">
+                    <SummonSigilIcon className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>{editingId ? 'Редактировать призыв' : 'Новый призыв'}</span>
                   </h3>
                   <button
                     type="button"
                     onClick={() => setModalOpen(false)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                    className="ud-modal-close absolute right-4 top-1/2 -translate-y-1/2 p-1.5"
                     aria-label="Закрыть"
                   >
                     <X className="w-4 h-4" />
@@ -480,67 +553,199 @@ export default function CharacterSummonsSection({
                 </div>
 
                 <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
-                  {/* Live preview + upload */}
-                  <div className="flex items-center gap-4">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewBurst((k) => k + 1)}
-                      title="Нажмите для повтора анимации"
-                      className="relative w-24 h-24 rounded-full bg-slate-900 border-2 flex items-center justify-center shrink-0 overflow-visible cursor-pointer"
-                      style={{ borderColor: activeVfx.hex, boxShadow: `0 0 22px ${activeVfx.hex}33` }}
-                    >
-                      <div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
-                        {form.avatar ? (
-                          <img
-                            src={form.avatar}
-                            alt={form.name}
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-contain"
+                  {/* Live preview + upload + manual portrait pan/zoom */}
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-4">
+                      <div className="relative shrink-0">
+                        <div
+                          onPointerDown={handlePortraitPointerDown}
+                          onPointerMove={handlePortraitPointerMove}
+                          onPointerUp={handlePortraitPointerEnd}
+                          onPointerCancel={handlePortraitPointerEnd}
+                          onWheel={handlePortraitWheel}
+                          onClick={() => {
+                            if (!form.avatar) setPreviewBurst((k) => k + 1);
+                          }}
+                          title={
+                            form.avatar
+                              ? 'Потяните для перемещения, колесо мыши — масштаб'
+                              : 'Нажмите для повтора анимации'
+                          }
+                          className={`relative w-28 h-28 rounded-full bg-slate-950 border-2 flex items-center justify-center overflow-visible touch-none select-none ${
+                            form.avatar
+                              ? isDraggingPortrait
+                                ? 'cursor-grabbing'
+                                : 'cursor-grab'
+                              : 'cursor-pointer'
+                          }`}
+                          style={{
+                            borderColor: activeVfx.hex,
+                            boxShadow: `0 0 22px ${activeVfx.hex}33`
+                          }}
+                        >
+                          <div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center bg-slate-900">
+                            {form.avatar ? (
+                              <img
+                                src={form.avatar}
+                                alt={form.name}
+                                draggable={false}
+                                referrerPolicy="no-referrer"
+                                style={{
+                                  transform: `translate(${Number(form.tokenImageX) || 0}%, ${
+                                    Number(form.tokenImageY) || 0
+                                  }%) scale(${Number(form.tokenImageScale) || 1})`
+                                }}
+                                className={`w-full h-full object-contain pointer-events-none select-none ${
+                                  isDraggingPortrait ? '' : 'transition-transform duration-100'
+                                }`}
+                              />
+                            ) : (
+                              <SummonSigilIcon className="w-9 h-9" style={{ color: activeVfx.hex }} />
+                            )}
+                          </div>
+                          <SummonVfxOverlay
+                            key={`${form.vfxTheme}_${previewBurst}`}
+                            theme={form.vfxTheme}
+                            isSummoning={previewBurst > 0}
+                            preview
                           />
-                        ) : (
-                          <SummonSigilIcon className="w-8 h-8" style={{ color: activeVfx.hex }} />
-                        )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewBurst((k) => k + 1)}
+                          title="Повторить анимацию появления"
+                          aria-label="Повторить анимацию появления"
+                          className="absolute -bottom-1 -right-1 z-20 w-7 h-7 rounded-full bg-slate-950 hover:bg-slate-800 border border-amber-400/60 text-amber-300 flex items-center justify-center shadow-lg transition-colors"
+                        >
+                          <Play className="w-3 h-3 fill-current ml-0.5" />
+                        </button>
                       </div>
-                      <SummonVfxOverlay
-                        key={`${form.vfxTheme}_${previewBurst}`}
-                        theme={form.vfxTheme}
-                        isSummoning={previewBurst > 0}
-                        preview
-                      />
-                    </button>
 
-                    <div className="flex-1 space-y-2 min-w-0">
-                      <input
-                        type="text"
-                        required
-                        maxLength={40}
-                        value={form.name}
-                        onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
-                        placeholder="Имя существа (напр. Теневой волк)"
-                        className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
-                      />
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <label className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5 cursor-pointer transition-colors">
-                          <Upload className="w-3.5 h-3.5 text-amber-300" />
-                          <span>{form.avatar ? 'Сменить портрет' : 'Загрузить портрет'}</span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={handleUploadAvatar}
-                            className="hidden"
-                          />
-                        </label>
-                        {form.avatar && (
-                          <button
-                            type="button"
-                            onClick={() => setForm((p) => ({ ...p, avatar: '' }))}
-                            className="text-xs text-rose-300 hover:text-rose-200"
-                          >
-                            Убрать
-                          </button>
-                        )}
+                      <div className="flex-1 space-y-2 min-w-0">
+                        <input
+                          type="text"
+                          required
+                          maxLength={40}
+                          value={form.name}
+                          onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+                          placeholder="Имя существа (напр. Теневой волк)"
+                          className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+                        />
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <label className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5 cursor-pointer transition-colors">
+                            <Upload className="w-3.5 h-3.5 text-amber-300" />
+                            <span>{form.avatar ? 'Сменить портрет' : 'Загрузить портрет'}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={handleUploadAvatar}
+                              className="hidden"
+                            />
+                          </label>
+                          {form.avatar && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setForm((p) => ({
+                                  ...p,
+                                  avatar: '',
+                                  tokenImageScale: 1,
+                                  tokenImageX: 0,
+                                  tokenImageY: 0
+                                }))
+                              }
+                              className="text-xs text-rose-300 hover:text-rose-200"
+                            >
+                              Убрать
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
+
+                    {form.avatar && (
+                      <div className="rounded-xl bg-slate-950/75 border border-amber-500/20 px-3 py-2.5 space-y-2">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="text-slate-300 font-semibold flex items-center gap-1.5">
+                            <Move className="w-3.5 h-3.5 text-amber-300" />
+                            Потяните портрет для сдвига
+                          </span>
+                          <span className="font-mono text-amber-300 tabular-nums">
+                            {Math.round((Number(form.tokenImageScale) || 1) * 100)}%
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setForm((p) => ({
+                                ...p,
+                                tokenImageScale: clampPortraitScale(
+                                  (Number(p.tokenImageScale) || 1) - 0.1
+                                )
+                              }))
+                            }
+                            aria-label="Уменьшить портрет"
+                            title="Уменьшить"
+                            className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-amber-300 transition-colors"
+                          >
+                            <ZoomOut className="w-3.5 h-3.5" />
+                          </button>
+                          <input
+                            type="range"
+                            min="0.4"
+                            max="3"
+                            step="0.05"
+                            value={Number(form.tokenImageScale) || 1}
+                            onChange={(e) =>
+                              setForm((p) => ({
+                                ...p,
+                                tokenImageScale: clampPortraitScale(parseFloat(e.target.value))
+                              }))
+                            }
+                            className="flex-1 accent-amber-400 cursor-pointer"
+                            aria-label="Масштаб портрета"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setForm((p) => ({
+                                ...p,
+                                tokenImageScale: clampPortraitScale(
+                                  (Number(p.tokenImageScale) || 1) + 0.1
+                                )
+                              }))
+                            }
+                            aria-label="Увеличить портрет"
+                            title="Увеличить"
+                            className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-amber-300 transition-colors"
+                          >
+                            <ZoomIn className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setForm((p) => ({
+                                ...p,
+                                tokenImageScale: 1,
+                                tokenImageX: 0,
+                                tokenImageY: 0
+                              }))
+                            }
+                            aria-label="Сбросить положение и масштаб"
+                            title="Сбросить положение и масштаб"
+                            className="px-2 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-semibold text-slate-300 hover:text-amber-200 flex items-center gap-1 transition-colors"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span className="hidden sm:inline">Сброс</span>
+                          </button>
+                        </div>
+                        <div className="flex items-center justify-between text-[10px] font-mono text-slate-500 tabular-nums">
+                          <span>X: {Math.round(Number(form.tokenImageX) || 0)}%</span>
+                          <span>Y: {Math.round(Number(form.tokenImageY) || 0)}%</span>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* VFX style */}

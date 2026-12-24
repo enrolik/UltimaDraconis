@@ -2,13 +2,15 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Search, X, Check, Trash2, BookOpen, Clock, Crosshair,
-  FlaskConical, Hourglass, Sparkles, ChevronDown, SlidersHorizontal, RotateCcw
+  FlaskConical, Hourglass, Sparkles, ChevronDown, SlidersHorizontal, RotateCcw,
+  User, Edit3, Plus, Save
 } from 'lucide-react';
-import { SPELL_SCHOOLS } from '../constants/dnd.js';
+import { SPELL_SCHOOLS, DAMAGE_TYPES } from '../constants/dnd.js';
 import {
   SPELL_CLASSES,
   ROMAN_CIRCLES
 } from '../constants/grimoireSpells.js';
+import { FantasySelect } from './FantasyControls.jsx';
 
 const PAGE_SIZE = 48;
 let cachedSpells = null;
@@ -217,12 +219,53 @@ const DAMAGE_SHORT_LABELS = {
   poison: 'Яд'
 };
 
+const SPELL_DAMAGE_TYPE_OPTIONS = [
+  { value: '', label: 'Автоопределение' },
+  ...DAMAGE_TYPES.map((dt) => ({ value: dt, label: dt })),
+  { value: 'Лечение', label: 'Лечение' }
+];
+
+const SPELL_LEVEL_OPTIONS = [
+  { value: 0, label: '0 круг (Заговор)' },
+  { value: 1, label: '1 круг' },
+  { value: 2, label: '2 круг' },
+  { value: 3, label: '3 круг' },
+  { value: 4, label: '4 круг' },
+  { value: 5, label: '5 круг' },
+  { value: 6, label: '6 круг' },
+  { value: 7, label: '7 круг' },
+  { value: 8, label: '8 круг' },
+  { value: 9, label: '9 круг' }
+];
+
+const SPELL_SCHOOL_OPTIONS = SPELL_SCHOOLS.map((sc) => ({ value: sc, label: sc }));
+
+const EMPTY_CUSTOM_SPELL = {
+  id: '',
+  name: '',
+  level: 1,
+  school: 'Воплощение',
+  castingTime: '1 действие',
+  range: '60 футов',
+  components: 'В, С',
+  duration: 'Мгновенная',
+  damageDice: '',
+  damageType: '',
+  concentration: false,
+  ritual: false,
+  isAttack: false,
+  classes: [],
+  description: '',
+  higherLevels: ''
+};
+
 // Shows ONLY combat/effect cues (never duplicates К / Р badges or school name)
 function getSpellCue(spell, meta) {
   const dice = spell?.damageDice || '';
-  const dmgLabel = meta?.damageTypes?.[0] ? DAMAGE_SHORT_LABELS[meta.damageTypes[0]] : '';
+  const explicitDmg = spell?.damageType || '';
+  const dmgLabel = explicitDmg || (meta?.damageTypes?.[0] ? DAMAGE_SHORT_LABELS[meta.damageTypes[0]] : '');
 
-  if (meta?.isHealing) return dice ? `${dice} · Лечение` : 'Лечение';
+  if (explicitDmg === 'Лечение' || meta?.isHealing) return dice ? `${dice} · Лечение` : 'Лечение';
   if (dice && dmgLabel) return `${dice} · ${dmgLabel}`;
   if (dice) return dice;
   if (dmgLabel) return dmgLabel;
@@ -495,6 +538,9 @@ export default function GrimoireModal({
   onClose,
   onAddSpell,
   onRemoveSpell,
+  customSpells = [],
+  onSaveCustomSpell = null,
+  onDeleteCustomSpell = null,
   knownSpellIds = [],
   knownSpellNames = [],
   characterClass = '',
@@ -505,23 +551,54 @@ export default function GrimoireModal({
   const [loadedSpells, setLoadedSpells] = useState(() => spellsProp || cachedSpells || []);
   const [loadError, setLoadError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [sourceScope, setSourceScope] = useState('all'); // 'all' | 'base' | 'custom'
   const [classOverride, setClassOverride] = useState(null);
   const [schoolFilter, setSchoolFilter] = useState('all');
   const [circleOverride, setCircleOverride] = useState(null);
   const [advFilters, setAdvFilters] = useState(INITIAL_ADVANCED_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [activeSpell, setActiveSpell] = useState(null);
+  const [editingSpell, setEditingSpell] = useState(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState('');
   const [openDropdownId, setOpenDropdownId] = useState(null);
   const [pageState, setPageState] = useState({ key: '', count: PAGE_SIZE });
   const scrollRef = useRef(null);
 
-  const spells = spellsProp || cachedSpells || loadedSpells;
+  const baseSpells = useMemo(
+    () => (spellsProp || cachedSpells || loadedSpells).map((sp) => ({ ...sp, isCustom: false })),
+    [spellsProp, loadedSpells]
+  );
+
+  const normalizedCustomSpells = useMemo(
+    () =>
+      (Array.isArray(customSpells) ? customSpells : [])
+        .filter((sp) => sp && sp.name)
+        .map((sp) => ({
+          ...sp,
+          level: Number(sp.level) || 0,
+          school: sp.school || 'Воплощение',
+          castingTime: sp.castingTime || '1 действие',
+          range: sp.range || '60 футов',
+          components: sp.components || 'В, С',
+          duration: sp.duration || 'Мгновенная',
+          classes: Array.isArray(sp.classes) ? sp.classes : [],
+          source: sp.source || 'HB',
+          isCustom: true
+        })),
+    [customSpells]
+  );
+
+  const spells = useMemo(
+    () => [...normalizedCustomSpells, ...baseSpells],
+    [normalizedCustomSpells, baseSpells]
+  );
+
   const active = isOpen || embedded;
   const isLoadingSpells = Boolean(
     active && !spellsProp && !cachedSpells && loadedSpells.length === 0 && !loadError
   );
 
-  // Smart default filter: character's spellcasting class, otherwise circle 1
+  // Smart default filter: character's spellcasting class, otherwise all
   const matchedCharClass = useMemo(
     () => matchCharacterSpellClass(characterClass),
     [characterClass]
@@ -535,12 +612,13 @@ export default function GrimoireModal({
     () =>
       JSON.stringify([
         searchQuery,
+        sourceScope,
         classFilter,
         schoolFilter,
         circleFilter,
         advFilters
       ]),
-    [searchQuery, classFilter, schoolFilter, circleFilter, advFilters]
+    [searchQuery, sourceScope, classFilter, schoolFilter, circleFilter, advFilters]
   );
 
   const visibleCount = pageState.key === filterKey ? pageState.count : PAGE_SIZE;
@@ -645,6 +723,77 @@ export default function GrimoireModal({
     [knownSet, knownNameSet]
   );
 
+  const openCreateCustomSpell = useCallback(() => {
+    setConfirmDeleteId('');
+    setEditingSpell({
+      ...EMPTY_CUSTOM_SPELL,
+      level: circleFilter !== 'all' ? Number(circleFilter) : 1,
+      school: schoolFilter !== 'all' ? schoolFilter : 'Воплощение',
+      classes: matchedCharClass !== 'all' ? [matchedCharClass] : []
+    });
+  }, [circleFilter, schoolFilter, matchedCharClass]);
+
+  const openEditCustomSpell = useCallback((sp) => {
+    if (!sp?.isCustom) return;
+    setConfirmDeleteId('');
+    setEditingSpell({
+      id: sp.id,
+      name: sp.name || '',
+      level: Number(sp.level) || 0,
+      school: sp.school || 'Воплощение',
+      castingTime: sp.castingTime || '1 действие',
+      range: sp.range || '60 футов',
+      components: sp.components || 'В, С',
+      duration: sp.duration || 'Мгновенная',
+      damageDice: sp.damageDice || '',
+      damageType: sp.damageType || '',
+      concentration: Boolean(sp.concentration),
+      ritual: Boolean(sp.ritual),
+      isAttack: Boolean(sp.isAttack),
+      classes: Array.isArray(sp.classes) ? sp.classes : [],
+      description: sp.description || '',
+      higherLevels: sp.higherLevels || ''
+    });
+  }, []);
+
+  const handleSubmitCustomSpell = useCallback(
+    (e) => {
+      e.preventDefault();
+      if (!editingSpell || !editingSpell.name.trim() || !onSaveCustomSpell) return;
+      const saved = onSaveCustomSpell(editingSpell);
+      if (saved) {
+        const normalizedSaved = {
+          ...saved,
+          level: Number(saved.level) || 0,
+          school: saved.school || 'Воплощение',
+          castingTime: saved.castingTime || '1 действие',
+          range: saved.range || '60 футов',
+          components: saved.components || 'В, С',
+          duration: saved.duration || 'Мгновенная',
+          classes: Array.isArray(saved.classes) ? saved.classes : [],
+          source: saved.source || 'HB',
+          isCustom: true
+        };
+        if (editingSpell.id && activeSpell?.id === editingSpell.id) {
+          setActiveSpell(normalizedSaved);
+        } else if (!editingSpell.id) {
+          setSourceScope('custom');
+        }
+        setEditingSpell(null);
+      }
+    },
+    [editingSpell, onSaveCustomSpell, activeSpell]
+  );
+
+  const toggleEditorClass = useCallback((cls) => {
+    setEditingSpell((prev) => {
+      if (!prev) return prev;
+      const list = Array.isArray(prev.classes) ? prev.classes : [];
+      const next = list.includes(cls) ? list.filter((c) => c !== cls) : [...list, cls];
+      return { ...prev, classes: next };
+    });
+  }, []);
+
   useEffect(() => {
     if (!active) return undefined;
     const handleKeyDown = (e) => {
@@ -652,9 +801,13 @@ export default function GrimoireModal({
         if (openDropdownId) {
           e.stopPropagation();
           setOpenDropdownId(null);
+        } else if (editingSpell) {
+          e.stopPropagation();
+          setEditingSpell(null);
         } else if (activeSpell) {
           e.stopPropagation();
           setActiveSpell(null);
+          setConfirmDeleteId('');
         } else if (!embedded) {
           e.stopPropagation();
           onClose?.();
@@ -668,7 +821,7 @@ export default function GrimoireModal({
       if (!embedded) document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [active, embedded, openDropdownId, activeSpell, onClose]);
+  }, [active, embedded, openDropdownId, editingSpell, activeSpell, onClose]);
 
   // Scroll back to the top row cleanly whenever any filter/search changes
   useEffect(() => {
@@ -680,8 +833,12 @@ export default function GrimoireModal({
   const baseFiltered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return spells.filter((sp) => {
-      if (classFilter !== 'all' && !(sp.classes || []).includes(classFilter)) {
-        return false;
+      if (sourceScope === 'base' && sp.isCustom) return false;
+      if (sourceScope === 'custom' && !sp.isCustom) return false;
+      if (classFilter !== 'all') {
+        const hasClasses = Array.isArray(sp.classes) && sp.classes.length > 0;
+        if (!sp.isCustom && !hasClasses) return false;
+        if (hasClasses && !sp.classes.includes(classFilter)) return false;
       }
       if (q && !sp.name.toLowerCase().includes(q) && !sp.school.toLowerCase().includes(q)) {
         return false;
@@ -719,7 +876,7 @@ export default function GrimoireModal({
       if (advFilters.compNoM && meta?.hasM) return false;
       return true;
     });
-  }, [spells, searchQuery, classFilter, advFilters, spellMetaMap]);
+  }, [spells, searchQuery, sourceScope, classFilter, advFilters, spellMetaMap]);
 
   const filteredSpells = useMemo(() => {
     return baseFiltered
@@ -1169,7 +1326,7 @@ export default function GrimoireModal({
             <GrimoireCorner className="w-9 h-9 sm:w-11 sm:h-11 text-[#d9b366]/85 absolute bottom-1 right-1 scale-[-1] z-20" />
 
             {/* Book page subheader */}
-            <div className="ud-homm-book-header relative z-10 px-5 sm:px-7 pt-3.5 pb-2.5 flex items-center justify-between gap-3 shrink-0 shadow-[0_6px_14px_rgba(0,0,0,0.45)]">
+            <div className="ud-homm-book-header relative z-10 px-4 sm:px-7 pt-3.5 pb-2.5 flex flex-wrap items-center justify-between gap-2.5 shrink-0 shadow-[0_6px_14px_rgba(0,0,0,0.45)]">
               <div className="flex items-center gap-2 min-w-0">
                 {schoolFilter !== 'all' && (
                   <SchoolEmblemSvg
@@ -1187,14 +1344,58 @@ export default function GrimoireModal({
                     : `${circleFilter} круг`}
                 </span>
               </div>
-              <span className="text-[11px] text-[#c9b288] font-mono shrink-0">
-                {filteredSpells.length > visibleCount
-                  ? `Показано ${visibleCount} из ${filteredSpells.length}`
-                  : `Найдено: ${filteredSpells.length}`}
-                {filteredSpells.length !== spells.length && spells.length > 0
-                  ? ` (всего ${spells.length})`
-                  : ''}
-              </span>
+
+              <div className="flex flex-wrap items-center gap-2 ml-auto">
+                <div
+                  className="ud-bestiary-view-switch inline-flex items-center p-0.5 gap-0.5"
+                  role="group"
+                  aria-label="Источник заклинаний"
+                >
+                  <button
+                    type="button"
+                    data-active={sourceScope === 'all' ? 'true' : 'false'}
+                    onClick={() => setSourceScope('all')}
+                    className="ud-bestiary-view-btn px-2 py-1 text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap"
+                  >
+                    Все ({spells.length})
+                  </button>
+                  <button
+                    type="button"
+                    data-active={sourceScope === 'base' ? 'true' : 'false'}
+                    onClick={() => setSourceScope('base')}
+                    className="ud-bestiary-view-btn px-2 py-1 text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap"
+                  >
+                    Базовые ({baseSpells.length})
+                  </button>
+                  <button
+                    type="button"
+                    data-active={sourceScope === 'custom' ? 'true' : 'false'}
+                    onClick={() => setSourceScope('custom')}
+                    className="ud-bestiary-view-btn px-2 py-1 text-[11px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap"
+                  >
+                    <User className="w-3 h-3" />
+                    <span>Мои ({normalizedCustomSpells.length})</span>
+                  </button>
+                </div>
+
+                {onSaveCustomSpell && (
+                  <button
+                    type="button"
+                    onClick={openCreateCustomSpell}
+                    className="ud-homm-filter-btn px-2.5 py-1 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap"
+                    title="Создать своё заклинание"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Своё</span>
+                  </button>
+                )}
+
+                <span className="text-[11px] text-[#c9b288] font-mono shrink-0 hidden md:inline">
+                  {filteredSpells.length > visibleCount
+                    ? `${visibleCount}/${filteredSpells.length}`
+                    : `Найдено: ${filteredSpells.length}`}
+                </span>
+              </div>
             </div>
 
             {/* Spell Tile Grid */}
@@ -1213,22 +1414,40 @@ export default function GrimoireModal({
                   <p className="text-sm font-semibold">{loadError}</p>
                 </div>
               ) : filteredSpells.length === 0 ? (
-                <div className="h-full min-h-[260px] flex flex-col items-center justify-center text-center gap-2 text-[#a89b87]">
+                <div className="h-full min-h-[260px] flex flex-col items-center justify-center text-center gap-2.5 text-[#a89b87]">
                   <BookOpen className="w-9 h-9 text-[#c4964a]/40" />
-                  <p className="text-sm font-semibold text-[#f0d9a2]">Заклинаний не найдено</p>
-                  <p className="text-xs text-[#9c8f7d] max-w-xs">
-                    Попробуйте сбросить поиск или изменить школу, класс, круг или фильтры.
+                  <p className="text-sm font-semibold text-[#f0d9a2]">
+                    {sourceScope === 'custom' && normalizedCustomSpells.length === 0
+                      ? 'У вас пока нет своих заклинаний'
+                      : 'Заклинаний не найдено'}
                   </p>
-                  {activeAdvCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={resetAdvFilters}
-                      className="ud-homm-reset-btn mt-1 px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Сбросить фильтры</span>
-                    </button>
-                  )}
+                  <p className="text-xs text-[#9c8f7d] max-w-xs">
+                    {sourceScope === 'custom' && normalizedCustomSpells.length === 0
+                      ? 'Создайте авторское заклинание прямо здесь или в листе персонажа — его можно будет свободно редактировать.'
+                      : 'Попробуйте сбросить поиск или изменить школу, класс, круг или фильтры.'}
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
+                    {sourceScope === 'custom' && onSaveCustomSpell && (
+                      <button
+                        type="button"
+                        onClick={openCreateCustomSpell}
+                        className="ud-homm-btn-primary px-3.5 py-1.5 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Создать заклинание</span>
+                      </button>
+                    )}
+                    {activeAdvCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={resetAdvFilters}
+                        className="ud-homm-reset-btn px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Сбросить фильтры</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <>
@@ -1272,6 +1491,17 @@ export default function GrimoireModal({
                               school={sp.school}
                               className="ud-homm-tile-emblem w-9 h-9 sm:w-10 sm:h-10 transition-transform duration-150 group-hover:scale-105"
                             />
+
+                            {/* Custom spell badge (bottom-left) */}
+                            {sp.isCustom && (
+                              <span
+                                className="absolute bottom-1 left-1 px-1.5 h-[1.1rem] rounded-[3px] bg-amber-500/25 border border-amber-400/55 text-[#fce8b2] text-[9px] font-bold inline-flex items-center gap-0.5 leading-none"
+                                title="Ваше личное заклинание (можно редактировать)"
+                              >
+                                <User className="w-2.5 h-2.5" />
+                                <span>Моё</span>
+                              </span>
+                            )}
 
                             {/* Single-format Concentration (К) & Ritual (Р) badges (bottom-right) */}
                             {(sp.concentration || sp.ritual) && (
@@ -1377,6 +1607,7 @@ export default function GrimoireModal({
             onMouseDown={(e) => {
               e.stopPropagation();
               setActiveSpell(null);
+              setConfirmDeleteId('');
             }}
           >
             <article
@@ -1423,7 +1654,10 @@ export default function GrimoireModal({
 
                 <button
                   type="button"
-                  onClick={() => setActiveSpell(null)}
+                  onClick={() => {
+                    setActiveSpell(null);
+                    setConfirmDeleteId('');
+                  }}
                   className="ud-homm-icon-btn w-7 h-7 flex items-center justify-center shrink-0"
                   title="Закрыть лист"
                   aria-label="Закрыть лист"
@@ -1461,11 +1695,22 @@ export default function GrimoireModal({
                   </div>
                 </div>
 
-                {(activeSpell.damageDice || activeSpell.isAttack || activeSpell.concentration || activeSpell.ritual || activeSpell.source) && (
+                {(activeSpell.isCustom || activeSpell.damageDice || activeSpell.damageType || activeSpell.isAttack || activeSpell.concentration || activeSpell.ritual || activeSpell.source) && (
                   <div className="flex flex-wrap items-center gap-1.5">
+                    {activeSpell.isCustom && (
+                      <span className="px-2 py-0.5 text-[11px] font-bold rounded-[3px] bg-amber-500/20 border border-amber-400/50 text-[#fce8b2] inline-flex items-center gap-1">
+                        <User className="w-3 h-3" />
+                        <span>Моё заклинание</span>
+                      </span>
+                    )}
                     {activeSpell.damageDice && (
                       <span className="ud-homm-formula-chip px-2.5 py-0.5 text-[11px] font-mono font-bold">
                         Формула: {activeSpell.damageDice}
+                      </span>
+                    )}
+                    {activeSpell.damageType && (
+                      <span className="ud-homm-class-chip px-2 py-0.5 text-[11px] text-[#f3d488]">
+                        {activeSpell.damageType}
                       </span>
                     )}
                     {activeSpell.isAttack && (
@@ -1509,7 +1754,57 @@ export default function GrimoireModal({
 
               {/* Sheet Footer Actions */}
               <div className="ud-homm-sheet-footer px-6 py-3.5 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
-                {activeSpellKnown ? (
+                {activeSpell.isCustom ? (
+                  <>
+                    <div className="flex items-center gap-2">
+                      {onSaveCustomSpell && (
+                        <button
+                          type="button"
+                          onClick={() => openEditCustomSpell(activeSpell)}
+                          className="ud-homm-btn-primary px-3.5 py-2 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Изменить</span>
+                        </button>
+                      )}
+                      {onDeleteCustomSpell && (
+                        confirmDeleteId === activeSpell.id ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeleteCustomSpell(activeSpell.id, activeSpell.name);
+                              setConfirmDeleteId('');
+                              setActiveSpell(null);
+                            }}
+                            className="ud-btn-danger px-3 py-2 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Подтвердить удаление</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(activeSpell.id)}
+                            className="ud-homm-btn-danger px-3.5 py-2 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Удалить</span>
+                          </button>
+                        )
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveSpell(null);
+                        setConfirmDeleteId('');
+                      }}
+                      className="ud-homm-btn-secondary px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      Закрыть
+                    </button>
+                  </>
+                ) : activeSpellKnown ? (
                   <>
                     <span className="ud-homm-added-badge px-3.5 py-2 text-xs font-bold flex items-center gap-1.5">
                       Добавлено ✓
@@ -1520,7 +1815,7 @@ export default function GrimoireModal({
                         <button
                           type="button"
                           onClick={() => onRemoveSpell(activeSpell.id, activeSpell.name)}
-                          className="ud-homm-btn-danger px-3.5 py-2 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                          className="ud-homm-btn-danger px-3.5 py-2 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           <span>Убрать</span>
@@ -1529,7 +1824,7 @@ export default function GrimoireModal({
                       <button
                         type="button"
                         onClick={() => setActiveSpell(null)}
-                        className="ud-homm-btn-secondary px-3.5 py-2 text-xs font-semibold transition-colors"
+                        className="ud-homm-btn-secondary px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer"
                       >
                         Закрыть
                       </button>
@@ -1540,14 +1835,14 @@ export default function GrimoireModal({
                     <button
                       type="button"
                       onClick={() => setActiveSpell(null)}
-                      className="ud-homm-btn-secondary px-3.5 py-2 text-xs font-semibold transition-colors"
+                      className="ud-homm-btn-secondary px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer"
                     >
                       Закрыть
                     </button>
                     <button
                       type="button"
                       onClick={() => onAddSpell?.(activeSpell)}
-                      className="ud-homm-btn-primary px-4 py-2 text-xs font-bold transition-colors"
+                      className="ud-homm-btn-primary px-4 py-2 text-xs font-bold transition-colors cursor-pointer"
                     >
                       + Добавить в лист
                     </button>
@@ -1555,6 +1850,262 @@ export default function GrimoireModal({
                 )}
               </div>
             </article>
+          </div>
+        )}
+
+        {/* CREATE / EDIT CUSTOM SPELL MODAL */}
+        {editingSpell && (
+          <div
+            className="fixed inset-0 z-[10020] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+            onMouseDown={(e) => {
+              e.stopPropagation();
+              setEditingSpell(null);
+            }}
+          >
+            <form
+              onSubmit={handleSubmitCustomSpell}
+              onMouseDown={(e) => e.stopPropagation()}
+              style={getSchoolStyle(editingSpell.school)}
+              className="ud-homm-sheet relative w-full max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden"
+            >
+              <GrimoireCorner className="w-8 h-8 text-[#d9b366]/85 absolute top-1 left-1 z-20" />
+              <GrimoireCorner className="w-8 h-8 text-[#d9b366]/85 absolute top-1 right-1 scale-x-[-1] z-20" />
+              <GrimoireCorner className="w-8 h-8 text-[#d9b366]/85 absolute bottom-1 left-1 scale-y-[-1] z-20" />
+              <GrimoireCorner className="w-8 h-8 text-[#d9b366]/85 absolute bottom-1 right-1 scale-[-1] z-20" />
+
+              <div className="ud-homm-sheet-header px-6 pt-5 pb-3.5 flex items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="ud-homm-sheet-medallion w-10 h-10 flex items-center justify-center shrink-0">
+                    <SchoolEmblemSvg
+                      school={editingSpell.school}
+                      className="ud-homm-school-icon w-7 h-7"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="ud-homm-sheet-school text-[10px] uppercase tracking-[0.16em] font-semibold">
+                      Личный Гримуар
+                    </div>
+                    <h3 className="ud-homm-sheet-title text-lg sm:text-xl font-bold truncate">
+                      {editingSpell.id ? 'Редактировать заклинание' : 'Новое заклинание'}
+                    </h3>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingSpell(null)}
+                  className="ud-homm-icon-btn w-7 h-7 flex items-center justify-center shrink-0 cursor-pointer"
+                  aria-label="Закрыть редактор"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="ud-homm-scroll flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-3.5 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="sm:col-span-2 flex flex-col gap-1">
+                    <span className="text-[10px] uppercase tracking-[0.12em] text-[#c9b084]">
+                      Название *
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      value={editingSpell.name}
+                      onChange={(e) => setEditingSpell((p) => ({ ...p, name: e.target.value }))}
+                      placeholder="Например, Копьё заката"
+                      className="ud-homm-input w-full px-3 py-2 text-sm font-semibold text-[#f8e7bc] focus:outline-none"
+                    />
+                  </label>
+
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[10px] uppercase tracking-[0.12em] text-[#c9b084]">
+                      Круг
+                    </span>
+                    <FantasySelect
+                      value={editingSpell.level}
+                      options={SPELL_LEVEL_OPTIONS}
+                      onChange={(val) => setEditingSpell((p) => ({ ...p, level: Number(val) }))}
+                      title="Круг заклинания"
+                      accent="gold"
+                      triggerClassName="py-2 rounded"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[10px] uppercase tracking-[0.12em] text-[#c9b084]">
+                      Школа магии
+                    </span>
+                    <FantasySelect
+                      value={editingSpell.school}
+                      options={SPELL_SCHOOL_OPTIONS}
+                      onChange={(val) => setEditingSpell((p) => ({ ...p, school: val }))}
+                      title="Школа магии"
+                      accent="gold"
+                      triggerClassName="py-2 rounded"
+                    />
+                  </div>
+
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[10px] uppercase tracking-[0.12em] text-[#c9b084]">
+                      Время накладывания
+                    </span>
+                    <input
+                      type="text"
+                      value={editingSpell.castingTime}
+                      onChange={(e) => setEditingSpell((p) => ({ ...p, castingTime: e.target.value }))}
+                      className="ud-homm-input w-full px-3 py-1.5 text-xs focus:outline-none"
+                    />
+                  </label>
+
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[10px] uppercase tracking-[0.12em] text-[#c9b084]">
+                      Дистанция
+                    </span>
+                    <input
+                      type="text"
+                      value={editingSpell.range}
+                      onChange={(e) => setEditingSpell((p) => ({ ...p, range: e.target.value }))}
+                      className="ud-homm-input w-full px-3 py-1.5 text-xs focus:outline-none"
+                    />
+                  </label>
+
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[10px] uppercase tracking-[0.12em] text-[#c9b084]">
+                      Компоненты
+                    </span>
+                    <input
+                      type="text"
+                      value={editingSpell.components}
+                      onChange={(e) => setEditingSpell((p) => ({ ...p, components: e.target.value }))}
+                      className="ud-homm-input w-full px-3 py-1.5 text-xs focus:outline-none"
+                    />
+                  </label>
+
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[10px] uppercase tracking-[0.12em] text-[#c9b084]">
+                      Длительность
+                    </span>
+                    <input
+                      type="text"
+                      value={editingSpell.duration}
+                      onChange={(e) => setEditingSpell((p) => ({ ...p, duration: e.target.value }))}
+                      className="ud-homm-input w-full px-3 py-1.5 text-xs focus:outline-none"
+                    />
+                  </label>
+
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[10px] uppercase tracking-[0.12em] text-[#c9b084]">
+                      Формула урона / лечения
+                    </span>
+                    <input
+                      type="text"
+                      value={editingSpell.damageDice}
+                      onChange={(e) => setEditingSpell((p) => ({ ...p, damageDice: e.target.value }))}
+                      placeholder="Например, 3d6 или 2d8+4"
+                      className="ud-homm-input w-full px-3 py-1.5 text-xs font-mono focus:outline-none"
+                    />
+                  </label>
+
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[10px] uppercase tracking-[0.12em] text-[#c9b084]">
+                      Тип урона / стихия
+                    </span>
+                    <FantasySelect
+                      value={editingSpell.damageType || ''}
+                      options={SPELL_DAMAGE_TYPE_OPTIONS}
+                      onChange={(val) => setEditingSpell((p) => ({ ...p, damageType: val }))}
+                      title="Тип урона или стихия"
+                      accent="gold"
+                      triggerClassName="py-1.5 rounded"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {[
+                    { key: 'concentration', label: 'Концентрация (К)' },
+                    { key: 'ritual', label: 'Ритуал (Р)' },
+                    { key: 'isAttack', label: 'Бросок атаки' }
+                  ].map((flag) => (
+                    <button
+                      key={flag.key}
+                      type="button"
+                      data-active={editingSpell[flag.key] ? 'true' : 'false'}
+                      onClick={() =>
+                        setEditingSpell((p) => ({ ...p, [flag.key]: !p[flag.key] }))
+                      }
+                      className="ud-homm-chip px-3 py-1.5 text-[11px] font-semibold cursor-pointer"
+                    >
+                      {flag.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="text-[10px] uppercase tracking-[0.12em] text-[#c9b084]">
+                    Классы (если не выбрано — доступно в любом фильтре)
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {SPELL_CLASSES.map((cls) => {
+                      const activeCls = (editingSpell.classes || []).includes(cls);
+                      return (
+                        <button
+                          key={cls}
+                          type="button"
+                          data-active={activeCls ? 'true' : 'false'}
+                          onClick={() => toggleEditorClass(cls)}
+                          className="ud-homm-chip px-2 py-1 text-[10.5px] font-semibold cursor-pointer"
+                        >
+                          {cls}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <label className="flex flex-col gap-1">
+                  <span className="text-[10px] uppercase tracking-[0.12em] text-[#c9b084]">
+                    Описание
+                  </span>
+                  <textarea
+                    rows={4}
+                    value={editingSpell.description}
+                    onChange={(e) => setEditingSpell((p) => ({ ...p, description: e.target.value }))}
+                    placeholder="Подробное описание эффекта заклинания..."
+                    className="ud-homm-input w-full px-3 py-2 text-xs leading-relaxed focus:outline-none resize-y"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1">
+                  <span className="text-[10px] uppercase tracking-[0.12em] text-[#c9b084]">
+                    На более высоких кругах
+                  </span>
+                  <textarea
+                    rows={2}
+                    value={editingSpell.higherLevels}
+                    onChange={(e) => setEditingSpell((p) => ({ ...p, higherLevels: e.target.value }))}
+                    placeholder="Как усиливается заклинание при использовании ячейки более высокого круга..."
+                    className="ud-homm-input w-full px-3 py-2 text-xs leading-relaxed focus:outline-none resize-y"
+                  />
+                </label>
+              </div>
+
+              <div className="ud-homm-sheet-footer px-6 py-3.5 flex items-center justify-end gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setEditingSpell(null)}
+                  className="ud-homm-btn-secondary px-4 py-2 text-xs font-semibold cursor-pointer"
+                >
+                  Отмена
+                </button>
+                <button
+                  type="submit"
+                  className="ud-homm-btn-primary px-4 py-2 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{editingSpell.id ? 'Сохранить изменения' : 'Создать'}</span>
+                </button>
+              </div>
+            </form>
           </div>
         )}
       </div>

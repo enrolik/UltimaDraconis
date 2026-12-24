@@ -957,35 +957,34 @@ export default function AttacksCombatPanel({
             className="fixed inset-0 z-[9998] bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4"
           >
             <div
-              className="ud-ornate ud-weapon-modal w-full max-w-lg rounded-2xl bg-slate-900 border border-amber-500/40 shadow-2xl overflow-hidden"
+              className="ud-ornate ud-modal-polish ud-weapon-modal w-full max-w-lg rounded-2xl bg-slate-900 border border-amber-500/40 shadow-2xl overflow-hidden"
               onMouseDown={(e) => e.stopPropagation()}
             >
               <form
                 onSubmit={handleSaveWeapon}
-                className="ud-homm-scroll w-full max-h-[88vh] overflow-y-auto p-5 space-y-4 text-slate-100 font-serif"
+                className="ud-homm-scroll w-full max-h-[90dvh] overflow-y-auto p-4 sm:p-5 space-y-4 text-slate-100 font-serif"
               >
-              <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-800">
-                <div>
-                  <h3 className="text-sm sm:text-base font-bold uppercase tracking-wider text-amber-400 flex items-center gap-2">
-                    <Sword className="w-4 h-4" />
-                    {weaponForm.id ? 'Редактировать оружие' : 'Добавить оружие'}
-                  </h3>
-                  <div className="text-[11px] text-slate-400 mt-0.5 font-mono tabular-nums">
-                    Попадание: <span className="text-amber-300 font-bold">{computedHitStr}</span>
-                    {' · '}
-                    Урон:{' '}
-                    <span className="text-rose-300 font-bold">
-                      {computedMainDmg}
-                      {weaponForm.extraDamages.map(
-                        (ed) => ` + ${normalizeDicePart(ed.dice, '1d6')} (${ed.type})`
-                      )}
-                    </span>
-                  </div>
+              <div className="relative pb-3 border-b border-amber-500/20 text-center">
+                <h3 className="ud-modal-title w-full text-sm sm:text-base font-bold uppercase text-amber-300 pr-7 pl-7">
+                  <Sword className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>{weaponForm.id ? 'Редактировать оружие' : 'Добавить оружие'}</span>
+                </h3>
+                <div className="text-[11px] text-slate-400 mt-1 font-mono tabular-nums">
+                  Попадание: <span className="text-amber-300 font-bold">{computedHitStr}</span>
+                  {' · '}
+                  Урон:{' '}
+                  <span className="text-rose-300 font-bold">
+                    {computedMainDmg}
+                    {weaponForm.extraDamages.map(
+                      (ed) => ` + ${normalizeDicePart(ed.dice, '1d6')} (${ed.type})`
+                    )}
+                  </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                  className="ud-modal-close absolute right-0 top-0 p-1.5"
+                  aria-label="Закрыть"
                 >
                   <X className="w-4 h-4" />
                 </button>

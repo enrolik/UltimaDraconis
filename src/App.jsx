@@ -21,11 +21,9 @@ import {
 } from 'firebase/firestore';
 import {
   BookOpen,
-  Check,
   Crown,
-  Edit3,
   Library,
-  LogOut,
+  ScrollText,
   Shield,
   Sparkles,
   Sword,
@@ -34,8 +32,20 @@ import {
 import { appId, auth, db } from './firebase.js';
 import { DEFAULT_CHARACTER } from './constants/dnd.js';
 import { createUniqueId, getNowTimestamp, rollDiceFormula } from './utils/dndHelpers.js';
+import { useI18n } from './i18n/useI18n.js';
+import {
+  DEFAULT_SITE_BG_BLUR,
+  DEFAULT_SITE_BG_DIM,
+  resolveSiteBgUrl
+} from './i18n/translations.js';
+import {
+  CHANGELOG_STORAGE_KEY,
+  LATEST_CHANGELOG_VERSION
+} from './data/changelog.js';
 import AuthGate, { AuthLoadingScreen } from './components/AuthGate.jsx';
 import DiceDrawer from './components/DiceDrawer.jsx';
+import ProfileSettingsModal from './components/ProfileSettingsModal.jsx';
+import ChangelogModal from './components/ChangelogModal.jsx';
 
 function lazyWithRetry(importer) {
   return lazy(async () => {
@@ -116,6 +126,7 @@ function TabFallback() {
 }
 
 export default function App() {
+  const { setLanguage, t } = useI18n();
   const [user, setUser] = useState(null);
   const [authChecking, setAuthChecking] = useState(true);
   const [gateAuthenticated, setGateAuthenticated] = useState(false);
@@ -139,46 +150,32 @@ export default function App() {
     role: 'player',
     activeCharId: '',
     activeRoomId: '',
-    savedRooms: []
+    savedRooms: [],
+    siteBgId: 'obsidian',
+    siteBgCustomUrl: '',
+    siteBgDim: DEFAULT_SITE_BG_DIM,
+    siteBgBlur: DEFAULT_SITE_BG_BLUR,
+    language: 'ru'
   });
-  const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  const profileMenuRef = useRef(null);
+  const [changelogOpen, setChangelogOpen] = useState(false);
+  const [hasUnreadChangelog, setHasUnreadChangelog] = useState(() => {
+    try {
+      return window.localStorage?.getItem(CHANGELOG_STORAGE_KEY) !== LATEST_CHANGELOG_VERSION;
+    } catch {
+      return false;
+    }
+  });
 
-  useEffect(() => {
-    if (!profileMenuOpen) return;
-    const handleClickOutside = (e) => {
-      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target)) {
-        setProfileMenuOpen(false);
-        setIsEditingProfile(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('touchstart', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('touchstart', handleClickOutside);
-    };
-  }, [profileMenuOpen]);
+  const handleOpenChangelog = useCallback(() => {
+    setChangelogOpen(true);
+    setHasUnreadChangelog(false);
+    try {
+      window.localStorage?.setItem(CHANGELOG_STORAGE_KEY, LATEST_CHANGELOG_VERSION);
+    } catch {}
+  }, []);
 
   const effectiveUid = virtualAccountId || user?.uid || '';
-
-  const [uiTheme, setUiTheme] = useState(() => {
-    try {
-      return localStorage.getItem('ultima_draconis_ui_theme') === 'fantasy' ? 'fantasy' : 'classic';
-    } catch {
-      return 'classic';
-    }
-  });
-
-  useEffect(() => {
-    document.documentElement.dataset.uiTheme = uiTheme;
-    try {
-      localStorage.setItem('ultima_draconis_ui_theme', uiTheme);
-    } catch {
-      // ignore storage quota/privacy errors
-    }
-  }, [uiTheme]);
 
   const [activeTab, setActiveTab] = useState('character');
   const [characters, setCharacters] = useState([]);
@@ -616,6 +613,9 @@ export default function App() {
         if (snap.exists()) {
           const data = snap.data();
           setProfile((prev) => ({ ...prev, ...data }));
+          if (data.language) {
+            setLanguage(data.language);
+          }
           if (data.lastCampaignCode) {
             setCampaignCode(data.lastCampaignCode);
           }
@@ -630,7 +630,6 @@ export default function App() {
               if (!savedRoom && localRoom) savedRoom = localRoom;
             } catch {}
             if (savedRoom) {
-              setRoomCode(savedRoom);
               setRoomInput(savedRoom);
             }
           }
@@ -704,7 +703,7 @@ export default function App() {
       unsubChars();
       unsubBestiary();
     };
-  }, [user, gateAuthenticated, effectiveUid]);
+  }, [user, gateAuthenticated, effectiveUid, setLanguage]);
 
   // Подписка на список миров Хроники
   useEffect(() => {
@@ -1086,6 +1085,110 @@ export default function App() {
     return Array.from(names);
   }, [activeChar]);
 
+  const customGrimoireSpells = useMemo(() => {
+    const list = Array.isArray(activeChar?.spells) ? activeChar.spells : [];
+    return list
+      .filter((s) => s && !s.catalogId && !String(s.id || '').startsWith('gr_'))
+      .map((s) => ({
+        ...s,
+        isCustom: true,
+        source: s.source || 'HB'
+      }));
+  }, [activeChar]);
+
+  const handleSaveCustomSpell = (spellPayload) => {
+    const targetChar = activeCharRef.current;
+    if (!targetChar) {
+      showToast('Выберите персонажа, чтобы сохранить заклинание.');
+      return null;
+    }
+    const cleanName = String(spellPayload?.name || '').trim();
+    if (!cleanName) return null;
+
+    const spellsList = Array.isArray(targetChar.spells) ? targetChar.spells : [];
+    const incomingId = spellPayload?.id ? String(spellPayload.id) : '';
+    const existing = incomingId ? spellsList.find((s) => s.id === incomingId) : null;
+
+    if (existing) {
+      if (existing.catalogId || String(existing.id || '').startsWith('gr_')) {
+        showToast('Заклинания из общей базы нельзя изменять.');
+        return null;
+      }
+      const updated = {
+        ...existing,
+        ...spellPayload,
+        id: existing.id,
+        name: cleanName,
+        level: Number(spellPayload.level) || 0,
+        school: spellPayload.school || 'Воплощение',
+        castingTime: spellPayload.castingTime || '1 действие',
+        range: spellPayload.range || '60 фт.',
+        components: spellPayload.components || 'В, С',
+        duration: spellPayload.duration || 'Мгновенная',
+        concentration: Boolean(spellPayload.concentration),
+        ritual: Boolean(spellPayload.ritual),
+        isAttack: Boolean(spellPayload.isAttack),
+        damageDice: spellPayload.damageDice || '',
+        damageType: spellPayload.damageType || '',
+        classes: Array.isArray(spellPayload.classes) ? spellPayload.classes : [],
+        description: spellPayload.description || '',
+        higherLevels: spellPayload.higherLevels || '',
+        source: existing.source || 'HB',
+        isCustom: true,
+        prepared: existing.prepared !== undefined ? existing.prepared : true
+      };
+      handleUpdateCharacter({
+        spells: spellsList.map((s) => (s.id === existing.id ? updated : s))
+      });
+      showToast(`Заклинание «${updated.name}» обновлено!`);
+      return updated;
+    }
+
+    const created = {
+      ...spellPayload,
+      id: `sp_${Date.now()}`,
+      name: cleanName,
+      level: Number(spellPayload.level) || 0,
+      school: spellPayload.school || 'Воплощение',
+      castingTime: spellPayload.castingTime || '1 действие',
+      range: spellPayload.range || '60 фт.',
+      components: spellPayload.components || 'В, С',
+      duration: spellPayload.duration || 'Мгновенная',
+      concentration: Boolean(spellPayload.concentration),
+      ritual: Boolean(spellPayload.ritual),
+      isAttack: Boolean(spellPayload.isAttack),
+      damageDice: spellPayload.damageDice || '',
+      damageType: spellPayload.damageType || '',
+      classes: Array.isArray(spellPayload.classes) ? spellPayload.classes : [],
+      description: spellPayload.description || '',
+      higherLevels: spellPayload.higherLevels || '',
+      source: 'HB',
+      isCustom: true,
+      prepared: true
+    };
+    handleUpdateCharacter({ spells: [...spellsList, created] });
+    showToast(`Заклинание «${created.name}» создано и добавлено в лист!`);
+    return created;
+  };
+
+  const handleDeleteCustomSpell = (spellId, spellName = '') => {
+    const targetChar = activeCharRef.current;
+    if (!targetChar || !spellId) return false;
+    const spellsList = Array.isArray(targetChar.spells) ? targetChar.spells : [];
+    const target = spellsList.find((s) => s.id === spellId);
+    if (!target || target.catalogId || String(target.id || '').startsWith('gr_')) {
+      return false;
+    }
+    const next = spellsList.filter((s) => s.id !== spellId);
+    handleUpdateCharacter({ spells: next });
+    showToast(
+      spellName || target.name
+        ? `Заклинание «${spellName || target.name}» удалено.`
+        : 'Заклинание удалено.'
+    );
+    return true;
+  };
+
   const handleAddSpellFromGrimoire = (spell) => {
     const targetChar = activeCharRef.current;
     if (!targetChar) {
@@ -1247,7 +1350,8 @@ export default function App() {
             school: spellMeta.school,
             range: spellMeta.range,
             duration: spellMeta.duration,
-            description: spellMeta.description
+            description: spellMeta.description,
+            damageType: spellMeta.damageType || ''
           }
         : null,
       isSecret: isDmRoll,
@@ -1400,52 +1504,87 @@ export default function App() {
   const isBattleTableActive = activeTab === 'battle' && Boolean(roomCode && effectiveRoomData);
   const isFullHeightWorkspace =
     isBattleTableActive || (activeTab === 'lore' && atlasFullscreen);
+  const siteBgUrl = resolveSiteBgUrl(profile.siteBgId, profile.siteBgCustomUrl);
+  const siteBgDim =
+    typeof profile.siteBgDim === 'number' ? profile.siteBgDim : DEFAULT_SITE_BG_DIM;
+  const siteBgBlur =
+    typeof profile.siteBgBlur === 'number' ? profile.siteBgBlur : DEFAULT_SITE_BG_BLUR;
 
   return (
     <div
+      data-has-site-bg={siteBgUrl ? 'true' : 'false'}
       className={
         isFullHeightWorkspace
-          ? 'ud-app-root h-dvh font-serif bg-gradient-to-t from-slate-950 to-slate-900 text-slate-100 flex flex-col overflow-y-auto md:overflow-hidden'
-          : 'ud-app-root min-h-screen font-serif bg-gradient-to-t from-slate-950 to-slate-900 text-slate-100 flex flex-col'
+          ? 'ud-app-root relative h-dvh font-serif bg-gradient-to-t from-slate-950 to-slate-900 text-slate-100 flex flex-col overflow-hidden'
+          : 'ud-app-root relative min-h-screen font-serif bg-gradient-to-t from-slate-950 to-slate-900 text-slate-100 flex flex-col overflow-x-clip'
       }
     >
+      {siteBgUrl && (
+        <div
+          className="fixed inset-0 pointer-events-none overflow-hidden"
+          style={{ zIndex: 0 }}
+          aria-hidden="true"
+        >
+          <div
+            className="absolute inset-0 bg-cover bg-center bg-no-repeat transition-[filter,transform] duration-300"
+            style={{
+              backgroundImage: `url("${siteBgUrl}")`,
+              filter: siteBgBlur > 0 ? `blur(${siteBgBlur}px)` : undefined,
+              transform: siteBgBlur > 0 ? 'scale(1.04)' : undefined
+            }}
+          />
+          <div
+            className="absolute inset-0 transition-colors duration-300"
+            style={{ backgroundColor: `rgba(8, 7, 10, ${siteBgDim / 100})` }}
+          />
+        </div>
+      )}
+
       <header
         className={`ud-header ${
           activeTab === 'lore' ? 'relative' : 'sticky top-0'
-        } z-40 bg-slate-950/90 backdrop-blur-md border-b border-amber-500/20 shadow-md shadow-slate-950/50`}
+        } z-40 backdrop-blur-md`}
       >
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-1 flex flex-wrap md:flex-nowrap md:justify-between lg:grid lg:grid-cols-[1fr_auto_1fr] items-center justify-between gap-2 md:gap-3 lg:gap-4">
-          <div className="flex items-center gap-2.5 shrink-0 lg:justify-self-start">
-            <div className="w-16 h-16 rounded-xl bg-slate-900/5 overflow-hidden flex items-center justify-center shrink-0">
-              <img src="/squadMain.png" alt="ULTIMA DRACONIS" className="w-full h-full object-cover" />
+        <div className="ud-header-inner max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2 sm:py-2.5 flex flex-wrap md:flex-nowrap items-center justify-between gap-2 md:gap-4 lg:grid lg:grid-cols-[1fr_auto_1fr]">
+          {/* Left: Emblem + wordmark */}
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 lg:justify-self-start">
+            <div className="w-10 h-10 sm:w-14 sm:h-14 md:w-16 md:h-16 rounded-xl bg-slate-900/5 overflow-hidden flex items-center justify-center shrink-0">
+              <img
+                src="/squadMain.png"
+                alt="ULTIMA DRACONIS"
+                className="w-full h-full object-cover"
+              />
             </div>
-            <h1 className="ud-logo text-sm sm:text-base font-serif font-extrabold tracking-wide text-amber-400 leading-none whitespace-nowrap">
+            <h1 className="ud-logo text-xs sm:text-[15px] md:text-base font-serif font-bold tracking-[0.18em] text-amber-200 leading-none whitespace-nowrap">
               ULTIMA DRACONIS
             </h1>
           </div>
 
-          <nav className="ud-nav grid grid-cols-4 md:flex items-center gap-0.5 bg-slate-900/90 p-0.5 rounded-xl border border-slate-800 order-3 md:order-2 w-full md:w-auto lg:justify-self-center">
+          {/* Center: Frameless sculpted navigation tabs */}
+          <nav
+            className="ud-nav grid grid-cols-4 md:flex items-center gap-1 sm:gap-2 lg:gap-5 order-3 md:order-2 w-full md:w-auto lg:justify-self-center pt-1 md:pt-0"
+            aria-label="Main navigation"
+          >
             {[
-              { id: 'character', label: 'Персонаж', icon: Shield },
-              { id: 'lore', label: 'Хроника', icon: BookOpen },
-              { id: 'compendium', label: 'Компендиум', icon: Library },
-              { id: 'battle', label: 'Боевой стол', icon: Sword }
+              { id: 'character', label: t('nav.character', 'Персонаж'), icon: Shield },
+              { id: 'lore', label: t('nav.lore', 'Хроника'), icon: BookOpen },
+              { id: 'compendium', label: t('nav.compendium', 'Компендиум'), icon: Library },
+              { id: 'battle', label: t('nav.battle', 'Боевой стол'), icon: Sword }
             ].map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
+                  type="button"
+                  data-active={active ? 'true' : 'false'}
                   onClick={() => {
                     if (tab.id !== 'lore') setAtlasFullscreen(false);
                     if (tab.id !== 'compendium') setBestiaryPickMode(false);
+                    if (tab.id === 'battle') setRoomCode('');
                     setActiveTab(tab.id);
                   }}
-                  className={`min-w-0 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-1 sm:px-2.5 py-1.5 sm:py-1 rounded-lg text-[10px] sm:text-xs font-semibold border transition-all whitespace-nowrap ${
-                    active
-                      ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-sm shadow-amber-500/15'
-                      : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-                  }`}
+                  className="ud-nav-item min-w-0 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 lg:px-3 py-1.5 sm:py-2 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.08em] whitespace-nowrap cursor-pointer"
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate max-w-full">{tab.label}</span>
@@ -1454,162 +1593,49 @@ export default function App() {
             })}
           </nav>
 
-          <div
-            ref={profileMenuRef}
-            className="relative order-2 md:order-3 shrink-0 md:w-[175px] md:flex md:justify-end lg:w-auto lg:justify-self-end"
-          >
+          {/* Right: Borderless, background-free icon-only utility buttons */}
+          <div className="relative order-2 md:order-3 shrink-0 flex items-center justify-end gap-2 sm:gap-3 lg:justify-self-end">
             <button
               type="button"
-              onClick={() => setProfileMenuOpen((prev) => !prev)}
-              className="flex font-serif items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800/90 border border-slate-800 hover:border-amber-500/40 text-xs text-slate-200 transition-all shadow-sm whitespace-nowrap shrink-0 max-w-full"
-              title="Меню профиля, роли и выхода"
+              onClick={handleOpenChangelog}
+              className="ud-header-icon-btn relative flex items-center justify-center p-1.5 text-amber-200/80 hover:text-amber-200 transition-all cursor-pointer"
+              title={`${t('header.changelogTooltip', 'Список изменений')} (v${LATEST_CHANGELOG_VERSION})`}
+              aria-label={t('header.changelogTooltip', 'Список изменений')}
             >
-              {profile.role === 'dm' ? (
-                <Crown className="w-3.5 h-3.5 text-purple-400 shrink-0" />
-              ) : (
-                <User className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+              <ScrollText className="w-5 h-5" />
+              {hasUnreadChangelog && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)]"
+                />
               )}
-              <span className="font-semibold truncate max-w-[75px] sm:max-w-[95px] lg:max-w-[130px]">
-                {profile.displayName}
-              </span>
-              <span
-                className={`px-1.5 py-0.5 rounded text-[10px] font-bold leading-none shrink-0 ${
-                  profile.role === 'dm'
-                    ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
-                    : 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
-                }`}
-              >
-                {profile.role === 'dm' ? 'Мастер' : 'Игрок'}
-              </span>
             </button>
 
-            {profileMenuOpen && (
-              <div className="ud-popover absolute right-0 top-full mt-2 w-72 bg-slate-900/95 backdrop-blur-xl border border-slate-700/90 rounded-2xl p-3.5 shadow-2xl z-50 space-y-3 text-left">
-                <div className="space-y-1.5">
-                  <span className="text-[10px] font-serif font-bold uppercase tracking-wider text-slate-400 block">
-                    Роль за столом
-                  </span>
-                  <div className="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
-                    <button
-                      type="button"
-                      onClick={() => updateProfile({ role: 'player' })}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all ${
-                        profile.role !== 'dm'
-                          ? 'bg-sky-500/20 border-sky-400 text-sky-300 shadow-sm'
-                          : 'border-transparent text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      <User className="w-3.5 h-3.5" /> Игрок
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => updateProfile({ role: 'dm' })}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all ${
-                        profile.role === 'dm'
-                          ? 'bg-purple-500/20 border-purple-400 text-purple-200 shadow-sm'
-                          : 'border-transparent text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      <Crown className="w-3.5 h-3.5" /> Мастер
-                    </button>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5 pt-2 border-t border-slate-800">
-                  <span className="text-[10px] font-serif font-bold uppercase tracking-wider text-slate-400 block">
-                    Дизайн сайта
-                  </span>
-                  <div className="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
-                    <button
-                      type="button"
-                      onClick={() => setUiTheme('classic')}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all ${
-                        uiTheme === 'classic'
-                          ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-sm'
-                          : 'border-transparent text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      <Shield className="w-3.5 h-3.5" /> Классика
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setUiTheme('fantasy')}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all ${
-                        uiTheme === 'fantasy'
-                          ? 'bg-amber-500/20 border-amber-400 text-amber-200 shadow-sm'
-                          : 'border-transparent text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      <Sparkles className="w-3.5 h-3.5" /> Фэнтези
-                    </button>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5 pt-2 border-t border-slate-800">
-                  <span className="text-[10px] font-serif font-bold uppercase tracking-wider text-slate-400 block">
-                    Имя игрока
-                  </span>
-                  {isEditingProfile ? (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        setIsEditingProfile(false);
-                      }}
-                      className="flex items-center gap-1.5"
-                    >
-                      <input
-                        type="text"
-                        autoFocus
-                        maxLength={30}
-                        value={profile.displayName}
-                        onChange={(e) => updateProfile({ displayName: e.target.value.slice(0, 30) })}
-                        className="flex-1 px-2.5 py-1.5 rounded-xl bg-slate-950 border border-amber-500 text-xs text-slate-100 focus:outline-none"
-                      />
-                      <button
-                        type="submit"
-                        className="p-1.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/30"
-                        title="Сохранить имя"
-                      >
-                        <Check className="w-4 h-4" />
-                      </button>
-                    </form>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setIsEditingProfile(true)}
-                      className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs text-slate-200 transition-colors"
-                    >
-                      <span className="truncate">{profile.displayName}</span>
-                      <span className="flex items-center gap-1 text-[11px] text-amber-400 font-semibold shrink-0">
-                        <Edit3 className="w-3.5 h-3.5 font-serif" /> Изменить
-                      </span>
-                    </button>
-                  )}
-                </div>
-
-                <div className="pt-2 border-t border-slate-800">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProfileMenuOpen(false);
-                      handleSignOutAccount();
-                    }}
-                    className="w-full py-2 px-3 rounded-xl bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 text-rose-300 font-bold text-xs flex items-center justify-center gap-2 transition-colors"
-                  >
-                    <LogOut className="w-3.5 h-3.5 font-serif" /> Выйти из аккаунта
-                  </button>
-                </div>
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={() => setProfileMenuOpen(true)}
+              className="ud-header-icon-btn relative flex items-center justify-center p-1.5 transition-all cursor-pointer"
+              title={`${profile.displayName} • ${
+                profile.role === 'dm' ? t('role.dm', 'Мастер') : t('role.player', 'Игрок')
+              } — ${t('header.profileTooltip', 'Профиль и настройки сайта')}`}
+              aria-label={t('header.profileTooltip', 'Профиль и настройки сайта')}
+            >
+              {profile.role === 'dm' ? (
+                <Crown className="w-5 h-5 text-purple-300/90 hover:text-purple-200" />
+              ) : (
+                <User className="w-5 h-5 text-sky-300/90 hover:text-sky-200" />
+              )}
+            </button>
           </div>
         </div>
+        <div aria-hidden="true" className="ud-header-rule" />
       </header>
 
       <main
         className={
           isFullHeightWorkspace
-            ? 'flex-1 w-full flex flex-col min-h-0'
-            : 'flex-1 max-w-7xl w-full mx-auto px-2 sm:px-6 pt-3 sm:pt-4 pb-6'
+            ? 'relative z-[1] flex-1 w-full flex flex-col min-h-0'
+            : 'relative z-[1] flex-1 max-w-7xl w-full mx-auto px-2 sm:px-6 pt-3 sm:pt-4 pb-6'
         }
       >
         <TabErrorBoundary key={activeTab}>
@@ -1633,6 +1659,8 @@ export default function App() {
                     setActiveTab('compendium');
                   }}
                   onRoll={triggerRoll}
+                  inspirationMode={profile?.inspirationMode || 'standard'}
+                  abilitiesLayout={profile?.abilitiesLayout || 'single'}
                   showToast={showToast}
                 />
               )}
@@ -1666,6 +1694,9 @@ export default function App() {
                   onAddToBackpack={handleAddToBackpack}
                   onAddSpell={handleAddSpellFromGrimoire}
                   onRemoveSpell={handleRemoveSpellFromGrimoire}
+                  customSpells={customGrimoireSpells}
+                  onSaveCustomSpell={handleSaveCustomSpell}
+                  onDeleteCustomSpell={handleDeleteCustomSpell}
                   knownSpellIds={knownGrimoireSpellIds}
                   knownSpellNames={knownGrimoireSpellNames}
                   onBackToCharacter={() => setActiveTab('character')}
@@ -1717,6 +1748,24 @@ export default function App() {
         quickDiceCounts={quickDiceCounts}
         setQuickDiceCounts={setQuickDiceCounts}
         onRollQuickPool={rollQuickDicePool}
+        battleActive={isBattleTableActive}
+      />
+
+      <ProfileSettingsModal
+        isOpen={profileMenuOpen}
+        onClose={() => setProfileMenuOpen(false)}
+        profile={profile}
+        userEmail={user?.email || ''}
+        effectiveUid={effectiveUid}
+        onUpdateProfile={updateProfile}
+        onSignOut={handleSignOutAccount}
+        onOpenChangelog={handleOpenChangelog}
+        showToast={showToast}
+      />
+
+      <ChangelogModal
+        isOpen={changelogOpen}
+        onClose={() => setChangelogOpen(false)}
       />
 
       {toast && (

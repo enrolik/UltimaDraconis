@@ -377,6 +377,12 @@ export const getBreakdownSegmentStyle = (label = '', category = '') => {
       total: 'text-teal-300'
     };
   }
+  if (lower.includes('лечен') || lower.includes('исцел') || category === 'heal') {
+    return {
+      badge: 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300',
+      total: 'text-emerald-300'
+    };
+  }
   if (lower.includes('ярость') || category === 'rage') {
     return {
       badge: 'bg-red-500/20 border-red-400/50 text-red-200',

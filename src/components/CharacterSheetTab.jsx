@@ -3,17 +3,18 @@ import { createPortal } from 'react-dom';
 import {
   BedDouble, User, Users, Shield, BookOpen, Check, Sparkles, Plus, Trash2,
   Upload, Download, Heart, Wand2, Flame, Scroll, Award, Eye, Zap, Navigation,
-  Settings, X, RotateCcw, Skull, Edit3, Brain, Search, Move
+  Settings, X, RotateCcw, Skull, Edit3, Brain, Search, Move,
+  LayoutGrid, LayoutList, List, ChevronDown, ChevronUp
 } from 'lucide-react';
 import {
-  ABILITIES, SKILLS, SPELL_SCHOOLS,
+  ABILITIES, SKILLS, SPELL_SCHOOLS, DAMAGE_TYPES,
   CLASS_RESOURCE_PRESETS, DEFAULT_SPELL_SLOTS, DEFAULT_CHARACTER,
-  EXHAUSTION_LEVELS, TOKEN_BORDER_COLORS, TOKEN_FRAMES
+  EXHAUSTION_LEVELS, TOKEN_BORDER_COLORS, TOKEN_FRAMES, CHARACTER_CONDITIONS
 } from '../constants/dnd.js';
 import {
   getModifier, formatMod, getProficiencyBonus,
   DND_XP_THRESHOLDS, getLevelFromXp, getXpProgressInfo,
-  createUniqueId, rollSingleDie
+  createUniqueId, rollSingleDie, getBreakdownSegmentStyle
 } from '../utils/dndHelpers.js';
 import { uploadMediaImage } from '../utils/mediaStorage.js';
 import RichCharacterTextBlock from './RichCharacterTextBlock.jsx';
@@ -27,11 +28,15 @@ import CharacterSummonsSection from './CharacterSummonsSection.jsx';
 import CharacterInventoryTab from './CharacterInventoryTab.jsx';
 import { SummonSigilIcon, AdventurerSatchelIcon } from './FantasyIcons.jsx';
 import { FantasySelect } from './FantasyControls.jsx';
+import OmenCoinsPanel from './OmenCoinsPanel.jsx';
+import ConditionsModal from './ConditionsModal.jsx';
 import {
   isSorcererClass,
   getSorcererLevel,
-  getMaxSorceryPoints
+  getMaxSorceryPoints,
+  inferSpellDamageType
 } from '../utils/spellCasting.js';
+import { useI18n } from '../i18n/useI18n.js';
 
 const CLASS_RESOURCE_BACKGROUNDS = [
   {
@@ -252,6 +257,115 @@ function ProficiencyDiamondIcon({ level = 0 }) {
   );
 }
 
+function HeaderBannerBackground({ src, x = 0, y = 0, scale = 1, isDragging = false }) {
+  const wrapRef = useRef(null);
+  const imgRef = useRef(null);
+  const [ratios, setRatios] = useState({ img: 16 / 9, box: 4 });
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return undefined;
+    const updateBox = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const nextBox = rect.width / rect.height;
+        setRatios((prev) =>
+          Math.abs(prev.box - nextBox) < 0.01 ? prev : { ...prev, box: nextBox }
+        );
+      }
+    };
+    updateBox();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateBox) : null;
+    if (ro) ro.observe(el);
+    window.addEventListener('resize', updateBox);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', updateBox);
+    };
+  }, []);
+
+  useEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
+      const nextImg = img.naturalWidth / img.naturalHeight;
+      setRatios((prev) =>
+        Math.abs(prev.img - nextImg) < 0.01 ? prev : { ...prev, img: nextImg }
+      );
+    }
+  }, [src]);
+
+  const isWiderThanBox = ratios.img >= ratios.box;
+  const uncroppedStyle = {
+    position: 'absolute',
+    left: '50%',
+    top: '50%',
+    width: isWiderThanBox ? 'auto' : '100%',
+    height: isWiderThanBox ? '100%' : 'auto',
+    maxWidth: 'none',
+    maxHeight: 'none',
+    transform: `translate(calc(-50% + ${Number(x)}%), calc(-50% + ${Number(y)}%)) scale(${Number(scale)})`,
+    transformOrigin: 'center center'
+  };
+  const animCls = isDragging ? '' : 'transition-transform duration-150';
+
+  return (
+    <div
+      ref={wrapRef}
+      aria-hidden="true"
+      className="absolute inset-0 overflow-hidden pointer-events-none select-none"
+    >
+      {/* Мягкая размытая подложка на случай отдаления (< 1×) или сдвига фона */}
+      <img
+        src={src}
+        alt=""
+        draggable={false}
+        className="absolute inset-0 w-full h-full object-cover object-center blur-xl opacity-45 scale-110 pointer-events-none select-none"
+      />
+      {/* Полное необрезанное изображение: на 1× заполняет панель с сохранением пропорций */}
+      <img
+        ref={imgRef}
+        src={src}
+        alt=""
+        draggable={false}
+        onLoad={(e) => {
+          const t = e.currentTarget;
+          if (t.naturalWidth > 0 && t.naturalHeight > 0) {
+            const nextImg = t.naturalWidth / t.naturalHeight;
+            setRatios((prev) =>
+              Math.abs(prev.img - nextImg) < 0.01 ? prev : { ...prev, img: nextImg }
+            );
+          }
+        }}
+        style={uncroppedStyle}
+        className={`pointer-events-none select-none ${animCls}`}
+      />
+      {/* Размытие слева под аватаром и именем персонажа (зафиксировано у левого края) */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 overflow-hidden pointer-events-none"
+        style={{
+          maskImage:
+            'linear-gradient(to right, black 0%, black 38%, rgba(0,0,0,0.4) 64%, transparent 92%)',
+          WebkitMaskImage:
+            'linear-gradient(to right, black 0%, black 38%, rgba(0,0,0,0.4) 64%, transparent 92%)'
+        }}
+      >
+        <img
+          src={src}
+          alt=""
+          draggable={false}
+          style={uncroppedStyle}
+          className={`blur-md pointer-events-none select-none ${animCls}`}
+        />
+      </div>
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 bg-gradient-to-r from-slate-950/85 via-slate-950/55 to-slate-950/30 pointer-events-none"
+      />
+    </div>
+  );
+}
+
 export default function CharacterSheetTab({
   characters,
   activeChar,
@@ -263,8 +377,11 @@ export default function CharacterSheetTab({
   onUpdateChar,
   onOpenGrimoire,
   onRoll,
+  inspirationMode = 'standard',
+  abilitiesLayout = 'single',
   showToast
 }) {
+  const { t } = useI18n();
   const [sheetSubTab, setSheetSubTab] = useState('main');
   const [heroSelectorOpen, setHeroSelectorOpen] = useState(false);
   const [charToDelete, setCharToDelete] = useState(null);
@@ -291,6 +408,9 @@ export default function CharacterSheetTab({
   const headerBgDragRef = useRef(null);
   const headerBgDraftRef = useRef(null);
   const headerBgWheelCommitRef = useRef(null);
+  const mainLeftColRef = useRef(null);
+  const mainRightTopRef = useRef(null);
+  const featuresPanelRef = useRef(null);
   const activeCharRef = useRef(activeChar);
   const onUpdateCharRef = useRef(onUpdateChar);
 
@@ -315,6 +435,7 @@ export default function CharacterSheetTab({
   const [shortRestModalOpen, setShortRestModalOpen] = useState(false);
   const [shortRestDiceCount, setShortRestDiceCount] = useState(1);
   const [xpModalOpen, setXpModalOpen] = useState(false);
+  const [conditionsModalOpen, setConditionsModalOpen] = useState(false);
   const [xpAddInput, setXpAddInput] = useState('100');
   const [levelUpAnimKey, setLevelUpAnimKey] = useState(0);
   const levelUpTimerRef = useRef(null);
@@ -576,7 +697,7 @@ export default function CharacterSheetTab({
       const step = e.deltaY < 0 ? 0.08 : -0.08;
       const baseScale =
         headerBgDraftRef.current?.scale ?? activeCharRef.current?.headerBgScale ?? 1;
-      const nextScale = Math.max(1, Math.min(2.6, Number((baseScale + step).toFixed(2))));
+      const nextScale = Math.max(0.2, Math.min(1.8, Number((baseScale + step).toFixed(2))));
       const nextDraft = { ...(headerBgDraftRef.current || {}), scale: nextScale };
       headerBgDraftRef.current = nextDraft;
       setHeaderBgDraft(nextDraft);
@@ -604,6 +725,38 @@ export default function CharacterSheetTab({
     };
   }, [tokenSettingsOpen]);
 
+  useEffect(() => {
+    if (sheetSubTab !== 'main') return undefined;
+    const syncFeaturesHeight = () => {
+      const leftCol = mainLeftColRef.current;
+      const featuresPanel = featuresPanelRef.current;
+      if (!leftCol || !featuresPanel) return;
+      if (typeof window === 'undefined' || window.innerWidth < 1024) {
+        featuresPanel.style.removeProperty('--ud-features-h');
+        return;
+      }
+      const leftBottom = leftCol.getBoundingClientRect().bottom;
+      const featuresTop = featuresPanel.getBoundingClientRect().top;
+      const nextHeight = Math.max(220, Math.round(leftBottom - featuresTop));
+      featuresPanel.style.setProperty('--ud-features-h', `${nextHeight}px`);
+    };
+
+    syncFeaturesHeight();
+    const rafId = window.requestAnimationFrame(syncFeaturesHeight);
+    const ro =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncFeaturesHeight) : null;
+    if (ro) {
+      if (mainLeftColRef.current) ro.observe(mainLeftColRef.current);
+      if (mainRightTopRef.current) ro.observe(mainRightTopRef.current);
+    }
+    window.addEventListener('resize', syncFeaturesHeight);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      ro?.disconnect();
+      window.removeEventListener('resize', syncFeaturesHeight);
+    };
+  }, [sheetSubTab, activeChar?.id]);
+
   const [newSpell, setNewSpell] = useState({
     name: '',
     level: 1,
@@ -613,10 +766,32 @@ export default function CharacterSheetTab({
     components: 'В, С',
     duration: 'Мгновенная',
     concentration: false,
+    ritual: false,
     isAttack: false,
     damageDice: '',
+    damageType: '',
     description: ''
   });
+  const [editingSpellId, setEditingSpellId] = useState(null);
+  const [showAllSpellSlots, setShowAllSpellSlots] = useState(false);
+  const [expandedSpellIds, setExpandedSpellIds] = useState({});
+  const [spellViewMode, setSpellViewMode] = useState(() => {
+    try {
+      const saved = localStorage.getItem('ultima_draconis_spell_view_mode');
+      return ['detailed', 'list', 'tile'].includes(saved) ? saved : 'detailed';
+    } catch {
+      return 'detailed';
+    }
+  });
+  const spellFormRef = useRef(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ultima_draconis_spell_view_mode', spellViewMode);
+    } catch {
+      // ignore storage errors
+    }
+  }, [spellViewMode]);
 
   if (!activeChar) {
     return (
@@ -1096,8 +1271,14 @@ export default function CharacterSheetTab({
 
   const handleLongRest = () => {
     const resetSlots = {};
+    let clearedBonusSlots = 0;
     Object.keys(currentSlots).forEach((lvl) => {
-      resetSlots[lvl] = { ...currentSlots[lvl], used: 0 };
+      const s = currentSlots[lvl] || { max: 0, used: 0 };
+      const curMax = Number(s.max) || 0;
+      const curBonus = Math.max(0, Number(s.bonus) || 0);
+      if (curBonus > 0) clearedBonusSlots += curBonus;
+      const baseMax = Math.max(0, curMax - curBonus);
+      resetSlots[lvl] = { ...s, max: baseMax, used: 0, bonus: 0 };
     });
     const restoredResources = classResourcesList.map((r) =>
       r.resetOn === 'short' || r.resetOn === 'long'
@@ -1120,11 +1301,13 @@ export default function CharacterSheetTab({
       ...(exhaustionLevel > 0 ? { exhaustion: nextExhaustion } : {})
     });
     const exhSuffix = exhaustionLevel > 0 ? ' Снят 1 ур. истощения.' : '';
+    const bonusSuffix =
+      clearedBonusSlots > 0 ? ' Доп. ячейки чародейства сброшены к базовому числу.' : '';
     const spSuffix = isSorcerer && sorceryPointsMax > 0 ? ', единицы чародейства' : '';
     showToast(
       restoredCount > 0
-        ? `Долгий отдых завершён: хиты, кости хитов, ячейки${spSuffix} и ресурсы класса (${restoredCount}) восстановлены!${exhSuffix}`
-        : `Долгий отдых завершён: хиты, кости хитов${spSuffix} и ячейки заклинаний восстановлены!${exhSuffix}`
+        ? `Долгий отдых завершён: хиты, кости хитов, ячейки${spSuffix} и ресурсы класса (${restoredCount}) восстановлены!${bonusSuffix}${exhSuffix}`
+        : `Долгий отдых завершён: хиты, кости хитов${spSuffix} и ячейки заклинаний восстановлены!${bonusSuffix}${exhSuffix}`
     );
   };
 
@@ -1202,7 +1385,8 @@ export default function CharacterSheetTab({
         ...currentSlots,
         [lvl]: {
           max: val,
-          used: typeof val === 'number' ? Math.min(curUsed, val) : curUsed
+          used: typeof val === 'number' ? Math.min(curUsed, val) : curUsed,
+          bonus: 0
         }
       }
     });
@@ -1210,24 +1394,66 @@ export default function CharacterSheetTab({
 
   const toggleSlotPip = (lvl, idx) => {
     const slot = currentSlots[lvl] || { max: 0, used: 0 };
-    const nextUsed = idx < slot.used ? idx : idx + 1;
+    const curMax = Number(slot.max) || 0;
+    const curUsed = Number(slot.used) || 0;
+    const curBonus = Math.max(0, Math.min(curMax, Number(slot.bonus) || 0));
+    const baseMax = Math.max(0, curMax - curBonus);
+
+    // Restoring a spent pip
+    if (idx < curUsed) {
+      onUpdateChar({
+        spellSlots: {
+          ...currentSlots,
+          [lvl]: { ...slot, used: idx }
+        }
+      });
+      return;
+    }
+
+    // Spending a pip when temporary sorcery bonus slots exist: consume bonus first
+    if (curBonus > 0) {
+      if (idx >= baseMax) {
+        const nextMax = Math.max(baseMax, curMax - 1);
+        onUpdateChar({
+          spellSlots: {
+            ...currentSlots,
+            [lvl]: {
+              ...slot,
+              max: nextMax,
+              bonus: Math.max(0, curBonus - 1),
+              used: Math.min(curUsed, nextMax)
+            }
+          }
+        });
+        return;
+      }
+      const delta = idx + 1 - curUsed;
+      const bonusConsumed = Math.min(curBonus, delta);
+      const nextBonus = curBonus - bonusConsumed;
+      const nextMax = baseMax + nextBonus;
+      const nextUsed = Math.min(nextMax, curUsed + (delta - bonusConsumed));
+      onUpdateChar({
+        spellSlots: {
+          ...currentSlots,
+          [lvl]: { ...slot, max: nextMax, bonus: nextBonus, used: nextUsed }
+        }
+      });
+      return;
+    }
+
     onUpdateChar({
       spellSlots: {
         ...currentSlots,
-        [lvl]: { ...slot, used: nextUsed }
+        [lvl]: { ...slot, used: idx + 1 }
       }
     });
   };
 
-  const handleAddSpell = (e) => {
-    e.preventDefault();
-    if (!newSpell.name.trim()) return;
-    const created = {
-      ...newSpell,
-      id: 'sp_' + Date.now().toString(),
-      prepared: true
-    };
-    onUpdateChar({ spells: [...spellsList, created] });
+  const isCustomSpell = (sp) =>
+    Boolean(sp) && !sp.catalogId && !String(sp.id || '').startsWith('gr_');
+
+  const resetSpellForm = () => {
+    setEditingSpellId(null);
     setNewSpell({
       name: '',
       level: 1,
@@ -1237,10 +1463,75 @@ export default function CharacterSheetTab({
       components: 'В, С',
       duration: 'Мгновенная',
       concentration: false,
+      ritual: false,
       isAttack: false,
       damageDice: '',
+      damageType: '',
       description: ''
     });
+  };
+
+  const openEditSpell = (sp) => {
+    if (!isCustomSpell(sp)) return;
+    setEditingSpellId(sp.id);
+    setNewSpell({
+      name: sp.name || '',
+      level: Number(sp.level) || 0,
+      school: sp.school || 'Воплощение',
+      castingTime: sp.castingTime || '1 действие',
+      range: sp.range || '60 фт.',
+      components: sp.components || 'В, С',
+      duration: sp.duration || 'Мгновенная',
+      concentration: Boolean(sp.concentration),
+      ritual: Boolean(sp.ritual),
+      isAttack: Boolean(sp.isAttack),
+      damageDice: sp.damageDice || '',
+      damageType: sp.damageType || '',
+      description: sp.description || ''
+    });
+    setShowAddSpell(true);
+    setTimeout(() => {
+      spellFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+  };
+
+  const handleAddSpell = (e) => {
+    e.preventDefault();
+    if (!newSpell.name.trim()) return;
+    if (editingSpellId) {
+      const target = spellsList.find((s) => s.id === editingSpellId);
+      if (!target || !isCustomSpell(target)) {
+        resetSpellForm();
+        setShowAddSpell(false);
+        return;
+      }
+      onUpdateChar({
+        spells: spellsList.map((s) =>
+          s.id === editingSpellId
+            ? {
+                ...s,
+                ...newSpell,
+                id: s.id,
+                isCustom: true,
+                prepared: s.prepared
+              }
+            : s
+        )
+      });
+      showToast(`Заклинание «${newSpell.name.trim()}» обновлено!`);
+      resetSpellForm();
+      setShowAddSpell(false);
+      return;
+    }
+
+    const created = {
+      ...newSpell,
+      id: 'sp_' + Date.now().toString(),
+      isCustom: true,
+      prepared: true
+    };
+    onUpdateChar({ spells: [...spellsList, created] });
+    resetSpellForm();
     setShowAddSpell(false);
     showToast(`Заклинание «${created.name}» добавлено!`);
   };
@@ -1252,17 +1543,37 @@ export default function CharacterSheetTab({
     });
   };
 
+  const toggleSpellExpanded = (id) => {
+    setExpandedSpellIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
   const removeSpell = (id) => {
+    if (editingSpellId === id) {
+      resetSpellForm();
+      setShowAddSpell(false);
+    }
     onUpdateChar({ spells: spellsList.filter((s) => s.id !== id) });
   };
 
   const spendSpellSlot = (lvl) => {
     const slot = currentSlots[lvl] || { max: 0, used: 0 };
-    if ((slot.used || 0) < (slot.max || 0)) {
+    const curMax = Number(slot.max) || 0;
+    const curUsed = Number(slot.used) || 0;
+    const curBonus = Math.max(0, Math.min(curMax, Number(slot.bonus) || 0));
+    if (curUsed < curMax) {
+      const nextSlot =
+        curBonus > 0
+          ? {
+              ...slot,
+              max: Math.max(0, curMax - 1),
+              bonus: curBonus - 1,
+              used: Math.min(curUsed, Math.max(0, curMax - 1))
+            }
+          : { ...slot, used: curUsed + 1 };
       onUpdateChar({
         spellSlots: {
           ...currentSlots,
-          [lvl]: { ...slot, used: (slot.used || 0) + 1 }
+          [lvl]: nextSlot
         }
       });
     } else {
@@ -1293,10 +1604,15 @@ export default function CharacterSheetTab({
     const slot = currentSlots[lvl] || { max: 0, used: 0 };
     const curUsed = Number(slot.used) || 0;
     const curMax = Number(slot.max) || 0;
+    const curBonus = Math.max(0, Math.min(curMax, Number(slot.bonus) || 0));
+    if (curUsed === 0 && curMax >= 9) {
+      showToast(`Достигнут максимум ячеек ${lvl} круга (9).`);
+      return;
+    }
     const nextSlot =
       curUsed > 0
-        ? { ...slot, used: curUsed - 1 }
-        : { max: Math.min(9, curMax + 1), used: 0 };
+        ? { ...slot, used: curUsed - 1, bonus: curBonus }
+        : { ...slot, max: Math.min(9, curMax + 1), used: 0, bonus: curBonus + 1 };
     onUpdateChar({
       sorceryPointsUsed: Math.min(sorceryPointsMax, sorceryPointsUsed + cost),
       spellSlots: {
@@ -1304,21 +1620,37 @@ export default function CharacterSheetTab({
         [lvl]: nextSlot
       }
     });
-    showToast(`Создана ячейка ${lvl} круга за ${cost} ед. чародейства!`);
+    showToast(
+      curUsed > 0
+        ? `Восстановлена ячейка ${lvl} круга за ${cost} ед. чародейства!`
+        : `Создана доп. ячейка ${lvl} круга за ${cost} ед. чародейства (до использования или долгого отдыха).`
+    );
   };
 
   const handleConvertSlotToPoints = (lvl) => {
     const slot = currentSlots[lvl] || { max: 0, used: 0 };
-    const free = (Number(slot.max) || 0) - (Number(slot.used) || 0);
+    const curMax = Number(slot.max) || 0;
+    const curUsed = Number(slot.used) || 0;
+    const curBonus = Math.max(0, Math.min(curMax, Number(slot.bonus) || 0));
+    const free = curMax - curUsed;
     if (free <= 0) {
       showToast(`Нет свободных ячеек ${lvl} круга.`);
       return;
     }
     const gained = Math.min(lvl, sorceryPointsUsed);
+    const nextSlot =
+      curBonus > 0
+        ? {
+            ...slot,
+            max: Math.max(0, curMax - 1),
+            bonus: curBonus - 1,
+            used: Math.min(curUsed, Math.max(0, curMax - 1))
+          }
+        : { ...slot, used: curUsed + 1 };
     onUpdateChar({
       spellSlots: {
         ...currentSlots,
-        [lvl]: { ...slot, used: (Number(slot.used) || 0) + 1 }
+        [lvl]: nextSlot
       },
       sorceryPointsUsed: Math.max(0, sorceryPointsUsed - lvl)
     });
@@ -1369,20 +1701,19 @@ export default function CharacterSheetTab({
           >
             <div
               onMouseDown={(e) => e.stopPropagation()}
-              className="ud-ornate w-full max-w-md bg-slate-900 border border-amber-500/40 rounded-2xl p-5 shadow-2xl space-y-4 text-slate-100 font-serif"
+              className="ud-ornate ud-modal-polish w-full max-w-md bg-slate-900 border border-amber-500/40 rounded-2xl p-4 sm:p-5 shadow-2xl space-y-4 text-slate-100 font-serif"
             >
-              <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
-                <div className="flex items-center gap-2">
-                  <Upload className="w-4 h-4 text-amber-400" />
-                  <h4 className="text-sm font-bold uppercase tracking-wider text-amber-300">
-                    Импорт персонажа (JSON)
-                  </h4>
-                </div>
+              <div className="relative flex items-center justify-center pb-3 border-b border-amber-500/20">
+                <h4 className="ud-modal-title w-full text-sm font-bold uppercase text-amber-300 px-7">
+                  <Upload className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>Импорт персонажа</span>
+                </h4>
                 <button
                   type="button"
                   disabled={importingChar}
                   onClick={() => setPendingImportChar(null)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-white disabled:opacity-40"
+                  className="ud-modal-close absolute right-0 top-0 p-1.5 disabled:opacity-40"
+                  aria-label="Закрыть"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1471,11 +1802,11 @@ export default function CharacterSheetTab({
 
       {charToDelete && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-rose-500/40 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
-            <h3 className="text-base font-serif font-bold text-rose-300">
-              Подтверждение удаления персонажа
+          <div className="ud-ornate ud-modal-polish ud-modal-polish-danger bg-slate-900 border border-rose-500/40 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-2xl">
+            <h3 className="ud-modal-title ud-modal-title-danger text-sm sm:text-base font-serif font-bold uppercase">
+              Удаление персонажа
             </h3>
-            <p className="text-xs font-serif sm:text-sm text-slate-300 leading-relaxed">
+            <p className="text-xs font-serif sm:text-sm text-slate-300 leading-relaxed text-center">
               Вы действительно хотите удалить персонажа{' '}
               <strong className="text-amber-300">
                 «{charToDelete.name || 'Безымянный'}»
@@ -1486,7 +1817,7 @@ export default function CharacterSheetTab({
               <button
                 type="button"
                 onClick={() => setCharToDelete(null)}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-serif font-semibold text-slate-200"
+                className="ud-btn-obsidian px-4 py-2 text-xs font-serif font-semibold"
               >
                 Отмена
               </button>
@@ -1497,7 +1828,7 @@ export default function CharacterSheetTab({
                   setCharToDelete(null);
                   await onDeleteChar(id);
                 }}
-                className="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400 text-xs font-serif font-bold text-rose-200 transition-colors"
+                className="ud-btn-danger px-4 py-2 text-xs font-serif font-bold transition-colors"
               >
                 Удалить персонажа
               </button>
@@ -1514,21 +1845,19 @@ export default function CharacterSheetTab({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="ud-settings-modal bg-slate-900 border border-amber-500/40 rounded-2xl max-w-5xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden"
+              className="ud-ornate ud-modal-polish ud-settings-modal bg-slate-900 border border-amber-500/40 rounded-2xl max-w-5xl w-full max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden"
             >
               {/* Header */}
-              <div className="flex items-center justify-between gap-2 px-5 py-3.5 border-b border-slate-800 shrink-0">
-                <div className="flex items-center gap-2">
-                  <Settings className="w-4 h-4 text-amber-400" />
-                  <h4 className="text-sm font-bold text-amber-300">
-                    Настройки токена и оформления
-                  </h4>
-                </div>
+              <div className="relative flex items-center justify-center px-5 py-3.5 border-b border-amber-500/20 shrink-0">
+                <h4 className="ud-modal-title w-full text-sm font-bold uppercase text-amber-300 px-8">
+                  <Settings className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>Настройки токена и оформления</span>
+                </h4>
                 <button
                   type="button"
                   onClick={() => setTokenSettingsOpen(false)}
                   aria-label="Закрыть настройки"
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                  className="ud-modal-close absolute right-4 top-1/2 -translate-y-1/2 p-1.5"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -2214,24 +2543,15 @@ export default function CharacterSheetTab({
                           isDraggingHeaderBg ? 'cursor-grabbing' : 'cursor-grab'
                         }`}
                       >
-                        <img
+                        <HeaderBannerBackground
                           src={
                             activeChar.headerBgImage ||
                             '/assets/aistudio/Gemini_Generated_Image_qrbxjpqrbxjpqrbx_bce7d92e.jpeg'
                           }
-                          alt="Предпросмотр заднего фона"
-                          draggable={false}
-                          style={{
-                            transform: `translate(${Number(headerBgDraft?.x ?? activeChar.headerBgX ?? 0)}%, ${Number(headerBgDraft?.y ?? activeChar.headerBgY ?? 0)}%) scale(${Number(headerBgDraft?.scale ?? activeChar.headerBgScale ?? 1)})`,
-                            transformOrigin: 'center center'
-                          }}
-                          className={`absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none ${
-                            isDraggingHeaderBg ? '' : 'transition-transform duration-150'
-                          }`}
-                        />
-                        <div
-                          aria-hidden="true"
-                          className="absolute inset-0 bg-gradient-to-r from-slate-950/80 via-slate-950/55 to-slate-950/40 pointer-events-none"
+                          x={headerBgDraft?.x ?? activeChar.headerBgX ?? 0}
+                          y={headerBgDraft?.y ?? activeChar.headerBgY ?? 0}
+                          scale={headerBgDraft?.scale ?? activeChar.headerBgScale ?? 1}
+                          isDragging={isDraggingHeaderBg}
                         />
                         <span className="relative z-10 absolute bottom-1.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-slate-950/65 text-[10px] text-slate-300 pointer-events-none whitespace-nowrap">
                           Двигайте мышкой · колёсико — масштаб
@@ -2239,29 +2559,62 @@ export default function CharacterSheetTab({
                       </div>
 
                       <div className="space-y-2 text-[11px]">
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-2">
                           <span className="w-24 text-slate-400 shrink-0">Приближение</span>
-                          <input
-                            type="range"
-                            min={1}
-                            max={2.6}
-                            step={0.05}
-                            value={headerBgDraft?.scale ?? activeChar.headerBgScale ?? 1}
-                            onChange={(e) =>
-                              onUpdateChar({ headerBgScale: parseFloat(e.target.value) })
-                            }
-                            className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
-                          />
-                          <span className="w-11 text-right font-mono text-amber-300">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const cur = Number(headerBgDraft?.scale ?? activeChar.headerBgScale ?? 1);
+                              onUpdateChar({ headerBgScale: Math.max(0.2, Number((cur - 0.1).toFixed(2))) });
+                            }}
+                            className="w-6 h-6 rounded bg-slate-900 border border-slate-700 hover:border-amber-400/60 text-slate-200 font-bold leading-none flex items-center justify-center shrink-0 cursor-pointer"
+                            title="Отдалить"
+                          >
+                            −
+                          </button>
+                          <div className="relative flex-1 flex items-center">
+                            <span
+                              aria-hidden="true"
+                              className="absolute left-1/2 -translate-x-1/2 w-px h-3 bg-amber-400/60 pointer-events-none"
+                            />
+                            <input
+                              type="range"
+                              min={0.2}
+                              max={1.8}
+                              step={0.05}
+                              value={headerBgDraft?.scale ?? activeChar.headerBgScale ?? 1}
+                              onChange={(e) =>
+                                onUpdateChar({ headerBgScale: parseFloat(e.target.value) })
+                              }
+                              className="relative z-10 w-full h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const cur = Number(headerBgDraft?.scale ?? activeChar.headerBgScale ?? 1);
+                              onUpdateChar({ headerBgScale: Math.min(1.8, Number((cur + 0.1).toFixed(2))) });
+                            }}
+                            className="w-6 h-6 rounded bg-slate-900 border border-slate-700 hover:border-amber-400/60 text-slate-200 font-bold leading-none flex items-center justify-center shrink-0 cursor-pointer"
+                            title="Приблизить"
+                          >
+                            +
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onUpdateChar({ headerBgScale: 1 })}
+                            className="w-12 text-right font-mono text-amber-300 hover:text-amber-200 cursor-pointer"
+                            title="Вернуть 1.00×"
+                          >
                             {Number(headerBgDraft?.scale ?? activeChar.headerBgScale ?? 1).toFixed(2)}×
-                          </span>
+                          </button>
                         </div>
                         <div className="flex items-center gap-3">
                           <span className="w-24 text-slate-400 shrink-0">Сдвиг X</span>
                           <input
                             type="range"
-                            min={-60}
-                            max={60}
+                            min={-80}
+                            max={80}
                             step={1}
                             value={headerBgDraft?.x ?? activeChar.headerBgX ?? 0}
                             onChange={(e) =>
@@ -2269,7 +2622,7 @@ export default function CharacterSheetTab({
                             }
                             className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
                           />
-                          <span className="w-11 text-right font-mono text-slate-300">
+                          <span className="w-12 text-right font-mono text-slate-300">
                             {headerBgDraft?.x ?? activeChar.headerBgX ?? 0}%
                           </span>
                         </div>
@@ -2277,8 +2630,8 @@ export default function CharacterSheetTab({
                           <span className="w-24 text-slate-400 shrink-0">Сдвиг Y</span>
                           <input
                             type="range"
-                            min={-60}
-                            max={60}
+                            min={-80}
+                            max={80}
                             step={1}
                             value={headerBgDraft?.y ?? activeChar.headerBgY ?? 0}
                             onChange={(e) =>
@@ -2286,7 +2639,7 @@ export default function CharacterSheetTab({
                             }
                             className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
                           />
-                          <span className="w-11 text-right font-mono text-slate-300">
+                          <span className="w-12 text-right font-mono text-slate-300">
                             {headerBgDraft?.y ?? activeChar.headerBgY ?? 0}%
                           </span>
                         </div>
@@ -2343,17 +2696,18 @@ export default function CharacterSheetTab({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="bg-slate-900 border border-orange-500/40 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 font-serif"
+              className="ud-ornate ud-modal-polish bg-slate-900 border border-orange-500/40 rounded-2xl max-w-md w-full p-4 sm:p-5 shadow-2xl space-y-4 font-serif"
             >
-              <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
-                <div className="flex items-center gap-2">
-                  <Flame className="w-4 h-4 text-orange-400" />
-                  <h4 className="text-sm font-bold text-orange-300">Короткий отдых</h4>
-                </div>
+              <div className="relative flex items-center justify-center pb-3 border-b border-amber-500/20">
+                <h4 className="ud-modal-title w-full text-sm font-bold uppercase text-orange-300 px-7">
+                  <Flame className="w-4 h-4 text-orange-400 shrink-0" />
+                  <span>Короткий отдых</span>
+                </h4>
                 <button
                   type="button"
                   onClick={() => setShortRestModalOpen(false)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-white"
+                  className="ud-modal-close absolute right-0 top-0 p-1.5"
+                  aria-label="Закрыть"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -2496,45 +2850,15 @@ export default function CharacterSheetTab({
       })()}
 
       <div className="ud-ornate relative overflow-hidden bg-slate-900 border border-amber-500/30 rounded-2xl p-4 sm:p-5 shadow-xl">
-        {/* Основной фон панели и плавное размытие левой стороны */}
-        <img
+        <HeaderBannerBackground
           src={
             activeChar.headerBgImage ||
             '/assets/aistudio/Gemini_Generated_Image_qrbxjpqrbxjpqrbx_bce7d92e.jpeg'
           }
-          alt=""
-          aria-hidden="true"
-          style={{
-            transform: `translate(${Number(headerBgDraft?.x ?? activeChar.headerBgX ?? 0)}%, ${Number(headerBgDraft?.y ?? activeChar.headerBgY ?? 0)}%) scale(${Number(headerBgDraft?.scale ?? activeChar.headerBgScale ?? 1)})`,
-            transformOrigin: 'center center'
-          }}
-          className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none"
-        />
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 overflow-hidden pointer-events-none select-none"
-          style={{
-            maskImage: 'linear-gradient(to right, black 0%, black 38%, rgba(0,0,0,0.45) 68%, transparent 100%)',
-            WebkitMaskImage: 'linear-gradient(to right, black 0%, black 38%, rgba(0,0,0,0.45) 68%, transparent 100%)'
-          }}
-        >
-          <img
-            src={
-              activeChar.headerBgImage ||
-              '/assets/aistudio/Gemini_Generated_Image_qrbxjpqrbxjpqrbx_bce7d92e.jpeg'
-            }
-            alt=""
-            aria-hidden="true"
-            style={{
-              transform: `translate(${Number(headerBgDraft?.x ?? activeChar.headerBgX ?? 0)}%, ${Number(headerBgDraft?.y ?? activeChar.headerBgY ?? 0)}%) scale(${Number(headerBgDraft?.scale ?? activeChar.headerBgScale ?? 1) * 1.05})`,
-              transformOrigin: 'center center'
-            }}
-            className="absolute inset-0 w-full h-full object-cover object-center blur-md pointer-events-none select-none"
-          />
-        </div>
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-r from-slate-950/80 via-slate-950/55 to-slate-950/40 pointer-events-none"
+          x={headerBgDraft?.x ?? activeChar.headerBgX ?? 0}
+          y={headerBgDraft?.y ?? activeChar.headerBgY ?? 0}
+          scale={headerBgDraft?.scale ?? activeChar.headerBgScale ?? 1}
+          isDragging={isDraggingHeaderBg}
         />
         <LevelUpArrowsOverlay animKey={levelUpAnimKey} />
 
@@ -2729,18 +3053,19 @@ export default function CharacterSheetTab({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="ud-ornate relative overflow-hidden bg-slate-900 border border-amber-500/40 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 font-serif"
+              className="ud-ornate ud-modal-polish relative overflow-hidden bg-slate-900 border border-amber-500/40 rounded-2xl max-w-md w-full p-4 sm:p-5 shadow-2xl space-y-4 font-serif"
             >
               <LevelUpArrowsOverlay animKey={levelUpAnimKey} />
-              <div className="relative z-10 flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
-                <div className="flex items-center gap-2">
-                  <Award className="w-4 h-4 text-amber-400" />
-                  <h4 className="text-sm font-bold text-amber-300">Уровень и опыт</h4>
-                </div>
+              <div className="relative z-10 flex items-center justify-center pb-3 border-b border-amber-500/20">
+                <h4 className="ud-modal-title w-full text-sm font-bold uppercase text-amber-300 px-7">
+                  <Award className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>Уровень и опыт</span>
+                </h4>
                 <button
                   type="button"
                   onClick={() => setXpModalOpen(false)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-white"
+                  className="ud-modal-close absolute right-0 top-0 p-1.5"
+                  aria-label="Закрыть"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -2864,7 +3189,7 @@ export default function CharacterSheetTab({
                 : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
             }`}
           >
-            <Shield className="w-3.5 h-3.5 shrink-0" /> Характеристики
+            <Shield className="w-3.5 h-3.5 shrink-0" /> {t('sheet.tabStats', 'Характеристики')}
           </button>
 
           <button
@@ -2876,7 +3201,7 @@ export default function CharacterSheetTab({
                 : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
             }`}
           >
-            <Wand2 className="w-3.5 h-3.5 shrink-0" /> Заклинания ({spellsList.length})
+            <Wand2 className="w-3.5 h-3.5 shrink-0" /> {t('sheet.tabSpells', 'Заклинания')} ({spellsList.length})
           </button>
 
           <button
@@ -2888,7 +3213,7 @@ export default function CharacterSheetTab({
                 : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
             }`}
           >
-            <SummonSigilIcon className="w-4 h-4 shrink-0" /> Призывы ({(activeChar.summons || []).length})
+            <SummonSigilIcon className="w-4 h-4 shrink-0" /> {t('sheet.tabSummons', 'Призывы')} ({(activeChar.summons || []).length})
           </button>
 
           <button
@@ -2900,7 +3225,7 @@ export default function CharacterSheetTab({
                 : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
             }`}
           >
-            <AdventurerSatchelIcon className="w-4 h-4 shrink-0" /> Рюкзак
+            <AdventurerSatchelIcon className="w-4 h-4 shrink-0" /> {t('sheet.tabInventory', 'Рюкзак')}
           </button>
 
           <button
@@ -2912,31 +3237,39 @@ export default function CharacterSheetTab({
                 : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
             }`}
           >
-            <BookOpen className="w-3.5 h-3.5 shrink-0" /> История и Личность
+            <BookOpen className="w-3.5 h-3.5 shrink-0" /> {t('sheet.tabBio', 'История и Личность')}
           </button>
         </div>
 
         <div className="ud-subnav-actions flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            data-action="inspiration"
-            data-pressed={activeChar.inspiration ? 'true' : 'false'}
-            onClick={() => onUpdateChar({ inspiration: !activeChar.inspiration })}
-            aria-pressed={Boolean(activeChar.inspiration)}
-            title={
-              activeChar.inspiration
-                ? 'Вдохновение активно — даёт преимущество на один бросок атаки, спасбросок или проверку характеристики (нажмите, чтобы снять)'
-                : 'Вдохновение — нажмите, чтобы отметить получение'
-            }
-            className={`ud-subnav-action px-1.5 py-1 bg-transparent border-0 flex items-center gap-1.5 text-xs font-serif font-semibold transition-colors ${
-              activeChar.inspiration
-                ? 'text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.75)]'
-                : 'text-slate-400 hover:text-amber-300/90'
-            }`}
-          >
-            <Sparkles className="w-4 h-4 shrink-0" />
-            <span>Вдохновение</span>
-          </button>
+          {inspirationMode === 'omen_coins' ? (
+            <OmenCoinsPanel
+              omenCoins={activeChar.omenCoins}
+              onChange={(nextCoins) => onUpdateChar({ omenCoins: nextCoins })}
+              showToast={showToast}
+            />
+          ) : (
+            <button
+              type="button"
+              data-action="inspiration"
+              data-pressed={activeChar.inspiration ? 'true' : 'false'}
+              onClick={() => onUpdateChar({ inspiration: !activeChar.inspiration })}
+              aria-pressed={Boolean(activeChar.inspiration)}
+              title={
+                activeChar.inspiration
+                  ? 'Вдохновение активно — даёт преимущество на один бросок атаки, спасбросок или проверку характеристики (нажмите, чтобы снять)'
+                  : 'Вдохновение — нажмите, чтобы отметить получение'
+              }
+              className={`ud-subnav-action px-1.5 py-1 bg-transparent border-0 flex items-center gap-1.5 text-xs font-serif font-semibold transition-colors ${
+                activeChar.inspiration
+                  ? 'text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.75)]'
+                  : 'text-slate-400 hover:text-amber-300/90'
+              }`}
+            >
+              <Sparkles className="w-4 h-4 shrink-0" />
+              <span>Вдохновение</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -3098,72 +3431,128 @@ export default function CharacterSheetTab({
           )}
 
           <div className="ud-ornate bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-purple-300 flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-purple-400" /> Ячейки заклинаний по кругам
-              </h4>
-              <span className="text-[11px] text-slate-500">
-                Укажите максимум ячеек и отмечайте потраченные кружки
-              </span>
-            </div>
-
-            <div className="ud-slot-grid grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-3 gap-3">
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((lvl) => {
-                const slot = currentSlots[lvl] || { max: 0, used: 0 };
-                const max = slot.max || 0;
-                const used = slot.used || 0;
-                return (
-                  <div
-                    key={lvl}
-                    data-has-slots={max > 0 ? 'true' : 'false'}
-                    className="ud-slot-card bg-slate-950 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-2"
-                  >
+            {(() => {
+              const allLevels = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+              const activeLevels = allLevels.filter(
+                (lvl) => (Number(currentSlots[lvl]?.max) || 0) > 0
+              );
+              const hasAnyActive = activeLevels.length > 0;
+              const visibleLevels =
+                showAllSpellSlots || !hasAnyActive ? allLevels : activeLevels;
+              return (
+                <>
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-purple-300 flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-purple-400" /> Ячейки заклинаний по кругам
+                    </h4>
                     <div className="flex items-center gap-2">
-                      <span className="ud-slot-badge px-2 py-0.5 rounded-md bg-purple-950/70 border border-purple-500/30 text-purple-300 font-mono text-xs font-bold">
-                        {lvl} круг
-                      </span>
-                      <div className="flex items-center gap-1 text-[11px] text-slate-400">
-                        <span>Макс:</span>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          value={slot.max ?? ''}
-                          onFocus={(e) => e.target.select()}
-                          onChange={(e) => handleSlotMaxChange(lvl, e.target.value.replace(/\D/g, ''))}
-                          onBlur={() => {
-                            if (slot.max === '') handleSlotMaxChange(lvl, '0');
-                          }}
-                          className="w-10 py-0.5 rounded bg-slate-900 border border-slate-700 text-center font-mono text-xs text-slate-200 focus:outline-none focus:border-purple-500"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="ud-slot-pips flex items-center gap-1 flex-wrap justify-end">
-                      {max === 0 ? (
-                        <span className="text-[11px] text-slate-600 italic">нет</span>
-                      ) : (
-                        Array.from({ length: max }).map((_, idx) => {
-                          const isSpent = idx < used;
-                          return (
-                            <button
-                              key={idx}
-                              data-spent={isSpent ? 'true' : 'false'}
-                              onClick={() => toggleSlotPip(lvl, idx)}
-                              title={isSpent ? 'Ячейка потрачена (нажмите, чтобы восстановить)' : 'Ячейка доступна'}
-                              className={`ud-slot-pip w-4 h-4 rounded-full border transition-all ${
-                                isSpent
-                                  ? 'bg-slate-800 border-slate-600'
-                                  : 'bg-purple-500 border-purple-300 shadow-sm shadow-purple-500/50'
-                              }`}
-                            />
-                          );
-                        })
+                      {hasAnyActive && activeLevels.length < 9 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllSpellSlots((v) => !v)}
+                          className="px-2.5 py-1 rounded-lg bg-slate-900/80 hover:bg-slate-800 border border-slate-700/80 text-[11px] font-semibold text-purple-200 transition-colors"
+                        >
+                          {showAllSpellSlots ? 'Скрыть пустые' : 'Настроить все круги (1–9)'}
+                        </button>
+                      )}
+                      {!hasAnyActive && (
+                        <span className="text-[11px] text-slate-500">
+                          Укажите максимум ячеек и отмечайте потраченные кружки
+                        </span>
                       )}
                     </div>
                   </div>
-                );
-              })}
-            </div>
+
+                  <div
+                    className={`ud-slot-grid grid gap-2.5 ${
+                      visibleLevels.length === 1
+                        ? 'grid-cols-1 sm:grid-cols-2'
+                        : visibleLevels.length === 2
+                        ? 'grid-cols-1 sm:grid-cols-2'
+                        : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
+                    }`}
+                  >
+                    {visibleLevels.map((lvl) => {
+                      const slot = currentSlots[lvl] || { max: 0, used: 0 };
+                      const max = Number(slot.max) || 0;
+                      const used = Number(slot.used) || 0;
+                      const bonus = Math.max(0, Math.min(max, Number(slot.bonus) || 0));
+                      const baseMax = Math.max(0, max - bonus);
+                      return (
+                        <div
+                          key={lvl}
+                          data-has-slots={max > 0 ? 'true' : 'false'}
+                          className="ud-slot-card bg-slate-950 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-2"
+                        >
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="ud-slot-badge px-2 py-0.5 rounded-md bg-purple-950/70 border border-purple-500/30 text-purple-300 font-mono text-xs font-bold">
+                              {lvl} круг
+                            </span>
+                            <div className="flex items-center gap-1 text-[11px] text-slate-400">
+                              <span>Макс:</span>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                value={slot.max ?? ''}
+                                onFocus={(e) => e.target.select()}
+                                onChange={(e) =>
+                                  handleSlotMaxChange(lvl, e.target.value.replace(/\D/g, ''))
+                                }
+                                onBlur={() => {
+                                  if (slot.max === '') handleSlotMaxChange(lvl, '0');
+                                }}
+                                className="w-10 py-0.5 rounded bg-slate-900 border border-slate-700 text-center font-mono text-xs text-slate-200 focus:outline-none focus:border-purple-500"
+                              />
+                              {bonus > 0 && (
+                                <span
+                                  className="text-[10px] font-bold text-rose-300/95 whitespace-nowrap"
+                                  title="Временные доп. ячейки от единиц чародейства (исчезнут после использования или долгого отдыха)"
+                                >
+                                  (+{bonus} доп.)
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="ud-slot-pips flex items-center gap-1 flex-wrap justify-end">
+                            {max === 0 ? (
+                              <span className="text-[11px] text-slate-600 italic">нет</span>
+                            ) : (
+                              Array.from({ length: max }).map((_, idx) => {
+                                const isSpent = idx < used;
+                                const isBonusPip = bonus > 0 && idx >= baseMax;
+                                return (
+                                  <button
+                                    key={idx}
+                                    data-spent={isSpent ? 'true' : 'false'}
+                                    data-bonus={isBonusPip ? 'true' : 'false'}
+                                    onClick={() => toggleSlotPip(lvl, idx)}
+                                    title={
+                                      isBonusPip
+                                        ? 'Доп. ячейка (чародейство) — исчезнет после использования или долгого отдыха'
+                                        : isSpent
+                                        ? 'Ячейка потрачена (нажмите, чтобы восстановить)'
+                                        : 'Ячейка доступна'
+                                    }
+                                    className={`ud-slot-pip w-4 h-4 rounded-full border transition-all ${
+                                      isBonusPip
+                                        ? 'bg-gradient-to-br from-amber-300 to-rose-500 border-amber-200 shadow-sm shadow-rose-500/60 ring-1 ring-amber-400/50'
+                                        : isSpent
+                                        ? 'bg-slate-800 border-slate-600'
+                                        : 'bg-purple-500 border-purple-300 shadow-sm shadow-purple-500/50'
+                                    }`}
+                                  />
+                                );
+                              })
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              );
+            })()}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -3198,6 +3587,33 @@ export default function CharacterSheetTab({
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
+              <div
+                className="flex items-center gap-0.5 bg-slate-950/90 border border-slate-800 rounded-xl p-0.5"
+                role="group"
+                aria-label="Вид отображения заклинаний"
+              >
+                {[
+                  { id: 'detailed', label: 'Карточки', Icon: LayoutList, title: 'Как сейчас (подробные карточки)' },
+                  { id: 'list', label: 'Список', Icon: List, title: 'Компактный список' },
+                  { id: 'tile', label: 'Плитка', Icon: LayoutGrid, title: 'Компактная плитка' }
+                ].map(({ id, label, Icon, title }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setSpellViewMode(id)}
+                    title={title}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors ${
+                      spellViewMode === id
+                        ? 'bg-purple-500/25 border border-purple-400/60 text-purple-200'
+                        : 'border border-transparent text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">{label}</span>
+                  </button>
+                ))}
+              </div>
+
               <button
                 type="button"
                 onClick={() => onOpenGrimoire?.()}
@@ -3209,7 +3625,16 @@ export default function CharacterSheetTab({
 
               <button
                 type="button"
-                onClick={() => setShowAddSpell(!showAddSpell)}
+                onClick={() => {
+                  if (showAddSpell && editingSpellId) {
+                    resetSpellForm();
+                  } else if (showAddSpell) {
+                    setShowAddSpell(false);
+                  } else {
+                    resetSpellForm();
+                    setShowAddSpell(true);
+                  }
+                }}
                 className="px-4 py-2 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-400 text-purple-200 font-bold text-xs flex items-center gap-1.5 transition-all"
               >
                 <Plus className="w-4 h-4" /> Добавить заклинание
@@ -3219,10 +3644,26 @@ export default function CharacterSheetTab({
 
           {showAddSpell && (
             <form
+              ref={spellFormRef}
               onSubmit={handleAddSpell}
               className="ud-ornate bg-slate-900 border border-purple-500/40 rounded-2xl p-5 space-y-4"
             >
-              <h4 className="text-sm font-bold text-purple-300">Новое заклинание / Заговор</h4>
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-sm font-bold text-purple-300">
+                  {editingSpellId ? 'Редактировать заклинание' : 'Новое заклинание / Заговор'}
+                </h4>
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetSpellForm();
+                    setShowAddSpell(false);
+                  }}
+                  className="p-1 text-slate-400 hover:text-white"
+                  aria-label="Закрыть форму"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <input
                   type="text"
@@ -3232,29 +3673,27 @@ export default function CharacterSheetTab({
                   onChange={(e) => setNewSpell({ ...newSpell, name: e.target.value })}
                   className="sm:col-span-2 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-purple-500"
                 />
-                <select
-                  value={newSpell.level}
-                  onChange={(e) => setNewSpell({ ...newSpell, level: Number(e.target.value) })}
-                  className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-purple-500"
-                >
-                  <option value={0}>0 круг (Заговор)</option>
-                  {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((l) => (
-                    <option key={l} value={l}>
-                      {l} круг
-                    </option>
-                  ))}
-                </select>
-                <select
+                <FantasySelect
+                  title="Круг заклинания"
+                  accent="purple"
+                  value={Number(newSpell.level) || 0}
+                  onChange={(val) => setNewSpell({ ...newSpell, level: Number(val) })}
+                  options={[
+                    { value: 0, label: '0 круг (Заговор)' },
+                    ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((l) => ({ value: l, label: `${l} круг` }))
+                  ]}
+                  className="w-full"
+                  triggerClassName="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-purple-500"
+                />
+                <FantasySelect
+                  title="Школа магии"
+                  accent="purple"
                   value={newSpell.school}
-                  onChange={(e) => setNewSpell({ ...newSpell, school: e.target.value })}
-                  className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-purple-500"
-                >
-                  {SPELL_SCHOOLS.map((sc) => (
-                    <option key={sc} value={sc}>
-                      {sc}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setNewSpell({ ...newSpell, school: val })}
+                  options={SPELL_SCHOOLS.map((sc) => ({ value: sc, label: sc }))}
+                  className="w-full"
+                  triggerClassName="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-purple-500"
+                />
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -3288,7 +3727,7 @@ export default function CharacterSheetTab({
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
                 <input
                   type="text"
                   placeholder="Кубики урона/лечения (напр. 3d8)"
@@ -3296,6 +3735,22 @@ export default function CharacterSheetTab({
                   onChange={(e) => setNewSpell({ ...newSpell, damageDice: e.target.value })}
                   className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono focus:outline-none focus:border-purple-500"
                 />
+                <FantasySelect
+                  title="Тип урона или стихия"
+                  accent="purple"
+                  value={newSpell.damageType}
+                  onChange={(val) => setNewSpell({ ...newSpell, damageType: val })}
+                  options={[
+                    { value: '', label: 'Тип урона: авто / без урона' },
+                    ...DAMAGE_TYPES.map((dt) => ({ value: dt, label: dt })),
+                    { value: 'Лечение', label: 'Лечение' }
+                  ]}
+                  className="w-full"
+                  triggerClassName="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-purple-500"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
                 <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
                   <input
                     type="checkbox"
@@ -3314,10 +3769,19 @@ export default function CharacterSheetTab({
                   />
                   Концентрация (К)
                 </label>
+                <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(newSpell.ritual)}
+                    onChange={(e) => setNewSpell({ ...newSpell, ritual: e.target.checked })}
+                    className="accent-sky-500"
+                  />
+                  Ритуал (Р)
+                </label>
               </div>
 
               <textarea
-                rows={3}
+                rows={4}
                 placeholder="Описание эффекта заклинания, спасброски и масштабирование на высоких кругах..."
                 value={newSpell.description}
                 onChange={(e) => setNewSpell({ ...newSpell, description: e.target.value })}
@@ -3327,8 +3791,11 @@ export default function CharacterSheetTab({
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowAddSpell(false)}
-                  className="px-4 py-2 rounded-xl text-xs text-slate-400"
+                  onClick={() => {
+                    resetSpellForm();
+                    setShowAddSpell(false);
+                  }}
+                  className="px-4 py-2 rounded-xl text-xs text-slate-400 hover:text-white"
                 >
                   Отмена
                 </button>
@@ -3336,35 +3803,54 @@ export default function CharacterSheetTab({
                   type="submit"
                   className="px-5 py-2 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-400 text-purple-200 font-bold text-xs transition-colors"
                 >
-                  Сохранить в гримуар
+                  {editingSpellId ? 'Сохранить изменения' : 'Сохранить в гримуар'}
                 </button>
               </div>
             </form>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {spellsList
-              .filter((s) => spellLevelFilter === 'all' || Number(s.level) === Number(spellLevelFilter))
-              .sort((a, b) => (Number(a.level) || 0) - (Number(b.level) || 0))
-              .map((sp) => {
-                const lvl = Number(sp.level) || 0;
-                return (
-                  <div
-                    key={sp.id}
-                    className={`ud-spell-card bg-slate-900 border rounded-2xl p-4 flex flex-col justify-between space-y-3 transition-all ${
-                      sp.prepared || lvl === 0
-                        ? 'border-purple-500/35'
-                        : 'border-slate-800 opacity-75'
-                    }`}
-                  >
-                    <div className="space-y-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          {lvl > 0 && (
+          {(() => {
+            const visibleSpells = spellsList
+              .filter(
+                (s) => spellLevelFilter === 'all' || Number(s.level) === Number(spellLevelFilter)
+              )
+              .sort((a, b) => (Number(a.level) || 0) - (Number(b.level) || 0));
+
+            if (visibleSpells.length === 0) {
+              return (
+                <div className="bg-slate-900/40 border border-dashed border-slate-800 rounded-2xl p-8 text-center text-xs text-slate-500">
+                  В этом фильтре пока нет заклинаний. Откройте Гримуар или создайте своё заклинание.
+                </div>
+              );
+            }
+
+            if (spellViewMode === 'list') {
+              return (
+                <div className="space-y-1.5">
+                  {visibleSpells.map((sp) => {
+                    const lvl = Number(sp.level) || 0;
+                    const editable = isCustomSpell(sp);
+                    const isExpanded = Boolean(expandedSpellIds[sp.id]);
+                    const elemLabel = inferSpellDamageType(sp);
+                    const elemStyle = elemLabel
+                      ? getBreakdownSegmentStyle(elemLabel, elemLabel === 'Лечение' ? 'heal' : 'element')
+                      : null;
+                    return (
+                      <div
+                        key={sp.id}
+                        className={`ud-spell-card bg-slate-900/90 border rounded-xl transition-all ${
+                          sp.prepared || lvl === 0
+                            ? 'border-purple-500/30'
+                            : 'border-slate-800 opacity-75'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 px-3 py-2">
+                          {lvl > 0 ? (
                             <button
+                              type="button"
                               onClick={() => toggleSpellPrepared(sp.id)}
                               title={sp.prepared ? 'Подготовлено' : 'Не подготовлено'}
-                              className={`w-4 h-4 rounded-full border flex items-center justify-center transition-all ${
+                              className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-all ${
                                 sp.prepared
                                   ? 'bg-purple-500 border-purple-300 text-white'
                                   : 'border-slate-600 hover:border-purple-400'
@@ -3372,102 +3858,388 @@ export default function CharacterSheetTab({
                             >
                               {sp.prepared && <Check className="w-2.5 h-2.5 stroke-[3]" />}
                             </button>
-                          )}
-                          <div>
-                            <h5 className="font-bold text-sm text-purple-200 flex items-center gap-1.5">
-                              {sp.name}
-                              {sp.concentration && (
-                                <span
-                                  className="px-1.5 py-0.2 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[10px] font-mono"
-                                  title="Требует концентрации"
-                                >
-                                  К
-                                </span>
-                              )}
-                              {sp.ritual && (
-                                <span
-                                  className="px-1.5 py-0.2 rounded bg-sky-500/20 border border-sky-500/40 text-sky-300 text-[10px] font-mono"
-                                  title="Можно сотворить как ритуал"
-                                >
-                                  Р
-                                </span>
-                              )}
-                              {sp.castFreeByDefault && lvl > 0 && (
-                                <span
-                                  className="px-1.5 py-0.2 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-semibold"
-                                  title="Сотворяется без траты ячеек (классовая способность / черта)"
-                                >
-                                  Способ.
-                                </span>
-                              )}
-                            </h5>
-                            <span className="text-[11px] text-slate-400">
-                              {lvl === 0 ? 'Заговор' : `${lvl} круг`} • {sp.school}
+                          ) : (
+                            <span className="w-4 h-4 rounded-full bg-purple-500/20 border border-purple-400/40 text-purple-300 text-[9px] font-bold flex items-center justify-center shrink-0">
+                              0
                             </span>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => toggleSpellExpanded(sp.id)}
+                            className="flex-1 min-w-0 flex items-center gap-2 text-left flex-wrap"
+                          >
+                            <span className="font-bold text-xs sm:text-sm text-purple-200 truncate">
+                              {sp.name}
+                            </span>
+                            <span className="text-[10px] text-slate-400 shrink-0">
+                              {lvl === 0 ? 'Заговор' : `${lvl} кр.`} · {sp.school}
+                            </span>
+                            {sp.concentration && (
+                              <span className="px-1 py-0.2 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[9px] font-mono">
+                                К
+                              </span>
+                            )}
+                            {sp.ritual && (
+                              <span className="px-1 py-0.2 rounded bg-sky-500/20 border border-sky-500/40 text-sky-300 text-[9px] font-mono">
+                                Р
+                              </span>
+                            )}
+                            {sp.damageDice && (
+                              <span className="text-[11px] font-mono font-bold text-amber-300 shrink-0">
+                                {sp.damageDice}
+                              </span>
+                            )}
+                            {elemLabel && elemStyle && (
+                              <span
+                                className={`px-1.5 py-0.5 rounded border text-[9px] font-bold leading-none shrink-0 ${elemStyle.badge}`}
+                              >
+                                {elemLabel}
+                              </span>
+                            )}
+                            {isExpanded ? (
+                              <ChevronUp className="w-3.5 h-3.5 text-slate-500 shrink-0 ml-auto" />
+                            ) : (
+                              <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0 ml-auto" />
+                            )}
+                          </button>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleCastSpell(sp)}
+                              className="ud-cast-btn px-2.5 py-1 rounded-lg bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-[11px] flex items-center gap-1"
+                              title="Сотворить"
+                            >
+                              <Flame className="w-3 h-3 text-amber-300" />
+                              <span className="hidden sm:inline">Сотворить</span>
+                            </button>
+                            {editable && (
+                              <button
+                                type="button"
+                                onClick={() => openEditSpell(sp)}
+                                className="p-1.5 text-slate-400 hover:text-amber-300"
+                                title="Редактировать своё заклинание"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => removeSpell(sp.id)}
+                              className="p-1.5 text-slate-500 hover:text-rose-400"
+                              title="Удалить заклинание"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            onClick={() => handleCastSpell(sp)}
-                            className="ud-cast-btn px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center gap-1 shadow-sm"
-                            title={
-                              lvl > 0
-                                ? 'Выбрать круг ячейки и сотворить заклинание'
-                                : 'Сотворить заговор'
-                            }
-                          >
-                            <Flame className="w-3.5 h-3.5 text-amber-300" /> Сотворить
-                          </button>
-
-                          <button
-                            onClick={() => removeSpell(sp.id)}
-                            className="p-1.5 text-slate-500 hover:text-rose-400"
-                            title="Удалить заклинание"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
+                        {isExpanded && (
+                          <div className="px-3 pb-3 pt-1 border-t border-slate-800/70 space-y-2">
+                            <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-400">
+                              <span>Время: <strong className="text-slate-200 font-normal">{sp.castingTime}</strong></span>
+                              <span>Дист.: <strong className="text-slate-200 font-normal">{sp.range}</strong></span>
+                              <span>Комп.: <strong className="text-slate-200 font-normal">{sp.components}</strong></span>
+                              <span>Длит.: <strong className="text-slate-200 font-normal">{sp.duration}</strong></span>
+                            </div>
+                            <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-line">
+                              <DiceFormulaText
+                                text={sp.description}
+                                onRoll={onRoll}
+                                rollLabel={sp.name}
+                              />
+                            </p>
+                          </div>
+                        )}
                       </div>
+                    );
+                  })}
+                </div>
+              );
+            }
 
-                      <div className="grid grid-cols-2 gap-1.5 text-[11px] bg-slate-950/70 p-2 rounded-xl border border-slate-800/80 text-slate-300">
-                        <div>
-                          <span className="text-slate-500">Время:</span> {sp.castingTime}
-                        </div>
-                        <div>
-                          <span className="text-slate-500">Дистанция:</span> {sp.range}
-                        </div>
-                        <div>
-                          <span className="text-slate-500">Комп.:</span> {sp.components}
-                        </div>
-                        <div>
-                          <span className="text-slate-500">Длит.:</span> {sp.duration}
-                        </div>
-                      </div>
-
-                      {sp.damageDice && (
-                        <div className="text-xs font-mono text-amber-300">
-                          Эффект / Урон: <span className="font-bold">{sp.damageDice}</span>
-                          {sp.isAttack && spellAbilityKey !== 'none' && (
-                            <span className="text-slate-400 ml-2">
-                              (Атака {formatMod(spellAttackBonus)})
+            if (spellViewMode === 'tile') {
+              return (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 items-start">
+                  {visibleSpells.map((sp) => {
+                    const lvl = Number(sp.level) || 0;
+                    const editable = isCustomSpell(sp);
+                    const isExpanded = Boolean(expandedSpellIds[sp.id]);
+                    const elemLabel = inferSpellDamageType(sp);
+                    const elemStyle = elemLabel
+                      ? getBreakdownSegmentStyle(elemLabel, elemLabel === 'Лечение' ? 'heal' : 'element')
+                      : null;
+                    return (
+                      <div
+                        key={sp.id}
+                        className={`ud-spell-card bg-slate-900 border rounded-xl p-3 space-y-2 transition-all ${
+                          sp.prepared || lvl === 0
+                            ? 'border-purple-500/35'
+                            : 'border-slate-800 opacity-75'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-1.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {lvl > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => toggleSpellPrepared(sp.id)}
+                                title={sp.prepared ? 'Подготовлено' : 'Не подготовлено'}
+                                className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 transition-all ${
+                                  sp.prepared
+                                    ? 'bg-purple-500 border-purple-300 text-white'
+                                    : 'border-slate-600 hover:border-purple-400'
+                                }`}
+                              >
+                                {sp.prepared && <Check className="w-2 h-2 stroke-[3]" />}
+                              </button>
+                            )}
+                            <span className="text-[10px] font-mono text-slate-400 truncate">
+                              {lvl === 0 ? 'Заговор' : `${lvl} круг`}
                             </span>
-                          )}
+                          </div>
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            {editable && (
+                              <button
+                                type="button"
+                                onClick={() => openEditSpell(sp)}
+                                className="p-1 text-slate-400 hover:text-amber-300"
+                                title="Редактировать своё заклинание"
+                              >
+                                <Edit3 className="w-3 h-3" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => removeSpell(sp.id)}
+                              className="p-1 text-slate-500 hover:text-rose-400"
+                              title="Удалить"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
                         </div>
-                      )}
 
-                      <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-line">
-                        <DiceFormulaText
-                          text={sp.description}
-                          onRoll={onRoll}
-                          rollLabel={sp.name}
-                        />
-                      </p>
+                        <button
+                          type="button"
+                          onClick={() => toggleSpellExpanded(sp.id)}
+                          className="w-full text-left space-y-1"
+                        >
+                          <h5 className="font-bold text-xs text-purple-200 leading-snug line-clamp-2">
+                            {sp.name}
+                          </h5>
+                          <div className="flex flex-wrap items-center gap-1">
+                            {sp.concentration && (
+                              <span className="px-1 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[9px] font-mono">
+                                К
+                              </span>
+                            )}
+                            {sp.ritual && (
+                              <span className="px-1 rounded bg-sky-500/20 border border-sky-500/40 text-sky-300 text-[9px] font-mono">
+                                Р
+                              </span>
+                            )}
+                            {sp.damageDice && (
+                              <span className="text-[10px] font-mono font-bold text-amber-300">
+                                {sp.damageDice}
+                              </span>
+                            )}
+                            {elemLabel && elemStyle && (
+                              <span
+                                className={`px-1 py-0.2 rounded border text-[9px] font-bold leading-tight ${elemStyle.badge}`}
+                              >
+                                {elemLabel}
+                              </span>
+                            )}
+                          </div>
+                        </button>
+
+                        {isExpanded && (
+                          <div className="pt-1.5 border-t border-slate-800/70 space-y-1">
+                            <div className="text-[10px] text-slate-400">
+                              {sp.castingTime} · {sp.range}
+                            </div>
+                            <p className="text-[11px] text-slate-300 leading-relaxed whitespace-pre-line">
+                              <DiceFormulaText
+                                text={sp.description}
+                                onRoll={onRoll}
+                                rollLabel={sp.name}
+                              />
+                            </p>
+                          </div>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => handleCastSpell(sp)}
+                          className="ud-cast-btn w-full py-1.5 rounded-lg bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-[11px] flex items-center justify-center gap-1"
+                        >
+                          <Flame className="w-3 h-3 text-amber-300" /> Сотворить
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            }
+
+            // detailed ('Как сейчас') — masonry columns remove empty voids under shorter cards
+            return (
+              <div className="columns-1 md:columns-2 gap-4">
+                {visibleSpells.map((sp) => {
+                  const lvl = Number(sp.level) || 0;
+                  const editable = isCustomSpell(sp);
+                  return (
+                    <div
+                      key={sp.id}
+                      className={`ud-spell-card break-inside-avoid mb-4 bg-slate-900 border rounded-2xl p-4 space-y-3 transition-all ${
+                        sp.prepared || lvl === 0
+                          ? 'border-purple-500/35'
+                          : 'border-slate-800 opacity-75'
+                      }`}
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            {lvl > 0 && (
+                              <button
+                                onClick={() => toggleSpellPrepared(sp.id)}
+                                title={sp.prepared ? 'Подготовлено' : 'Не подготовлено'}
+                                className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-all ${
+                                  sp.prepared
+                                    ? 'bg-purple-500 border-purple-300 text-white'
+                                    : 'border-slate-600 hover:border-purple-400'
+                                }`}
+                              >
+                                {sp.prepared && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                              </button>
+                            )}
+                            <div>
+                              <h5 className="font-bold text-sm text-purple-200 flex items-center gap-1.5 flex-wrap">
+                                {sp.name}
+                                {sp.concentration && (
+                                  <span
+                                    className="px-1.5 py-0.2 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[10px] font-mono"
+                                    title="Требует концентрации"
+                                  >
+                                    К
+                                  </span>
+                                )}
+                                {sp.ritual && (
+                                  <span
+                                    className="px-1.5 py-0.2 rounded bg-sky-500/20 border border-sky-500/40 text-sky-300 text-[10px] font-mono"
+                                    title="Можно сотворить как ритуал"
+                                  >
+                                    Р
+                                  </span>
+                                )}
+                                {sp.castFreeByDefault && lvl > 0 && (
+                                  <span
+                                    className="px-1.5 py-0.2 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-semibold"
+                                    title="Сотворяется без траты ячеек (классовая способность / черта)"
+                                  >
+                                    Способ.
+                                  </span>
+                                )}
+                              </h5>
+                              <span className="text-[11px] text-slate-400">
+                                {lvl === 0 ? 'Заговор' : `${lvl} круг`} • {sp.school}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              onClick={() => handleCastSpell(sp)}
+                              className="ud-cast-btn px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center gap-1 shadow-sm"
+                              title={
+                                lvl > 0
+                                  ? 'Выбрать круг ячейки и сотворить заклинание'
+                                  : 'Сотворить заговор'
+                              }
+                            >
+                              <Flame className="w-3.5 h-3.5 text-amber-300" /> Сотворить
+                            </button>
+
+                            {editable && (
+                              <button
+                                type="button"
+                                onClick={() => openEditSpell(sp)}
+                                className="p-1.5 text-slate-400 hover:text-amber-300"
+                                title="Редактировать своё заклинание"
+                              >
+                                <Edit3 className="w-4 h-4" />
+                              </button>
+                            )}
+
+                            <button
+                              onClick={() => removeSpell(sp.id)}
+                              className="p-1.5 text-slate-500 hover:text-rose-400"
+                              title="Удалить заклинание"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-1.5 text-[11px] bg-slate-950/70 p-2 rounded-xl border border-slate-800/80 text-slate-300">
+                          <div>
+                            <span className="text-slate-500">Время:</span> {sp.castingTime}
+                          </div>
+                          <div>
+                            <span className="text-slate-500">Дистанция:</span> {sp.range}
+                          </div>
+                          <div>
+                            <span className="text-slate-500">Комп.:</span> {sp.components}
+                          </div>
+                          <div>
+                            <span className="text-slate-500">Длит.:</span> {sp.duration}
+                          </div>
+                        </div>
+
+                        {sp.damageDice && (
+                          <div className="text-xs font-mono text-amber-300 flex flex-wrap items-center gap-1.5">
+                            <span>
+                              Эффект / Урон: <span className="font-bold">{sp.damageDice}</span>
+                            </span>
+                            {(() => {
+                              const elemLabel = inferSpellDamageType(sp);
+                              if (!elemLabel) return null;
+                              const elemStyle = getBreakdownSegmentStyle(
+                                elemLabel,
+                                elemLabel === 'Лечение' ? 'heal' : 'element'
+                              );
+                              return (
+                                <span
+                                  className={`px-1.5 py-0.5 rounded border text-[10px] font-sans font-bold leading-none ${elemStyle.badge}`}
+                                >
+                                  {elemLabel}
+                                </span>
+                              );
+                            })()}
+                            {sp.isAttack && spellAbilityKey !== 'none' && (
+                              <span className="text-slate-400">
+                                (Атака {formatMod(spellAttackBonus)})
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-line">
+                          <DiceFormulaText
+                            text={sp.description}
+                            onRoll={onRoll}
+                            rollLabel={sp.name}
+                          />
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
-          </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
 
 
           {castingSpell && (
@@ -3669,9 +4441,137 @@ export default function CharacterSheetTab({
         </div>
       )}
 
-      {sheetSubTab === 'main' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-5 space-y-3.5">
+      {sheetSubTab === 'main' && (() => {
+        const isTwoColAbilities = abilitiesLayout === 'double';
+        const doubleColLeft = ['str', 'dex', 'int'];
+        const doubleColRight = ['con', 'wis', 'cha'];
+
+        const renderCompactAbilityBlock = (ab) => {
+          const score = activeChar.stats?.[ab.key] ?? 10;
+          const mod = getModifier(score);
+          const isSaveProf = Boolean(activeChar.saveProfs?.[ab.key]);
+          const saveTotal = mod + (isSaveProf ? profBonus : 0);
+          const linkedSkills = SKILLS.filter((sk) => sk.ability === ab.key);
+
+          return (
+            <div key={ab.key} className="p-3 space-y-1.5">
+              <div className="ud-ability-medallion bg-slate-950/90 border border-slate-800/90 rounded-xl px-3 py-2.5 min-h-[106px] flex flex-col items-center justify-center text-center">
+                <span className="ud-ability-label text-[10px] font-bold tracking-wider text-slate-400 uppercase leading-tight">
+                  {ab.label}
+                </span>
+
+                <button
+                  onClick={() => onRoll(`Проверка: ${ab.label}`, `1d20${formatMod(mod)}`)}
+                  className="ud-ability-mod-btn my-1 text-2xl font-extrabold text-amber-400 hover:text-amber-300 transition-colors cursor-pointer font-mono leading-none"
+                  title={`Бросить проверку: ${ab.label}`}
+                >
+                  {formatMod(mod)}
+                </button>
+
+                <div className="ud-ability-score-wrap flex items-center justify-center">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={activeChar.stats?.[ab.key] ?? ''}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => handleStatChange(ab.key, e.target.value.replace(/\D/g, ''))}
+                    onBlur={() => {
+                      if (activeChar.stats?.[ab.key] === '') handleStatChange(ab.key, '10');
+                    }}
+                    className="ud-ability-score-input w-14 py-0.5 rounded-lg bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 text-center text-xs font-mono text-slate-300 focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+              </div>
+
+              <div className="ud-save-row flex items-center justify-between px-2 py-1 rounded-xl bg-slate-950/80 border border-slate-800/80">
+                <button
+                  type="button"
+                  onClick={() => toggleSaveProf(ab.key)}
+                  className="group/prof w-4 h-4 flex items-center justify-center shrink-0 transition-transform active:scale-90"
+                  title={isSaveProf ? 'Владение спасброском (нажмите, чтобы снять)' : 'Владение спасброском'}
+                >
+                  <ProficiencyDiamondIcon level={isSaveProf ? 1 : 0} />
+                </button>
+                <span className="ud-save-label text-[11px] font-semibold text-slate-300 flex-1 ml-1.5 truncate">
+                  Спасбросок
+                </span>
+                <button
+                  onClick={() => onRoll(`Спасбросок: ${ab.label}`, `1d20${formatMod(saveTotal)}`)}
+                  className="ud-save-roll-btn font-mono text-[11px] font-bold text-amber-400 hover:underline ml-1.5 shrink-0"
+                >
+                  {formatMod(saveTotal)}
+                </button>
+              </div>
+
+              {linkedSkills.length > 0 && (
+                <div className="space-y-1">
+                  {linkedSkills.map((sk) => {
+                    const profLevel = activeChar.skillProfs?.[sk.key]
+                      ? Number(activeChar.skillProfs[sk.key])
+                      : 0;
+                    const total = mod + profLevel * profBonus;
+
+                    return (
+                      <div
+                        key={sk.key}
+                        className="ud-skill-row flex items-center justify-between px-2 py-1 rounded-lg"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => cycleSkillProf(sk.key)}
+                          title={
+                            profLevel === 2
+                              ? 'Компетентность (×2 к бонусу мастерства)'
+                              : profLevel === 1
+                              ? 'Владение навыком (нажмите для компетентности ×2)'
+                              : 'Нет владения (нажмите: Нет → Владение → Компетентность)'
+                          }
+                          className="group/prof w-4 h-4 flex items-center justify-center shrink-0 transition-transform active:scale-90"
+                        >
+                          <ProficiencyDiamondIcon level={profLevel} />
+                        </button>
+
+                        <span className="ud-skill-label text-[11.5px] text-slate-200 flex-1 ml-1.5 leading-tight">
+                          {sk.label}
+                        </span>
+
+                        <button
+                          onClick={() => onRoll(`Навык: ${sk.label}`, `1d20${formatMod(total)}`)}
+                          className="ud-skill-roll-btn px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 font-mono text-[11px] font-bold text-amber-400 hover:border-amber-500 ml-1.5 shrink-0"
+                        >
+                          {formatMod(total)}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        };
+
+        return (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div
+            ref={mainLeftColRef}
+            className={`${isTwoColAbilities ? 'lg:col-span-6' : 'lg:col-span-5'} space-y-3.5`}
+          >
+            {isTwoColAbilities ? (
+              <div className="ud-ornate bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl overflow-hidden grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-amber-200/20">
+                <div className="divide-y divide-amber-200/20">
+                  {doubleColLeft
+                    .map((key) => ABILITIES.find((ab) => ab.key === key))
+                    .filter(Boolean)
+                    .map(renderCompactAbilityBlock)}
+                </div>
+                <div className="divide-y divide-amber-200/20">
+                  {doubleColRight
+                    .map((key) => ABILITIES.find((ab) => ab.key === key))
+                    .filter(Boolean)
+                    .map(renderCompactAbilityBlock)}
+                </div>
+              </div>
+            ) : (
             <div className="ud-ornate bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl divide-y divide-amber-200/20 overflow-hidden">
               {ABILITIES.map((ab) => {
                 const score = activeChar.stats?.[ab.key] ?? 10;
@@ -3780,6 +4680,7 @@ export default function CharacterSheetTab({
                 );
               })}
             </div>
+            )}
 
             <div className="ud-ornate ud-senses-panel bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-3.5 space-y-2.5 shadow-md">
               <div className="ud-senses-title flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-400">
@@ -3893,9 +4794,26 @@ export default function CharacterSheetTab({
             </div>
           </div>
 
-          <div className="lg:col-span-7 space-y-5">
-            <div className="space-y-2.5">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div className={`${isTwoColAbilities ? 'lg:col-span-6' : 'lg:col-span-7'} flex flex-col gap-5`}>
+            <div ref={mainRightTopRef} className="space-y-5">
+              <div className="space-y-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                <button
+                  type="button"
+                  data-stat="conditions"
+                  onClick={() => setConditionsModalOpen(true)}
+                  title="Нажмите, чтобы открыть список состояний персонажа"
+                  className="ud-panel-soft ud-combat-medallion bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-xl p-2.5 flex flex-col items-center cursor-pointer"
+                >
+                  <div className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-slate-400">
+                    <Eye className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+                    <span>Состояния</span>
+                  </div>
+                  <span className="mt-1 text-lg font-extrabold text-teal-300 hover:text-teal-200 transition-colors font-mono py-0.5 tabular-nums">
+                    {Array.isArray(activeChar.conditions) ? activeChar.conditions.length : 0}
+                  </span>
+                </button>
+
                 <div data-stat="ac" className="ud-panel-soft ud-combat-medallion bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-xl p-2.5 flex flex-col items-center">
                   <div className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-slate-400">
                     <Shield className="w-3.5 h-3.5 text-sky-400" />
@@ -3984,6 +4902,39 @@ export default function CharacterSheetTab({
                   </button>
                 </div>
               </div>
+
+              {Array.isArray(activeChar.conditions) && activeChar.conditions.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 px-1">
+                  {activeChar.conditions.map((condId) => {
+                    const cond = CHARACTER_CONDITIONS.find((c) => c.id === condId);
+                    if (!cond) return null;
+                    return (
+                      <button
+                        key={condId}
+                        type="button"
+                        onClick={() =>
+                          onUpdateChar({
+                            conditions: (activeChar.conditions || []).filter((id) => id !== condId)
+                          })
+                        }
+                        title={`${cond.ruleHint} (Нажмите, чтобы снять)`}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all hover:opacity-85 cursor-pointer ${cond.badgeClass}`}
+                      >
+                        <span>{cond.label}</span>
+                        <X className="w-3 h-3 opacity-80" />
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => onUpdateChar({ conditions: [] })}
+                    className="text-[11px] text-slate-400 hover:text-rose-300 px-1.5 py-0.5 transition-colors cursor-pointer"
+                    title="Снять все состояния"
+                  >
+                    Снять все
+                  </button>
+                </div>
+              )}
 
               <div
                 data-exhaustion={exhaustionLevel}
@@ -4584,36 +5535,37 @@ export default function CharacterSheetTab({
                   <form
                     onSubmit={handleAddResource}
                     onMouseDown={(e) => e.stopPropagation()}
-                    className="ud-ornate w-full max-w-lg max-h-[90vh] overflow-y-auto bg-slate-900 border border-amber-500/40 rounded-2xl p-5 shadow-2xl space-y-4 text-slate-100 font-serif"
+                    className="ud-ornate ud-modal-polish w-full max-w-lg max-h-[90dvh] overflow-y-auto bg-slate-900 border border-amber-500/40 rounded-2xl p-4 sm:p-5 shadow-2xl space-y-4 text-slate-100 font-serif"
                   >
-                    <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-800">
-                      <div>
-                        <h3 className="text-sm sm:text-base font-bold uppercase tracking-wider text-amber-400 flex items-center gap-2">
-                          <Flame className="w-4 h-4" />
+                    <div className="relative pb-3 border-b border-amber-500/20 text-center">
+                      <h3 className="ud-modal-title w-full text-sm sm:text-base font-bold uppercase text-amber-300 px-7">
+                        <Flame className="w-4 h-4 text-amber-400 shrink-0" />
+                        <span>
                           {newResource.id
-                            ? 'Редактировать ресурс класса'
-                            : 'Добавить ресурс класса'}
-                        </h3>
-                        <div className="text-[11px] text-slate-400 mt-0.5 font-mono tabular-nums">
-                          Зарядов:{' '}
-                          <span className="text-amber-300 font-bold">
-                            {newResource.max || 1}
-                          </span>
-                          {' · '}
-                          Сброс:{' '}
-                          <span className="text-slate-200 font-semibold">
-                            {newResource.resetOn === 'short'
-                              ? 'Короткий отдых'
-                              : newResource.resetOn === 'long'
-                              ? 'Долгий отдых'
-                              : 'Вручную'}
-                          </span>
-                        </div>
+                            ? 'Редактировать ресурс'
+                            : 'Добавить ресурс'}
+                        </span>
+                      </h3>
+                      <div className="text-[11px] text-slate-400 mt-1 font-mono tabular-nums">
+                        Зарядов:{' '}
+                        <span className="text-amber-300 font-bold">
+                          {newResource.max || 1}
+                        </span>
+                        {' · '}
+                        Сброс:{' '}
+                        <span className="text-slate-200 font-semibold">
+                          {newResource.resetOn === 'short'
+                            ? 'Короткий отдых'
+                            : newResource.resetOn === 'long'
+                            ? 'Долгий отдых'
+                            : 'Вручную'}
+                        </span>
                       </div>
                       <button
                         type="button"
                         onClick={() => setShowAddResource(false)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                        className="ud-modal-close absolute right-0 top-0 p-1.5"
+                        aria-label="Закрыть"
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -4876,26 +5828,44 @@ export default function CharacterSheetTab({
               onRoll={onRoll}
               showToast={showToast}
             />
+            </div>
 
-            <div className="space-y-4">
-              <div className="ud-ornate ud-features-panel bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 space-y-2.5">
-                <h4 className="ud-section-title text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4" /> Способности и Умения
-                </h4>
-                <RichCharacterTextBlock
-                  key={`${activeChar.id}_features`}
-                  value={activeChar.features || ''}
-                  onChange={(val) => onUpdateChar({ features: val })}
-                  placeholder="Опишите расовые особенности, классовые способности и умения архетипа..."
-                  minHeight={180}
-                  onRoll={onRoll}
-                  rollLabel="Способности и Умения"
-                />
-              </div>
+            <div
+              ref={featuresPanelRef}
+              className="ud-ornate ud-features-panel bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 flex flex-col gap-2.5 min-h-[220px] lg:h-[var(--ud-features-h)] lg:overflow-hidden"
+            >
+              <h4 className="ud-section-title shrink-0 text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4" /> Способности и Умения
+              </h4>
+              <RichCharacterTextBlock
+                key={`${activeChar.id}_features`}
+                value={activeChar.features || ''}
+                onChange={(val) => onUpdateChar({ features: val })}
+                placeholder="Опишите расовые особенности, классовые способности и умения архетипа..."
+                minHeight={180}
+                fillHeight
+                onRoll={onRoll}
+                rollLabel="Способности и Умения"
+              />
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
+
+      <ConditionsModal
+        open={conditionsModalOpen}
+        activeConditions={Array.isArray(activeChar.conditions) ? activeChar.conditions : []}
+        onToggle={(condId) => {
+          const current = Array.isArray(activeChar.conditions) ? activeChar.conditions : [];
+          const next = current.includes(condId)
+            ? current.filter((id) => id !== condId)
+            : [...current, condId];
+          onUpdateChar({ conditions: next });
+        }}
+        onClearAll={() => onUpdateChar({ conditions: [] })}
+        onClose={() => setConditionsModalOpen(false)}
+      />
     </div>
   );
 }

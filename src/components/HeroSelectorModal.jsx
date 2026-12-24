@@ -29,16 +29,18 @@ export default function HeroSelectorModal({
     >
       <div
         onMouseDown={(e) => e.stopPropagation()}
-        className="ud-ornate w-full max-w-md max-h-[85vh] flex flex-col bg-slate-900 border border-amber-500/40 rounded-2xl shadow-2xl overflow-hidden text-slate-100 font-serif"
+        className="ud-ornate ud-modal-polish w-full max-w-md max-h-[85dvh] flex flex-col bg-slate-900 border border-amber-500/40 rounded-2xl shadow-2xl overflow-hidden text-slate-100 font-serif"
       >
-        <div className="flex items-center justify-between gap-2 px-5 py-3.5 border-b border-slate-800 shrink-0">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-amber-400 flex items-center gap-2">
-            <Users className="w-4 h-4" /> Выбор героя ({characters.length}/10)
+        <div className="relative flex items-center justify-center px-5 py-3.5 border-b border-amber-500/20 shrink-0">
+          <h3 className="ud-modal-title w-full text-sm font-bold uppercase text-amber-300 px-7">
+            <Users className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>Выбор героя ({characters.length}/10)</span>
           </h3>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            aria-label="Закрыть"
+            className="ud-modal-close absolute right-4 top-1/2 -translate-y-1/2 p-1.5"
           >
             <X className="w-4 h-4" />
           </button>
@@ -108,7 +110,7 @@ export default function HeroSelectorModal({
           })}
         </div>
 
-        <div className="p-4 pt-3 border-t border-slate-800 shrink-0">
+        <div className="p-4 pt-3 border-t border-amber-500/20 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -116,7 +118,7 @@ export default function HeroSelectorModal({
               onClose();
             }}
             disabled={characters.length >= 10}
-            className="w-full py-2.5 px-4 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 disabled:opacity-50 disabled:cursor-not-allowed text-amber-300 font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-amber-500/15 transition-all"
+            className="ud-btn-gold w-full py-2.5 px-4 disabled:opacity-50 disabled:cursor-not-allowed font-extrabold text-xs flex items-center justify-center gap-1.5 transition-all"
           >
             <Plus className="w-4 h-4" />
             <span>Новый герой ({characters.length}/10)</span>

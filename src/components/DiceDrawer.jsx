@@ -159,7 +159,8 @@ export default function DiceDrawer({
   setDiceDrawerOpen,
   quickDiceCounts,
   setQuickDiceCounts,
-  onRollQuickPool
+  onRollQuickPool,
+  battleActive = false
 }) {
   const [quickModifier, setQuickModifier] = useState(0);
 
@@ -188,9 +189,15 @@ export default function DiceDrawer({
   };
 
   return (
-    <div className="fixed bottom-4 right-4 z-40 flex flex-col items-end gap-2">
+    <div
+      className={`fixed right-3 sm:right-4 z-40 flex flex-col items-end gap-2 ${
+        battleActive
+          ? 'bottom-[max(146px,calc(env(safe-area-inset-bottom)+140px))] sm:bottom-4'
+          : 'bottom-[max(12px,env(safe-area-inset-bottom))] sm:bottom-4'
+      }`}
+    >
       {rollFeedOpen && localRolls.length > 0 && (
-        <div className="ud-ornate w-[332px] sm:w-[368px] max-h-80 flex flex-col bg-slate-950/88 backdrop-blur-2xl border border-amber-400/30 rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,0.85),0_0_30px_rgba(245,158,11,0.08)] overflow-hidden">
+        <div className="ud-ornate ud-modal-polish w-[min(368px,calc(100vw-24px))] max-h-[min(320px,55dvh)] flex flex-col bg-slate-950/88 backdrop-blur-2xl border border-amber-400/30 rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,0.85),0_0_30px_rgba(245,158,11,0.08)] overflow-hidden">
           <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-amber-500/10 via-slate-900/60 to-transparent border-b border-amber-200/15 shrink-0">
             <div className="flex items-center gap-2">
               <DieVectorIcon
@@ -216,7 +223,7 @@ export default function DiceDrawer({
               <button
                 type="button"
                 onClick={() => setRollFeedOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-amber-200 hover:bg-slate-800/70 transition-colors"
+                className="ud-modal-close p-1.5 sm:p-1"
                 title="Скрыть журнал"
               >
                 <X className="w-3.5 h-3.5" />
@@ -401,11 +408,11 @@ export default function DiceDrawer({
       )}
 
       {diceDrawerOpen && (
-        <div className="ud-ornate w-[316px] sm:w-[344px] bg-slate-950/92 backdrop-blur-xl border border-amber-500/35 rounded-2xl p-4 shadow-[0_22px_55px_rgba(0,0,0,0.82)] space-y-3.5">
-          <div className="flex items-center justify-between border-b border-slate-800/80 pb-2.5">
+        <div className="ud-ornate ud-modal-polish w-[min(344px,calc(100vw-24px))] bg-slate-950/92 backdrop-blur-xl border border-amber-500/35 rounded-2xl p-3.5 sm:p-4 shadow-[0_22px_55px_rgba(0,0,0,0.82)] space-y-3.5">
+          <div className="flex items-center justify-between border-b border-amber-500/20 pb-2.5">
             <div className="flex items-center gap-2">
               <DieVectorIcon sides={20} className="w-4 h-4 text-amber-400 shrink-0" />
-              <span className="text-xs font-serif font-bold uppercase tracking-wider text-amber-400">
+              <span className="text-xs font-serif font-bold uppercase tracking-wider text-amber-300">
                 Быстрые кубы
               </span>
             </div>
@@ -418,7 +425,7 @@ export default function DiceDrawer({
                     setQuickDiceCounts({});
                     setQuickModifier(0);
                   }}
-                  className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[11px] text-slate-300 hover:text-amber-300 flex items-center gap-1 transition-colors"
+                  className="ud-btn-obsidian px-2.5 py-1 text-[11px] flex items-center gap-1"
                   title="Очистить выбранные кубы и модификатор"
                 >
                   <RotateCcw className="w-3 h-3" />
@@ -428,7 +435,7 @@ export default function DiceDrawer({
               <button
                 type="button"
                 onClick={() => setDiceDrawerOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/70 transition-colors"
+                className="ud-modal-close p-1.5 sm:p-1"
                 title="Закрыть"
               >
                 <X className="w-4 h-4" />
@@ -576,7 +583,7 @@ export default function DiceDrawer({
               title={`Бросить 2d20 с преимуществом (выбирается больший)${
                 quickModifier !== 0 ? ` ${formatMod(quickModifier)}` : ''
               }`}
-              className="h-9 px-2.5 rounded-xl bg-emerald-950/45 hover:bg-emerald-900/55 border border-emerald-500/40 hover:border-emerald-400 text-emerald-300 text-xs font-serif font-bold flex items-center justify-center gap-1.5 transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              className="h-10 sm:h-9 px-2.5 rounded-md bg-emerald-950/45 hover:bg-emerald-900/55 border border-emerald-500/40 hover:border-emerald-400 text-emerald-300 text-xs font-serif font-bold flex items-center justify-center gap-1.5 transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
             >
               <ChevronsUp className="w-4 h-4 shrink-0" />
               <span className="truncate">Преимущество</span>
@@ -593,7 +600,7 @@ export default function DiceDrawer({
               title={`Бросить 2d20 с помехой (выбирается меньший)${
                 quickModifier !== 0 ? ` ${formatMod(quickModifier)}` : ''
               }`}
-              className="h-9 px-2.5 rounded-xl bg-rose-950/45 hover:bg-rose-900/55 border border-rose-500/40 hover:border-rose-400 text-rose-300 text-xs font-serif font-bold flex items-center justify-center gap-1.5 transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+              className="h-10 sm:h-9 px-2.5 rounded-md bg-rose-950/45 hover:bg-rose-900/55 border border-rose-500/40 hover:border-rose-400 text-rose-300 text-xs font-serif font-bold flex items-center justify-center gap-1.5 transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
             >
               <ChevronsDown className="w-4 h-4 shrink-0" />
               <span className="truncate">Помеха</span>
@@ -601,12 +608,12 @@ export default function DiceDrawer({
           </div>
 
           <div className="flex items-center gap-2 pt-0.5">
-            <div className="flex items-center bg-slate-900 border border-slate-800 rounded-xl p-1 shrink-0">
+            <div className="flex items-center bg-slate-900 border border-amber-500/25 rounded-md p-1 shrink-0">
               <button
                 type="button"
                 onClick={() => setQuickModifier((m) => Math.max(-20, m - 1))}
                 title="Уменьшить модификатор"
-                className="w-7 h-7 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-colors"
+                className="w-8 h-8 sm:w-7 sm:h-7 rounded hover:bg-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-colors"
               >
                 <Minus className="w-3.5 h-3.5" />
               </button>
@@ -628,7 +635,7 @@ export default function DiceDrawer({
                 type="button"
                 onClick={() => setQuickModifier((m) => Math.min(30, m + 1))}
                 title="Увеличить модификатор"
-                className="w-7 h-7 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-colors"
+                className="w-8 h-8 sm:w-7 sm:h-7 rounded hover:bg-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
               </button>
@@ -638,7 +645,7 @@ export default function DiceDrawer({
               type="button"
               disabled={!hasSelection}
               onClick={() => onRollQuickPool({ modifier: quickModifier })}
-              className="flex-1 h-9 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 active:scale-[0.98] disabled:bg-slate-900 disabled:border-slate-800 disabled:text-slate-500 text-amber-300 font-serif font-bold text-xs truncate shadow-lg shadow-amber-500/15 disabled:shadow-none transition-all"
+              className="ud-btn-gold flex-1 h-10 sm:h-9 px-3 active:scale-[0.98] disabled:opacity-45 font-serif font-bold text-xs truncate transition-all"
             >
               {hasSelection ? `Кинуть · ${poolSummary}` : 'Выберите кубы'}
             </button>
