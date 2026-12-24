@@ -22,6 +22,24 @@ export const SITE_BACKGROUND_PRESETS = [
     url: '/assets/aistudio/_________________________________878a02f8.png',
     labelKey: 'settings.bgPresetCamp',
     defaultLabel: 'Ночной лагерь'
+  },
+  {
+    id: 'dragon_tavern',
+    url: '/assets/aistudio/________________________________103263ba.png',
+    labelKey: 'settings.bgPresetTavern',
+    defaultLabel: 'Таверна'
+  },
+  {
+    id: 'mountain_pass',
+    url: '/assets/aistudio/__________________________________4d517f23.png',
+    labelKey: 'settings.bgPresetPass',
+    defaultLabel: 'Горный перевал'
+  },
+  {
+    id: 'blacksmith_forge',
+    url: '/assets/aistudio/__________________________________b66e6e15.png',
+    labelKey: 'settings.bgPresetForge',
+    defaultLabel: 'Кузница'
   }
 ];
 
@@ -65,6 +83,9 @@ export const TRANSLATIONS = {
     'settings.bgPresetObsidian': 'Обсидиан',
     'settings.bgPresetCitadel': 'Цитадель драконов',
     'settings.bgPresetCamp': 'Ночной лагерь',
+    'settings.bgPresetTavern': 'Таверна',
+    'settings.bgPresetPass': 'Горный перевал',
+    'settings.bgPresetForge': 'Кузница',
     'settings.bgCustom': 'Своё изображение',
     'settings.bgUpload': 'Загрузить фон',
     'settings.bgRemoveCustom': 'Убрать свой фон',
@@ -258,6 +279,9 @@ export const TRANSLATIONS = {
     'settings.bgPresetObsidian': 'Обсидіан',
     'settings.bgPresetCitadel': 'Цитадель драконів',
     'settings.bgPresetCamp': 'Нічний табір',
+    'settings.bgPresetTavern': 'Таверна',
+    'settings.bgPresetPass': 'Гірський перевал',
+    'settings.bgPresetForge': 'Кузня',
     'settings.bgCustom': 'Власне зображення',
     'settings.bgUpload': 'Завантажити фон',
     'settings.bgRemoveCustom': 'Прибрати свій фон',
@@ -451,6 +475,9 @@ export const TRANSLATIONS = {
     'settings.bgPresetObsidian': 'Obsidian',
     'settings.bgPresetCitadel': 'Dragon Citadel',
     'settings.bgPresetCamp': 'Night Camp',
+    'settings.bgPresetTavern': 'Tavern',
+    'settings.bgPresetPass': 'Mountain Pass',
+    'settings.bgPresetForge': 'Blacksmith Forge',
     'settings.bgCustom': 'Custom image',
     'settings.bgUpload': 'Upload background',
     'settings.bgRemoveCustom': 'Remove custom image',

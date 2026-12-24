@@ -5,7 +5,7 @@ import atlasArtImg from '../assets/images/changelog_atlas_art_1798060054772.jpg'
 import aoeArtImg from '../assets/images/changelog_aoe_art_1798104637304.jpg';
 
 export const CHANGELOG_STORAGE_KEY = 'ultima_draconis_changelog_seen';
-export const LATEST_CHANGELOG_VERSION = '2.10';
+export const LATEST_CHANGELOG_VERSION = '2.11';
 
 export const CHANGELOG_KIND_META = {
   new: {
@@ -27,13 +27,27 @@ export const CHANGELOG_KIND_META = {
 
 export const CHANGELOG_RELEASES = [
   {
+    version: '2.11',
+    date: 'Декабрь 2026',
+    title: 'Новые атмосферные фоны сайта',
+    subtitle: 'В раздел «Оформление → Основной задний фон» добавлены три новые сцены.',
+    image: '/assets/aistudio/________________________________103263ba.png',
+    imageAlt: 'Тёмная средневековая таверна с камином и знаменем дракона',
+    featured: true,
+    changes: [
+      {
+        kind: 'new',
+        text: 'Добавлены три новых фона сайта: «Таверна», «Горный перевал» и «Кузница» (доступны в настройках оформления с переводом на RU/UK/EN).'
+      }
+    ]
+  },
+  {
     version: '2.10',
     date: 'Декабрь 2026',
     title: 'Индивидуальные таблички боссов и постоянный предпросмотр',
     subtitle: 'Особое оформление имён и титулов у боссов прямо на боевом столе и не закрывающееся окно предпросмотра.',
     image: hallHeroImg,
     imageAlt: 'Тёмный зал с тактической картой и драконьими колоннами',
-    featured: true,
     changes: [
       {
         kind: 'new',
