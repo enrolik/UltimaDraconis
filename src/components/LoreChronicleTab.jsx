@@ -143,17 +143,29 @@ export default function LoreChronicleTab({
     links: []
   });
 
-  const joinedCodes = profile.joinedWorldCodes || [];
-  const availableWorlds = isDM
-    ? worldsList
-    : worldsList.filter(
-        (w) =>
-          joinedCodes.includes(w.code) ||
-          (Array.isArray(w.memberIds) && Boolean(actorUid) && w.memberIds.includes(actorUid))
-      );
+  const isWorldOwner = (w) => Boolean(w && actorUid && w.hostId === actorUid);
+  const joinedCodes = profile.joinedWorldCodes;
+  const availableWorlds = useMemo(() => {
+    const codes = Array.isArray(joinedCodes) ? joinedCodes : [];
+    return worldsList.filter(
+      (w) =>
+        Boolean(actorUid && w.hostId === actorUid) ||
+        codes.includes(w.code) ||
+        codes.includes(w.id) ||
+        (Array.isArray(w.memberIds) && Boolean(actorUid) && w.memberIds.includes(actorUid))
+    );
+  }, [worldsList, joinedCodes, actorUid]);
 
-  const activeWorld =
-    availableWorlds.find((w) => w.id === activeWorldId || w.code === activeWorldId) || null;
+  const activeWorld = useMemo(
+    () => availableWorlds.find((w) => w.id === activeWorldId || w.code === activeWorldId) || null,
+    [availableWorlds, activeWorldId]
+  );
+
+  const canDeleteLoreEntry = (entry) => {
+    if (!entry || !actorUid) return false;
+    if (entry.authorId) return entry.authorId === actorUid;
+    return isWorldOwner(activeWorld);
+  };
 
   const handleSelectWorld = async (world) => {
     const idToUse = world?.code || world?.id || '';
@@ -194,7 +206,8 @@ export default function LoreChronicleTab({
       return;
     }
     const worldCodeKey = found.code || found.id;
-    const nextJoined = Array.from(new Set([...joinedCodes, worldCodeKey]));
+    const prevCodes = Array.isArray(joinedCodes) ? joinedCodes : [];
+    const nextJoined = Array.from(new Set([...prevCodes, worldCodeKey]));
     const nextMembers = Array.from(new Set([...(found.memberIds || []), actorUid].filter(Boolean)));
     await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'lore_worlds', found.id), {
       memberIds: nextMembers
@@ -206,8 +219,13 @@ export default function LoreChronicleTab({
   };
 
   const handleConfirmDeleteWorld = async () => {
-    if (!user || !isDM || !worldToDelete) return;
+    if (!user || !worldToDelete) return;
     const target = worldToDelete;
+    if (!isWorldOwner(target)) {
+      showToast('Удалить мир может только тот, кто его создал.');
+      setWorldToDelete(null);
+      return;
+    }
     const worldKey = target.code || target.id;
     try {
       await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'lore_worlds', target.id));
@@ -586,6 +604,7 @@ export default function LoreChronicleTab({
     if (patch.blur !== undefined) updates.atlasBgBlur = patch.blur;
     if (patch.edgeStyle !== undefined) updates.atlasEdgeStyle = patch.edgeStyle;
     if (patch.edgeColor !== undefined) updates.atlasEdgeColor = patch.edgeColor;
+    if (patch.floating !== undefined) updates.atlasFloating = Boolean(patch.floating);
     if (Object.keys(updates).length === 0) return;
     await updateDoc(worldRef, updates);
   };
@@ -699,6 +718,11 @@ export default function LoreChronicleTab({
 
   const handleDeleteEntry = async (id) => {
     if (!user || !activeWorld || !isDM) return;
+    const target = loreEntries.find((item) => item.id === id);
+    if (!canDeleteLoreEntry(target)) {
+      showToast('Удалить запись может только тот, кто её создал.');
+      return;
+    }
     const worldKey = activeWorld.code || activeWorld.id;
     await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', `lore_${worldKey}`, id));
     if (selectedEntryId === id) {
@@ -830,7 +854,7 @@ export default function LoreChronicleTab({
           </div>
 
           <div className="ud-compendium-tabs flex flex-wrap items-center justify-center gap-2.5 pt-3">
-            {isDM ? (
+            {isDM && (
               <button
                 type="button"
                 data-active={isCreatingWorld ? 'true' : 'false'}
@@ -842,27 +866,26 @@ export default function LoreChronicleTab({
                   <span>{t('lore.createWorld', 'Создать мир')}</span>
                 </span>
               </button>
-            ) : (
-              <form onSubmit={handleJoinWorldByCode} className="flex items-center gap-2">
-                <input
-                  type="text"
-                  maxLength={8}
-                  placeholder={t('lore.worldCodePlaceholder', 'КОД МИРА')}
-                  value={joinWorldCode}
-                  onChange={(e) => setJoinWorldCode(e.target.value.toUpperCase())}
-                  className="w-36 px-3.5 py-1.5 rounded-lg bg-slate-950/90 border border-amber-500/35 font-mono text-xs uppercase tracking-widest text-amber-300 text-center focus:outline-none focus:border-amber-400"
-                />
-                <button
-                  type="submit"
-                  data-active="true"
-                  className="ud-compendium-tab cursor-pointer whitespace-nowrap"
-                >
-                  <span className="ud-compendium-tab-inner px-5 py-1.5 text-xs font-bold flex items-center gap-1.5">
-                    <span>{t('lore.joinByCode', 'Войти по коду')}</span>
-                  </span>
-                </button>
-              </form>
             )}
+            <form onSubmit={handleJoinWorldByCode} className="flex items-center gap-2">
+              <input
+                type="text"
+                maxLength={8}
+                placeholder={t('lore.worldCodePlaceholder', 'КОД МИРА')}
+                value={joinWorldCode}
+                onChange={(e) => setJoinWorldCode(e.target.value.toUpperCase())}
+                className="w-36 px-3.5 py-1.5 rounded-lg bg-slate-950/90 border border-amber-500/35 font-mono text-xs uppercase tracking-widest text-amber-300 text-center focus:outline-none focus:border-amber-400"
+              />
+              <button
+                type="submit"
+                data-active={!isDM ? 'true' : 'false'}
+                className="ud-compendium-tab cursor-pointer whitespace-nowrap"
+              >
+                <span className="ud-compendium-tab-inner px-5 py-1.5 text-xs font-bold flex items-center gap-1.5">
+                  <span>{t('lore.joinByCode', 'Войти по коду')}</span>
+                </span>
+              </button>
+            </form>
           </div>
         </section>
 
@@ -933,7 +956,7 @@ export default function LoreChronicleTab({
                     <span className="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 font-mono text-[11px] text-amber-400">
                       {w.code || w.id}
                     </span>
-                    {isDM && (
+                    {isWorldOwner(w) && (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -1117,14 +1140,16 @@ export default function LoreChronicleTab({
                   >
                     <Edit3 className="w-3.5 h-3.5" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteEntry(selectedEntry.id)}
-                    className="p-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/35 text-rose-300"
-                    title="Удалить запись"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  {canDeleteLoreEntry(selectedEntry) && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteEntry(selectedEntry.id)}
+                      className="p-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/35 text-rose-300"
+                      title="Удалить запись"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </>
               )}
               <button
@@ -1992,14 +2017,16 @@ export default function LoreChronicleTab({
                               >
                                 <Edit3 className="w-3.5 h-3.5" /> Изменить
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteEntry(selectedEntry.id)}
-                                className="p-2 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 text-rose-300 border border-rose-500/30"
-                                title="Удалить запись"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
+                              {canDeleteLoreEntry(selectedEntry) && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteEntry(selectedEntry.id)}
+                                  className="p-2 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 text-rose-300 border border-rose-500/30"
+                                  title="Удалить запись"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              )}
                             </div>
                           )}
                         </div>
@@ -2239,6 +2266,7 @@ export default function LoreChronicleTab({
           onUpdateAtlasBg={handleUpdateAtlasBg}
           atlasEdgeStyle={activeWorld.atlasEdgeStyle || 'solid'}
           atlasEdgeColor={activeWorld.atlasEdgeColor || 'amber'}
+          atlasFloating={activeWorld.atlasFloating !== false}
           onUpdateAtlasStyle={handleUpdateAtlasBg}
           showToast={showToast}
           fullscreenInspector={atlasInspectorNode}

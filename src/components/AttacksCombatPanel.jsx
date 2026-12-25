@@ -37,6 +37,7 @@ import {
 } from '../utils/dndHelpers.js';
 import DiceFormulaText from './DiceFormulaText.jsx';
 import { FantasyCheckbox, FantasySelect } from './FantasyControls.jsx';
+import { useI18n } from '../i18n/useI18n.js';
 
 const DAMAGE_TYPE_OPTIONS = DAMAGE_TYPES.map((t) => ({ value: t, label: t }));
 
@@ -291,6 +292,7 @@ export default function AttacksCombatPanel({
   onRoll,
   showToast
 }) {
+  const { t } = useI18n();
   const [modalOpen, setModalOpen] = useState(false);
   const [weaponForm, setWeaponForm] = useState(INITIAL_WEAPON_FORM);
 
@@ -609,14 +611,14 @@ export default function AttacksCombatPanel({
       <div className="ud-ornate relative bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 space-y-3">
         <div className="ud-section-header-with-add flex items-center justify-between gap-2">
           <h3 className="ud-section-title text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-            <Sword className="w-4 h-4 shrink-0" /> <span>Атаки и Боевые Действия</span>
+            <Sword className="w-4 h-4 shrink-0" /> <span>{t('sheet.attacksTitle', 'Атаки и Боевые Действия')}</span>
           </h3>
 
           <button
             type="button"
             onClick={openCreateModal}
-            title="Добавить оружие или атаку"
-            aria-label="Добавить оружие"
+            title={t('sheet.addWeapon', 'Добавить оружие или атаку')}
+            aria-label={t('sheet.addWeapon', 'Добавить оружие или атаку')}
             className="ud-section-add-btn w-8 h-8 rounded-xl bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/40 hover:border-amber-400 text-amber-300 hover:text-amber-200 flex items-center justify-center transition-all shrink-0"
           >
             <Plus className="w-4 h-4" />
@@ -634,7 +636,7 @@ export default function AttacksCombatPanel({
                 onClick={() => updateMods({ rollMode: 'normal' })}
                 className="ud-combat-mode-btn px-2.5 py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer"
               >
-                Обычн.
+                {t('sheet.rollNormal', 'Обычн.')}
               </button>
               <button
                 type="button"

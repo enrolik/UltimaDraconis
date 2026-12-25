@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, ArrowRight, BookOpen, Sparkles } from 'lucide-react';
+import { X, ArrowRight, BookOpen, Sparkles, ChevronDown, Clock } from 'lucide-react';
+import { useI18n } from '../i18n/useI18n.js';
 
 export function InspirationCoinIcon({ className = 'w-5 h-5', active = true }) {
   return (
@@ -222,8 +223,18 @@ function normalizeCoins(raw) {
 }
 
 export default function OmenCoinsPanel({ omenCoins, onChange, showToast }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
+  const [expandedCards, setExpandedCards] = useState({});
+  const toggleCardDetails = (key) => {
+    setExpandedCards((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
   const coins = normalizeCoins(omenCoins);
+  const coinLabel = (key) => {
+    if (key === 'inspiration') return t('sheet.omenInsp', 'Вдохновение');
+    if (key === 'malice') return t('sheet.omenMalice', 'Злорадство');
+    return t('sheet.omenChaos', 'Хаос');
+  };
 
   useEffect(() => {
     if (!open || typeof document === 'undefined') return undefined;
@@ -247,7 +258,7 @@ export default function OmenCoinsPanel({ omenCoins, onChange, showToast }) {
   const handleConvert = (fromKey, toKey, fromLabel, toLabel) => {
     if (coins[fromKey] < 3) return;
     if (coins[toKey] >= 3) {
-      showToast?.(`Нельзя иметь больше 3 монет «${toLabel}»!`);
+      showToast?.(`${t('sheet.omenMaxToast', 'Нельзя иметь больше 3 монет:')} ${toLabel}`);
       return;
     }
     const next = {
@@ -256,7 +267,7 @@ export default function OmenCoinsPanel({ omenCoins, onChange, showToast }) {
       [toKey]: coins[toKey] + 1
     };
     onChange?.(next);
-    showToast?.(`Конвертация 3 → 1: 3× ${fromLabel} → 1× ${toLabel}`);
+    showToast?.(`${t('sheet.omenConvertedToast', 'Конвертация 3 → 1:')} 3× ${fromLabel} → 1× ${toLabel}`);
   };
 
   const canConvertInsp = coins.inspiration >= 3 && coins.malice < 3;
@@ -268,7 +279,7 @@ export default function OmenCoinsPanel({ omenCoins, onChange, showToast }) {
         type="button"
         data-action="omen-coins"
         onClick={() => setOpen(true)}
-        title="Монеты Знамения (Вдохновение / Злорадство / Хаос) — нажмите, чтобы управлять и смотреть правила"
+        title={t('sheet.omenBtnTitle', 'Монеты Знамения (Вдохновение / Злорадство / Хаос) — нажмите, чтобы управлять и смотреть правила')}
         className="ud-subnav-action px-2 py-1 bg-transparent border-0 flex items-center gap-2 text-xs font-serif font-semibold text-slate-200 hover:text-amber-200 transition-colors cursor-pointer"
       >
         <span className="inline-flex items-center gap-1">
@@ -283,7 +294,7 @@ export default function OmenCoinsPanel({ omenCoins, onChange, showToast }) {
           <ChaosCoinIcon className="w-4 h-4" active={coins.chaos > 0} />
           <span className="font-mono text-[11px] tabular-nums text-[#c2b0da]">{coins.chaos}</span>
         </span>
-        <span className="hidden sm:inline text-slate-300 ml-0.5">Знамения</span>
+        <span className="hidden sm:inline text-slate-300 ml-0.5">{t('sheet.omenShort', 'Знамения')}</span>
       </button>
 
       {open &&
@@ -293,7 +304,7 @@ export default function OmenCoinsPanel({ omenCoins, onChange, showToast }) {
             className="fixed inset-0 z-[9995] bg-black/82 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 font-serif"
             role="dialog"
             aria-modal="true"
-            aria-label="Монеты Знамения"
+            aria-label={t('sheet.omenTitle', 'Монеты Знамения')}
             onMouseDown={() => setOpen(false)}
           >
             <div
@@ -306,10 +317,10 @@ export default function OmenCoinsPanel({ omenCoins, onChange, showToast }) {
                   <Sparkles className="w-5 h-5 text-[#dfc282] shrink-0" />
                   <div className="min-w-0">
                     <h2 className="text-lg sm:text-xl font-bold text-[#e7cf98] truncate">
-                      Монеты Знамения
+                      {t('sheet.omenTitle', 'Монеты Знамения')}
                     </h2>
                     <p className="text-xs text-slate-400">
-                      Нажимайте на монеты, чтобы добавить или снять · До 3 каждого вида · Конвертация 3 → 1 (обратно нельзя)
+                      {t('sheet.omenSubtitle', 'Нажимайте на монеты, чтобы добавить или снять · До 3 каждого вида · Конвертация 3 → 1 (обратно нельзя)')}
                     </p>
                   </div>
                 </div>
@@ -317,7 +328,7 @@ export default function OmenCoinsPanel({ omenCoins, onChange, showToast }) {
                   type="button"
                   onClick={() => setOpen(false)}
                   className="ud-modal-close w-8 h-8 flex items-center justify-center shrink-0 cursor-pointer"
-                  aria-label="Закрыть"
+                  aria-label={t('common.close', 'Закрыть')}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -330,7 +341,9 @@ export default function OmenCoinsPanel({ omenCoins, onChange, showToast }) {
                   <button
                     type="button"
                     disabled={!canConvertInsp}
-                    onClick={() => handleConvert('inspiration', 'malice', 'Вдохновение', 'Злорадство')}
+                    onClick={() =>
+                      handleConvert('inspiration', 'malice', coinLabel('inspiration'), coinLabel('malice'))
+                    }
                     className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold border transition-all ${
                       canConvertInsp
                         ? 'bg-[#2a1719]/80 border-[#9e5b5f]/55 text-[#e4b3b5] hover:bg-[#381d20] cursor-pointer'
@@ -338,16 +351,18 @@ export default function OmenCoinsPanel({ omenCoins, onChange, showToast }) {
                     }`}
                   >
                     <InspirationCoinIcon className="w-4 h-4" active={canConvertInsp} />
-                    <span>3 Вдохн.</span>
+                    <span>3 {t('sheet.omenInspShort', 'Вдохн.')}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                     <MaliceCoinIcon className="w-4 h-4" active={canConvertInsp} />
-                    <span>1 Злорадство</span>
+                    <span>1 {t('sheet.omenMalice', 'Злорадство')}</span>
                   </button>
 
                   <button
                     type="button"
                     disabled={!canConvertMalice}
-                    onClick={() => handleConvert('malice', 'chaos', 'Злорадство', 'Хаос')}
+                    onClick={() =>
+                      handleConvert('malice', 'chaos', coinLabel('malice'), coinLabel('chaos'))
+                    }
                     className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold border transition-all ${
                       canConvertMalice
                         ? 'bg-[#21192e]/80 border-[#866ea8]/55 text-[#d4c4e8] hover:bg-[#2b203b] cursor-pointer'
@@ -355,11 +370,17 @@ export default function OmenCoinsPanel({ omenCoins, onChange, showToast }) {
                     }`}
                   >
                     <MaliceCoinIcon className="w-4 h-4" active={canConvertMalice} />
-                    <span>3 Злорад.</span>
+                    <span>3 {t('sheet.omenMaliceShort', 'Злорад.')}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                     <ChaosCoinIcon className="w-4 h-4" active={canConvertMalice} />
-                    <span>1 Хаос</span>
+                    <span>1 {t('sheet.omenChaos', 'Хаос')}</span>
                   </button>
+                </div>
+
+                {/* Round limit note */}
+                <div className="flex items-center justify-center gap-2 text-xs font-semibold text-[#e3c68a]/90 bg-[#c99b4a]/[0.07] border border-[#b99658]/30 rounded-lg px-3.5 py-2">
+                  <Clock className="w-3.5 h-3.5 shrink-0 text-[#dfc282]" />
+                  <span>{t('sheet.omenRoundLimit', 'Не больше 1 монеты в один раунд')}</span>
                 </div>
 
                 {/* 3 Muted denomination panels */}
@@ -377,7 +398,7 @@ export default function OmenCoinsPanel({ omenCoins, onChange, showToast }) {
                           <div className="flex items-center gap-2.5 min-w-0">
                             <Icon className="w-6 h-6" active />
                             <h3 className={`text-base font-bold tracking-wide truncate ${spec.titleClass}`}>
-                              {spec.label}
+                              {coinLabel(spec.key)}
                             </h3>
                           </div>
                           <span className="text-xs font-mono text-slate-400 tabular-nums shrink-0">
@@ -412,8 +433,8 @@ export default function OmenCoinsPanel({ omenCoins, onChange, showToast }) {
                                   key={slot}
                                   type="button"
                                   onClick={() => setCount(spec.key, count === slot ? slot - 1 : slot)}
-                                  title={active ? 'Нажмите, чтобы снять монету' : 'Нажмите, чтобы добавить монету'}
-                                  aria-label={`${spec.label}: монета ${slot}`}
+                                  title={active ? t('sheet.omenRemoveTip', 'Нажмите, чтобы снять монету') : t('sheet.omenAddTip', 'Нажмите, чтобы добавить монету')}
+                                  aria-label={`${coinLabel(spec.key)} #${slot}`}
                                   aria-pressed={active}
                                   className={`w-13 h-13 rounded-full border flex items-center justify-center transition-[border-color,background-color,box-shadow] duration-150 cursor-pointer ${
                                     active ? spec.wellActiveClass : spec.wellClass
@@ -430,39 +451,75 @@ export default function OmenCoinsPanel({ omenCoins, onChange, showToast }) {
                           {spec.timing}
                         </div>
 
-                        <p className="text-xs text-slate-300/90 leading-relaxed">{spec.summary}</p>
-
-                        {/* Spend options — unboxed with thin hairline dividers, no Spend buttons */}
-                        <div className="pt-1 space-y-2.5">
+                        {/* Spend options — only Reroll visible by default; rest collapses under arrow button */}
+                        <div className="pt-1 space-y-2">
                           <div className="flex items-center gap-2 text-[10.5px] uppercase tracking-wider font-semibold text-slate-400">
                             <BookOpen className="w-3 h-3 shrink-0" />
-                            <span>На что тратить</span>
+                            <span>{t('sheet.omenSpendHeading', 'На что тратить')}</span>
                             <span
                               aria-hidden="true"
                               className={`flex-1 h-px bg-gradient-to-r from-transparent ${spec.dividerClass} to-transparent`}
                             />
                           </div>
 
-                          <ul>
-                            {spec.spends.map((sp, idx) => (
-                              <li key={sp.name}>
-                                {idx > 0 && (
-                                  <div
-                                    aria-hidden="true"
-                                    className={`h-px w-full bg-gradient-to-r from-transparent ${spec.dividerClass} to-transparent`}
-                                  />
-                                )}
-                                <div className="py-2.5 space-y-1">
-                                  <div className={`text-[12.5px] font-bold ${spec.titleClass}`}>
-                                    {sp.name}
-                                  </div>
-                                  <p className="text-[11.5px] text-slate-300/80 leading-relaxed">
-                                    {sp.desc}
-                                  </p>
-                                </div>
-                              </li>
-                            ))}
-                          </ul>
+                          {spec.spends[0] && (
+                            <div className="py-1.5 space-y-1">
+                              <div className={`text-[12.5px] font-bold ${spec.titleClass}`}>
+                                {spec.spends[0].name}
+                              </div>
+                              <p className="text-[11.5px] text-slate-300/80 leading-relaxed">
+                                {spec.spends[0].desc}
+                              </p>
+                            </div>
+                          )}
+
+                          <button
+                            type="button"
+                            aria-expanded={Boolean(expandedCards[spec.key])}
+                            onClick={() => toggleCardDetails(spec.key)}
+                            className={`w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg border border-transparent hover:border-[#b99658]/25 bg-white/[0.025] hover:bg-white/[0.05] text-[11px] font-medium text-slate-400 hover:text-[#e3c68a] transition-colors cursor-pointer`}
+                          >
+                            <span>
+                              {expandedCards[spec.key]
+                                ? t('sheet.omenHideOptions', 'Скрыть подробности')
+                                : t('sheet.omenMoreOptions', 'Другие варианты и описание')}
+                            </span>
+                            <ChevronDown
+                              className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                                expandedCards[spec.key] ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </button>
+
+                          {expandedCards[spec.key] && (
+                            <div className="pt-1 space-y-2">
+                              <div
+                                aria-hidden="true"
+                                className={`h-px w-full bg-gradient-to-r from-transparent ${spec.dividerClass} to-transparent`}
+                              />
+                              <p className="text-xs text-slate-300/90 leading-relaxed pt-1">{spec.summary}</p>
+                              <ul>
+                                {spec.spends.slice(1).map((sp, idx) => (
+                                  <li key={sp.name}>
+                                    {idx > 0 && (
+                                      <div
+                                        aria-hidden="true"
+                                        className={`h-px w-full bg-gradient-to-r from-transparent ${spec.dividerClass} to-transparent`}
+                                      />
+                                    )}
+                                    <div className="py-2.5 space-y-1">
+                                      <div className={`text-[12.5px] font-bold ${spec.titleClass}`}>
+                                        {sp.name}
+                                      </div>
+                                      <p className="text-[11.5px] text-slate-300/80 leading-relaxed">
+                                        {sp.desc}
+                                      </p>
+                                    </div>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
                         </div>
                       </section>
                     );

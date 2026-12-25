@@ -27,6 +27,8 @@ import {
   ChevronUp
 } from 'lucide-react';
 import { useI18n } from '../i18n/useI18n.js';
+import ClassArtworkBackdrop from './ClassArtworkBackdrop.jsx';
+import { getClassArtwork } from '../constants/classArt.js';
 
 const RARITY_TIER_MAP = {
   Обычный: 'common',
@@ -117,6 +119,7 @@ export default function CompendiumDetailModal({
   if (!item || typeof document === 'undefined') return null;
 
   const isClass = sectionId === 'classes' && Array.isArray(item.progression);
+  const classArtwork = isClass ? getClassArtwork(item.id) : null;
   const rarityTier = item.rarity ? RARITY_TIER_MAP[item.rarity] || 'common' : '';
   const extraColumns = Array.isArray(item.extraColumns) ? item.extraColumns : [];
   const slotCircles = Number(item.slotCircles) || 0;
@@ -178,21 +181,33 @@ export default function CompendiumDetailModal({
 
   return createPortal(
     <div
-      className="ud-comp-fullscreen fixed inset-0 z-[9990] flex flex-col font-serif text-slate-100"
+      className="ud-comp-fullscreen fixed inset-0 z-[9990] flex flex-col font-serif text-slate-100 overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label={item.name}
     >
-      {/* Sticky Fullscreen Top Bar */}
-      <header className="ud-comp-fullscreen-bar shrink-0 px-4 sm:px-8 py-3.5 flex items-center justify-between gap-4">
-        <div className="min-w-0 flex items-center gap-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="ud-bestiary-back-btn w-9 h-9 rounded-lg flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-            aria-label={`${t('compendium.backTo', 'Назад к')} «${sectionLabel}»`}
-            title={`${t('compendium.backTo', 'Назад к')} «${sectionLabel}» (Esc)`}
-          >
+      {/* Right-edge D&D sourcebook-style torn-mist class portrait */}
+      {classArtwork && <ClassArtworkBackdrop artwork={classArtwork} />}
+
+      {/* Sticky Fullscreen Top Bar — permanently transparent over class artwork */}
+      <div
+        className={`relative z-10 shrink-0 ${
+          classArtwork ? 'bg-transparent border-b border-transparent' : ''
+        }`}
+      >
+        <header
+          className={`shrink-0 px-4 sm:px-8 py-3.5 flex items-center justify-between gap-4 ${
+            classArtwork ? 'bg-transparent' : 'ud-comp-fullscreen-bar'
+          }`}
+        >
+          <div className="min-w-0 flex items-center gap-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="ud-bestiary-back-btn w-9 h-9 rounded-lg flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+              aria-label={`${t('compendium.backTo', 'Назад к')} «${sectionLabel}»`}
+              title={`${t('compendium.backTo', 'Назад к')} «${sectionLabel}» (Esc)`}
+            >
             <ArrowLeft className="w-4.5 h-4.5" />
           </button>
           <div className="min-w-0">
@@ -252,34 +267,38 @@ export default function CompendiumDetailModal({
               {justAdded ? (
                 <>
                   <Check className="w-4 h-4" />
-                  <span className="hidden sm:inline">Добавлено в рюкзак</span>
-                  <span className="sm:hidden">Готово</span>
+                  <span className="hidden sm:inline">{t('compendium.addedToBackpack', 'Добавлено в рюкзак')}</span>
+                  <span className="sm:hidden">{t('common.done', 'Готово')}</span>
                 </>
               ) : (
                 <>
                   <Plus className="w-4 h-4" />
-                  <span className="hidden sm:inline">В рюкзак</span>
-                  <span className="sm:hidden">Добавить</span>
+                  <span className="hidden sm:inline">{t('compendium.toBackpack', 'В рюкзак')}</span>
+                  <span className="sm:hidden">{t('common.add', 'Добавить')}</span>
                 </>
               )}
             </button>
           </div>
         )}
-      </header>
+        </header>
 
-      {/* Class Sub-Navigation Strip */}
-      {isClass && (
-        <nav
-          className="shrink-0 px-4 sm:px-8 border-b border-amber-500/20 bg-slate-950/70 flex items-center gap-1 overflow-x-auto"
-          aria-label="Разделы класса"
-        >
+        {/* Class Sub-Navigation Strip */}
+        {isClass && (
+          <nav
+            className={`shrink-0 px-4 sm:px-8 flex items-center gap-1 overflow-x-auto ${
+              classArtwork
+                ? 'border-b border-transparent bg-transparent'
+                : 'border-b border-amber-500/20 bg-slate-950/70'
+            }`}
+            aria-label={t('compendium.classSections', 'Разделы класса')}
+          >
           {[
-            { id: 'overview', label: 'Обзор и лор', icon: BookOpen },
+            { id: 'overview', label: t('compendium.classOverview', 'Обзор и лор'), icon: BookOpen },
             ...(detailedFeatures.length > 0
-              ? [{ id: 'features', label: `Классовые умения (${detailedFeatures.length})`, icon: ListChecks }]
+              ? [{ id: 'features', label: `${t('compendium.classFeatures', 'Классовые умения')} (${detailedFeatures.length})`, icon: ListChecks }]
               : []),
-            { id: 'table', label: 'Таблица 1–20 уровней', icon: Table2 },
-            { id: 'subclasses', label: `Подклассы (${subclasses.length})`, icon: GitBranch }
+            { id: 'table', label: t('compendium.classTable', 'Таблица 1–20 уровней'), icon: Table2 },
+            { id: 'subclasses', label: `${t('compendium.classSubclasses', 'Подклассы')} (${subclasses.length})`, icon: GitBranch }
           ].map((tab) => {
             const Icon = tab.icon;
             const active = classTab === tab.id;
@@ -297,11 +316,18 @@ export default function CompendiumDetailModal({
             );
           })}
         </nav>
-      )}
+        )}
+      </div>
 
       {/* Fullscreen Scrollable Body */}
-      <main className="ud-homm-scroll flex-1 min-h-0 overflow-y-auto px-4 sm:px-8 py-6 sm:py-8">
-        <div className="max-w-6xl mx-auto space-y-8">
+      <main className="ud-homm-scroll relative z-10 flex-1 min-h-0 overflow-y-auto px-4 sm:px-8 py-6 sm:py-8">
+        <div
+          className={`mx-auto space-y-8 ${
+            classArtwork && classTab === 'overview'
+              ? 'max-w-6xl lg:pr-[34%] xl:pr-[30%]'
+              : 'max-w-6xl'
+          }`}
+        >
           {/* ===================== CLASS VIEW ===================== */}
           {isClass ? (
             <>

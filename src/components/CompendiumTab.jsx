@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { Fragment, useState, useEffect, useMemo, useRef } from 'react';
 import {
   Library,
   Skull,
@@ -115,6 +115,23 @@ function canAddItemToBackpack(sectionId, item) {
 function formatWeight(weightVal) {
   const n = getNumericWeight({ weight: weightVal });
   return Number.isInteger(n) ? `${n} фунт.` : `${n} фунт.`;
+}
+
+function getClassSourceGroup(item) {
+  const src = String(item?.source || '');
+  if (/PHB|SRD/i.test(src)) {
+    return { key: 'core', order: 0, labelKey: 'compendium.classGroupCore', fallback: 'Базовые классы · PHB / SRD' };
+  }
+  if (/TCoE|Eberron|E:RftLW/i.test(src)) {
+    return { key: 'officialExtra', order: 1, labelKey: 'compendium.classGroupOfficialExtra', fallback: 'Официальные дополнения · TCoE / Eberron' };
+  }
+  if (/Blood Hunter/i.test(src)) {
+    return { key: 'thirdParty', order: 2, labelKey: 'compendium.classGroupThirdParty', fallback: 'Доп. источник · Blood Hunter' };
+  }
+  if (/\bUA\b|Unearthed Arcana/i.test(src)) {
+    return { key: 'ua', order: 3, labelKey: 'compendium.classGroupUa', fallback: 'Unearthed Arcana (UA)' };
+  }
+  return { key: 'homebrew', order: 4, labelKey: 'compendium.classGroupHomebrew', fallback: 'Homebrew' };
 }
 
 export default function CompendiumTab({
@@ -604,25 +621,53 @@ export default function CompendiumTab({
             </div>
           ) : viewMode === 'gallery' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {filteredItems.map((item) => {
+              {filteredItems.map((item, idx) => {
                 const showAdd = canAddItemToBackpack(activeSection, item);
                 const justAdded = recentlyAddedId === item.id;
                 const rarityTier = item.rarity ? RARITY_TIER_MAP[item.rarity] || 'common' : '';
                 const subclassCount = Array.isArray(item.subclasses) ? item.subclasses.length : 0;
+                const classGroup = activeSection === 'classes' ? getClassSourceGroup(item) : null;
+                const prevClassGroup =
+                  activeSection === 'classes' && idx > 0
+                    ? getClassSourceGroup(filteredItems[idx - 1])
+                    : null;
+                const showGroupDivider =
+                  activeSection === 'classes' && (!prevClassGroup || prevClassGroup.key !== classGroup.key);
                 return (
-                  <article
-                    key={item.id}
-                    onClick={() => setDetailItem(item)}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setDetailItem(item);
-                      }
-                    }}
-                    className="ud-compendium-card group rounded-2xl p-4 flex flex-col justify-between gap-3 cursor-pointer transition-all"
-                  >
+                  <Fragment key={item.id}>
+                    {showGroupDivider && (
+                      <div
+                        className={`col-span-full flex items-center gap-3 ${
+                          idx === 0 ? 'pt-0.5 pb-0.5' : 'pt-5 pb-0.5'
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="h-px flex-1 bg-gradient-to-r from-transparent via-amber-400/50 to-amber-400/20"
+                        />
+                        <span className="inline-flex items-center gap-2 text-[10.5px] sm:text-[11px] font-bold uppercase tracking-[0.18em] text-amber-300/90 whitespace-nowrap">
+                          <span aria-hidden="true" className="w-1.5 h-1.5 rotate-45 border border-amber-300/65 bg-amber-400/20" />
+                          <span>{t(classGroup.labelKey, classGroup.fallback)}</span>
+                          <span aria-hidden="true" className="w-1.5 h-1.5 rotate-45 border border-amber-300/65 bg-amber-400/20" />
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className="h-px flex-1 bg-gradient-to-l from-transparent via-amber-400/50 to-amber-400/20"
+                        />
+                      </div>
+                    )}
+                    <article
+                      onClick={() => setDetailItem(item)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setDetailItem(item);
+                        }
+                      }}
+                      className="ud-compendium-card group rounded-2xl p-4 flex flex-col justify-between gap-3 cursor-pointer transition-all"
+                    >
                     <div className="space-y-2">
                       {/* Header */}
                       <div className="flex items-start justify-between gap-2">
@@ -648,11 +693,6 @@ export default function CompendiumTab({
                             )}
                           </div>
                         </div>
-                        {item.hitDie && (
-                          <span className="ud-compendium-stat-tag font-mono text-[11px] font-bold px-2 py-0.5 shrink-0">
-                            {item.hitDie}
-                          </span>
-                        )}
                         {item.ac && (
                           <span className="ud-compendium-stat-tag font-mono text-[11px] font-bold px-2 py-0.5 shrink-0 text-sky-300">
                             КД {item.ac}
@@ -764,7 +804,8 @@ export default function CompendiumTab({
                         )}
                       </div>
                     )}
-                  </article>
+                    </article>
+                  </Fragment>
                 );
               })}
             </div>
@@ -840,11 +881,18 @@ export default function CompendiumTab({
               </div>
 
               <div className="divide-y divide-slate-800/70 ud-bestiary-list-body">
-                {filteredItems.map((item) => {
+                {filteredItems.map((item, idx) => {
                   const showAdd = canAddItemToBackpack(activeSection, item);
                   const justAdded = recentlyAddedId === item.id;
                   const rarityTier = item.rarity ? RARITY_TIER_MAP[item.rarity] || 'common' : '';
                   const subclassCount = Array.isArray(item.subclasses) ? item.subclasses.length : 0;
+                  const classGroup = activeSection === 'classes' ? getClassSourceGroup(item) : null;
+                  const prevClassGroup =
+                    activeSection === 'classes' && idx > 0
+                      ? getClassSourceGroup(filteredItems[idx - 1])
+                      : null;
+                  const showGroupDivider =
+                    activeSection === 'classes' && (!prevClassGroup || prevClassGroup.key !== classGroup.key);
 
                   const actionCell = (
                     <div
@@ -875,19 +923,36 @@ export default function CompendiumTab({
                   );
 
                   return (
-                    <div
-                      key={item.id}
-                      onClick={() => setDetailItem(item)}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setDetailItem(item);
-                        }
-                      }}
-                      className="ud-bestiary-list-row grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-3 px-4 py-3 items-center transition-colors cursor-pointer"
-                    >
+                    <Fragment key={item.id}>
+                      {showGroupDivider && (
+                        <div className="px-4 pt-3.5 pb-1.5 flex items-center gap-3 border-t-0">
+                          <span
+                            aria-hidden="true"
+                            className="h-px flex-1 bg-gradient-to-r from-transparent via-amber-400/50 to-amber-400/20"
+                          />
+                          <span className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-amber-300/90 whitespace-nowrap">
+                            <span aria-hidden="true" className="w-1.5 h-1.5 rotate-45 border border-amber-300/65 bg-amber-400/20" />
+                            <span>{t(classGroup.labelKey, classGroup.fallback)}</span>
+                            <span aria-hidden="true" className="w-1.5 h-1.5 rotate-45 border border-amber-300/65 bg-amber-400/20" />
+                          </span>
+                          <span
+                            aria-hidden="true"
+                            className="h-px flex-1 bg-gradient-to-l from-transparent via-amber-400/50 to-amber-400/20"
+                          />
+                        </div>
+                      )}
+                      <div
+                        onClick={() => setDetailItem(item)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setDetailItem(item);
+                          }
+                        }}
+                        className="ud-bestiary-list-row grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-3 px-4 py-3 items-center transition-colors cursor-pointer"
+                      >
                       {activeSection === 'classes' ? (
                         <>
                           <div className="md:col-span-3 min-w-0">
@@ -1078,8 +1143,9 @@ export default function CompendiumTab({
                         </>
                       )}
 
-                      {actionCell}
-                    </div>
+                        {actionCell}
+                      </div>
+                    </Fragment>
                   );
                 })}
               </div>

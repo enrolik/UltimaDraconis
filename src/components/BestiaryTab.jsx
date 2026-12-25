@@ -6,7 +6,7 @@ import {
   LayoutGrid, List, ArrowLeft, Shield, Heart, Footprints, RotateCcw,
   Swords, Filter, Copy, User, Flame, Eye, Mountain, Users, PawPrint,
   Cog, Sun, Sparkles, Sprout, Droplets, Wind, ChevronDown,
-  EyeOff, Minus, MapPin, BookOpen, Compass, Gem, Zap, Info, Castle
+  EyeOff, Minus, MapPin, BookOpen, Gem, Zap, Info, Castle
 } from 'lucide-react';
 import { db, appId } from '../firebase.js';
 import { ABILITIES } from '../constants/dnd.js';
@@ -1710,23 +1710,11 @@ export default function BestiaryTab({
               </section>
             )}
 
-            {/* Tactics, Habitat, Additional Details & Loot */}
-            {(selectedMonster.role ||
-              selectedMonster.habitat ||
+            {/* Habitat, Additional Details & Loot */}
+            {(selectedMonster.habitat ||
               selectedMonster.additionalDetails ||
               selectedMonster.loot) && (
               <section className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-amber-500/20">
-                {selectedMonster.role && (
-                  <div className="ud-comp-subclass-card p-4 space-y-1.5">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-rose-300 flex items-center gap-1.5">
-                      <Compass className="w-3.5 h-3.5" />
-                      <span>Функции и тактика</span>
-                    </h4>
-                    <p className="text-sm text-slate-200 leading-relaxed whitespace-pre-line">
-                      {selectedMonster.role}
-                    </p>
-                  </div>
-                )}
                 {selectedMonster.habitat && (
                   <div className="ud-comp-subclass-card p-4 space-y-1.5">
                     <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
@@ -1904,7 +1892,7 @@ export default function BestiaryTab({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[10.5px] uppercase tracking-wider text-slate-500 inline-flex items-center gap-1 mr-1">
-                <Filter className="w-3 h-3" /> Фильтры:
+                <Filter className="w-3 h-3" /> {t('common.filters', 'Фильтры')}:
               </span>
               <div className="ud-bestiary-view-switch inline-flex items-center p-0.5 gap-0.5" role="group" aria-label="Источник существ">
                 <button

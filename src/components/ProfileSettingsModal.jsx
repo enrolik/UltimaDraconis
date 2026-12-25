@@ -139,7 +139,7 @@ export default function ProfileSettingsModal({
           <div className="min-w-0 flex items-center gap-3">
             <div className="w-11 h-11 rounded-full bg-slate-950/90 border border-amber-400/55 flex items-center justify-center shrink-0 shadow-lg">
               {profile?.role === 'dm' ? (
-                <Crown className="w-5 h-5 text-purple-300" />
+                <Crown className="w-5 h-5 text-[#cbbcd6]" />
               ) : (
                 <User className="w-5 h-5 text-amber-300" />
               )}
@@ -224,12 +224,12 @@ export default function ProfileSettingsModal({
                     onClick={() => onUpdateProfile?.({ role: 'dm' })}
                     className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-3.5 ${
                       profile?.role === 'dm'
-                        ? 'bg-purple-500/15 border-purple-400/75 text-purple-100 shadow-[0_0_20px_rgba(168,85,247,0.16)]'
+                        ? 'bg-[#2a2233]/55 border-[#7c668f]/65 text-[#e2d8eb] shadow-[0_0_16px_rgba(124,102,143,0.14)]'
                         : 'bg-slate-950/65 border-amber-500/20 text-slate-300 hover:border-amber-400/45'
                     }`}
                   >
-                    <div className="w-10 h-10 rounded-lg bg-purple-500/20 border border-purple-400/40 flex items-center justify-center shrink-0">
-                      <Crown className="w-5 h-5 text-purple-300" />
+                    <div className="w-10 h-10 rounded-lg bg-[#2f2538]/70 border border-[#7c668f]/45 flex items-center justify-center shrink-0">
+                      <Crown className="w-5 h-5 text-[#cbbcd6]" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-bold">
@@ -237,7 +237,7 @@ export default function ProfileSettingsModal({
                       </div>
                     </div>
                     {profile?.role === 'dm' && (
-                      <Check className="w-4 h-4 text-purple-300 shrink-0" />
+                      <Check className="w-4 h-4 text-[#cbbcd6] shrink-0" />
                     )}
                   </button>
                 </div>
@@ -274,17 +274,17 @@ export default function ProfileSettingsModal({
               {/* Inspiration Mode */}
               <section className="space-y-2.5 pt-4 border-t border-amber-500/15">
                 <h3 className="text-xs uppercase tracking-[0.14em] font-bold text-amber-300/90">
-                  Вдохновение / Монеты Знамения
+                  {t('settings.inspirationTitle', 'Вдохновение / Монеты Знамения')}
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Выберите, как отображается система перебросов и судьбы в листе персонажа
+                  {t('settings.inspirationHint', 'Выберите, как отображается система перебросов и судьбы в листе персонажа')}
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <button
                     type="button"
                     onClick={() => {
                       onUpdateProfile?.({ inspirationMode: 'standard' });
-                      showToast?.('Включён режим: Обычное вдохновение');
+                      showToast?.(t('settings.inspirationToastStd', 'Включён режим: Обычное вдохновение'));
                     }}
                     className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
                       (profile?.inspirationMode || 'standard') === 'standard'
@@ -294,8 +294,8 @@ export default function ProfileSettingsModal({
                   >
                     <InspirationCoinIcon className="w-6 h-6" active />
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-bold">Обычное вдохновение</div>
-                      <div className="text-[11px] text-slate-400">Классическая кнопка D&D 5e</div>
+                      <div className="text-sm font-bold">{t('settings.inspirationStd', 'Обычное вдохновение')}</div>
+                      <div className="text-[11px] text-slate-400">{t('settings.inspirationStdDesc', 'Классическая кнопка D&D 5e')}</div>
                     </div>
                     {(profile?.inspirationMode || 'standard') === 'standard' && (
                       <Check className="w-4 h-4 text-amber-300 shrink-0" />
@@ -306,11 +306,11 @@ export default function ProfileSettingsModal({
                     type="button"
                     onClick={() => {
                       onUpdateProfile?.({ inspirationMode: 'omen_coins' });
-                      showToast?.('Включён режим: Монеты Знамения');
+                      showToast?.(t('settings.inspirationToastOmen', 'Включён режим: Монеты Знамения'));
                     }}
                     className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
                       profile?.inspirationMode === 'omen_coins'
-                        ? 'bg-purple-500/15 border-purple-400/75 text-purple-100 shadow-[0_0_20px_rgba(168,85,247,0.16)]'
+                        ? 'bg-[#2a2233]/55 border-[#7c668f]/65 text-[#e2d8eb] shadow-[0_0_16px_rgba(124,102,143,0.14)]'
                         : 'bg-slate-950/65 border-amber-500/20 text-slate-300 hover:border-amber-400/45'
                     }`}
                   >
@@ -320,11 +320,11 @@ export default function ProfileSettingsModal({
                       <ChaosCoinIcon className="w-5 h-5" active />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-bold">Монеты Знамения</div>
-                      <div className="text-[11px] text-slate-400">Вдохновение · Злорадство · Хаос (3→1)</div>
+                      <div className="text-sm font-bold">{t('settings.inspirationOmen', 'Монеты Знамения')}</div>
+                      <div className="text-[11px] text-slate-400">{t('settings.inspirationOmenDesc', 'Вдохновение · Злорадство · Хаос (3→1)')}</div>
                     </div>
                     {profile?.inspirationMode === 'omen_coins' && (
-                      <Check className="w-4 h-4 text-purple-300 shrink-0" />
+                      <Check className="w-4 h-4 text-[#cbbcd6] shrink-0" />
                     )}
                   </button>
                 </div>
@@ -333,17 +333,17 @@ export default function ProfileSettingsModal({
               {/* Abilities & Skills Layout Mode */}
               <section className="space-y-2.5 pt-4 border-t border-amber-500/15">
                 <h3 className="text-xs uppercase tracking-[0.14em] font-bold text-amber-300/90">
-                  Характеристики и навыки
+                  {t('settings.abilitiesLayoutTitle', 'Характеристики и навыки')}
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Выберите расположение блока характеристик и навыков в листе персонажа
+                  {t('settings.abilitiesLayoutHint', 'Выберите расположение блока характеристик и навыков в листе персонажа')}
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <button
                     type="button"
                     onClick={() => {
                       onUpdateProfile?.({ abilitiesLayout: 'single' });
-                      showToast?.('Отображение: 1 колонка (классическое)');
+                      showToast?.(t('settings.abilitiesToastSingle', 'Отображение: 1 колонка (классическое)'));
                     }}
                     className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
                       (profile?.abilitiesLayout || 'single') === 'single'
@@ -353,8 +353,8 @@ export default function ProfileSettingsModal({
                   >
                     <Rows3 className="w-5 h-5 text-amber-300 shrink-0" />
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-bold">Классическое (1 ряд)</div>
-                      <div className="text-[11px] text-slate-400">Список характеристик друг под другом</div>
+                      <div className="text-sm font-bold">{t('settings.abilitiesSingle', 'Классическое (1 ряд)')}</div>
+                      <div className="text-[11px] text-slate-400">{t('settings.abilitiesSingleDesc', 'Список характеристик друг под другом')}</div>
                     </div>
                     {(profile?.abilitiesLayout || 'single') === 'single' && (
                       <Check className="w-4 h-4 text-amber-300 shrink-0" />
@@ -365,7 +365,7 @@ export default function ProfileSettingsModal({
                     type="button"
                     onClick={() => {
                       onUpdateProfile?.({ abilitiesLayout: 'double' });
-                      showToast?.('Отображение: 2 столбца (компактное)');
+                      showToast?.(t('settings.abilitiesToastDouble', 'Отображение: 2 столбца (компактное)'));
                     }}
                     className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
                       profile?.abilitiesLayout === 'double'
@@ -375,8 +375,8 @@ export default function ProfileSettingsModal({
                   >
                     <Columns2 className="w-5 h-5 text-teal-300 shrink-0" />
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-bold">В 2 столбца</div>
-                      <div className="text-[11px] text-slate-400">Две сбалансированные колонки</div>
+                      <div className="text-sm font-bold">{t('settings.abilitiesDouble', 'В 2 столбца')}</div>
+                      <div className="text-[11px] text-slate-400">{t('settings.abilitiesDoubleDesc', 'Две сбалансированные колонки')}</div>
                     </div>
                     {profile?.abilitiesLayout === 'double' && (
                       <Check className="w-4 h-4 text-teal-300 shrink-0" />

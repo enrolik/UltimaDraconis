@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { ChevronDown, Flame } from 'lucide-react';
 import { SORCERY_SLOT_COSTS } from '../utils/spellCasting.js';
 import { SorceryCrystalIcon } from './FantasyIcons.jsx';
+import { useI18n } from '../i18n/useI18n.js';
 
 function CrimsonCrystal({ active, size = 22 }) {
   const gradId = `ud-sp-${useId().replace(/:/g, '')}`;
@@ -88,6 +89,7 @@ export default function SorceryPointsPanel({
   onCreateSlot,
   onConvertSlotToPoints
 }) {
+  const { t } = useI18n();
   const [fontOpen, setFontOpen] = useState(false);
 
   const safeUsed = Math.max(0, Math.min(maxPoints, Number(usedPoints) || 0));
@@ -104,11 +106,14 @@ export default function SorceryPointsPanel({
       <div className="ud-ornate ud-sorcery-panel rounded-2xl px-5 py-4 flex flex-col items-center text-center gap-2">
         <h3 className="ud-sorcery-title flex items-center justify-center gap-2 w-full text-xs sm:text-sm font-bold uppercase tracking-[0.14em] text-rose-300">
           <SorceryCrystalIcon className="w-4 h-4 text-rose-400 shrink-0" />
-          <span>Единицы чародейства</span>
+          <span>{t('sheet.sorceryPoints', 'Единицы чародейства')}</span>
         </h3>
         <div className="flex items-center gap-2.5 text-[11px] text-slate-400">
           <CrimsonCrystal active={false} size={16} />
-          <span>Источник магии открывается на 2-м уровне Чародея (сейчас {sorcererLevel} ур.)</span>
+          <span>
+            {t('sheet.sorceryUnlockPrefix', 'Источник магии открывается на 2-м уровне Чародея (сейчас:')}{' '}
+            {sorcererLevel} {t('sheet.sorceryLevelShort', 'ур.')})
+          </span>
         </div>
       </div>
     );
@@ -125,7 +130,7 @@ export default function SorceryPointsPanel({
       <div className="flex flex-col items-center text-center gap-2.5">
         <h3 className="ud-sorcery-title flex items-center justify-center gap-2 w-full text-xs sm:text-sm font-bold uppercase tracking-[0.14em] text-rose-300">
           <SorceryCrystalIcon className="w-4 h-4 text-rose-400 shrink-0 drop-shadow-[0_0_6px_rgba(244,63,94,0.65)]" />
-          <span>Единицы чародейства</span>
+          <span>{t('sheet.sorceryPoints', 'Единицы чародейства')}</span>
         </h3>
       </div>
 
@@ -140,8 +145,8 @@ export default function SorceryPointsPanel({
               onClick={() => handleCrystalClick(idx)}
               title={
                 isActive
-                  ? 'Единица доступна (нажмите, чтобы потратить)'
-                  : 'Единица потрачена (нажмите, чтобы восстановить)'
+                  ? t('sheet.sorceryAvailableTip', 'Единица доступна (нажмите, чтобы потратить)')
+                  : t('sheet.sorcerySpentTip', 'Единица потрачена (нажмите, чтобы восстановить)')
               }
               className="ud-sorcery-crystal-btn p-0.5 rounded-md transition-transform duration-150 hover:scale-110 active:scale-95 focus:outline-none cursor-pointer"
             >
@@ -167,9 +172,9 @@ export default function SorceryPointsPanel({
           onClick={() => setFontOpen((v) => !v)}
           aria-expanded={fontOpen}
           className="ud-sorcery-font-toggle ud-sorcery-font-centerpiece group relative px-5 py-2 text-[11px] sm:text-xs font-bold uppercase tracking-[0.12em] flex items-center gap-2.5 transition-all duration-200 cursor-pointer"
-          title="Гибкое сотворение заклинаний (обмен между кристаллами и ячейками)"
+          title={t('sheet.flexibleCastingTip', 'Гибкое сотворение заклинаний (обмен между кристаллами и ячейками)')}
         >
-          <span className="pl-1">Гибкое сотворение</span>
+          <span className="pl-1">{t('sheet.flexibleCasting', 'Гибкое сотворение')}</span>
           <ChevronDown
             className={`w-3.5 h-3.5 text-amber-200/80 transition-transform duration-200 ${
               fontOpen ? 'rotate-180' : ''
@@ -193,9 +198,11 @@ export default function SorceryPointsPanel({
             <div className="flex items-center justify-center md:justify-start gap-1.5">
               <Flame className="w-3.5 h-3.5 text-rose-400" />
               <span className="ud-sorcery-ex-heading font-bold uppercase tracking-wider text-[10px]">
-                Создать ячейку
+                {t('sheet.sorceryCreateSlot', 'Создать ячейку')}
               </span>
-              <span className="text-[10px] text-slate-500 font-normal">· бон. действ.</span>
+              <span className="text-[10px] text-slate-500 font-normal">
+                {t('sheet.sorceryBonusAction', '· бон. действ.')}
+              </span>
             </div>
             <div className="flex flex-wrap justify-center md:justify-start gap-1.5">
               {[1, 2, 3, 4, 5].map((lvl) => {
@@ -209,11 +216,13 @@ export default function SorceryPointsPanel({
                     onClick={() => onCreateSlot(lvl, cost)}
                     data-kind="create"
                     className="ud-sorcery-ex-btn px-2.5 py-1.5 flex items-center gap-1.5 font-mono transition-all cursor-pointer disabled:cursor-not-allowed"
-                    title={`Потратить ${cost} ед. чародейства и получить 1 ячейку ${lvl} круга`}
+                    title={`${lvl} ${t('sheet.sorceryCircleShort', 'кр.')} (−${cost} ${t('sheet.sorceryUnitShort', 'ед.')})`}
                   >
-                    <span className="font-extrabold text-[11px]">{lvl} кр.</span>
+                    <span className="font-extrabold text-[11px]">
+                      {lvl} {t('sheet.sorceryCircleShort', 'кр.')}
+                    </span>
                     <span className="ud-sorcery-ex-cost text-[9.5px] font-semibold">
-                      −{cost} ед.
+                      −{cost} {t('sheet.sorceryUnitShort', 'ед.')}
                     </span>
                   </button>
                 );
@@ -225,13 +234,15 @@ export default function SorceryPointsPanel({
             <div className="flex items-center justify-center md:justify-start gap-1.5">
               <SorceryCrystalIcon className="w-3.5 h-3.5 text-rose-400" />
               <span className="ud-sorcery-ex-heading font-bold uppercase tracking-wider text-[10px]">
-                Ячейка → кристаллы
+                {t('sheet.sorceryConvertSlot', 'Ячейка → кристаллы')}
               </span>
-              <span className="text-[10px] text-slate-500 font-normal">· бон. действ.</span>
+              <span className="text-[10px] text-slate-500 font-normal">
+                {t('sheet.sorceryBonusAction', '· бон. действ.')}
+              </span>
             </div>
             {convertibleCircles.length === 0 ? (
               <span className="text-slate-500 italic block text-center md:text-left py-1">
-                Нет свободных ячеек для обмена
+                {t('sheet.sorceryNoSlots', 'Нет свободных ячеек для обмена')}
               </span>
             ) : (
               <div className="flex flex-wrap justify-center md:justify-start gap-1.5">
@@ -246,9 +257,11 @@ export default function SorceryPointsPanel({
                       onClick={() => onConvertSlotToPoints(lvl)}
                       data-kind="convert"
                       className="ud-sorcery-ex-btn px-2.5 py-1.5 flex items-center gap-1.5 font-mono transition-all cursor-pointer disabled:cursor-not-allowed"
-                      title={`Потратить 1 ячейку ${lvl} круга и восстановить до ${lvl} ед. чародейства`}
+                      title={`${lvl} ${t('sheet.sorceryCircleShort', 'кр.')} → +${gain} ${t('sheet.sorceryUnitShort', 'ед.')}`}
                     >
-                      <span className="font-extrabold text-[11px]">{lvl} кр.</span>
+                      <span className="font-extrabold text-[11px]">
+                        {lvl} {t('sheet.sorceryCircleShort', 'кр.')}
+                      </span>
                       <span className="ud-sorcery-ex-gain text-[9.5px] font-semibold">
                         → +{gain}
                       </span>

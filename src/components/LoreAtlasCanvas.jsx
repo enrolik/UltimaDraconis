@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Anchor,
   Edit3,
   EyeOff,
   Image as ImageIcon,
@@ -10,6 +11,7 @@ import {
   Star,
   Trash2,
   Upload,
+  Waves,
   X,
   ZoomIn,
   ZoomOut
@@ -132,6 +134,7 @@ export default function LoreAtlasCanvas({
   onUpdateAtlasBg,
   atlasEdgeStyle = 'solid',
   atlasEdgeColor = 'amber',
+  atlasFloating = true,
   onUpdateAtlasStyle,
   showToast,
   fullscreenInspector = null
@@ -392,25 +395,23 @@ export default function LoreAtlasCanvas({
     return () => cancelAnimationFrame(rafId);
   }, [entries, edges]);
 
-  // Плавное покачивание узлов и соединяющих линий (~30 fps)
+  // Плавное покачивание узлов и соединяющих линий на нативной частоте экрана (отключается в статичном режиме)
   const [timeSec, setTimeSec] = useState(0);
   useEffect(() => {
-    if (entries.length === 0) return;
+    if (!atlasFloating || entries.length === 0) {
+      return undefined;
+    }
     let rafId = 0;
-    let lastUpdate = 0;
     const start = performance.now();
 
     const loop = (now) => {
-      if (now - lastUpdate >= 32) {
-        lastUpdate = now;
-        setTimeSec((now - start) / 1000);
-      }
+      setTimeSec((now - start) / 1000);
       rafId = requestAnimationFrame(loop);
     };
 
     rafId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafId);
-  }, [entries.length]);
+  }, [atlasFloating, entries.length]);
 
   // Вычисление живых координат с учётом плавания (выбранный или перетаскиваемый узел замирает)
   const livePositions = useMemo(() => {
@@ -423,28 +424,33 @@ export default function LoreAtlasCanvas({
       const isSelectedThis = selectedEntryId === item.id;
       const hasCapturedFreeze = isSelectedThis && frozenNode?.id === item.id;
       const ampX =
-        isDraggingThis || (isSelectedThis && !hasCapturedFreeze)
-          ? 0
-          : item.isMain
-          ? 5.5
-          : 8.5;
-      const ampY =
-        isDraggingThis || (isSelectedThis && !hasCapturedFreeze)
+        !atlasFloating || isDraggingThis || (isSelectedThis && !hasCapturedFreeze)
           ? 0
           : item.isMain
           ? 4.5
-          : 7.5;
+          : 7;
+      const ampY =
+        !atlasFloating || isDraggingThis || (isSelectedThis && !hasCapturedFreeze)
+          ? 0
+          : item.isMain
+          ? 3.8
+          : 6;
       const effectiveTime = hasCapturedFreeze ? frozenNode.t : timeSec;
-      const floatX = Math.sin(effectiveTime * node.speed + node.phaseX) * ampX;
-      const floatY = Math.cos(effectiveTime * node.speed * 0.85 + node.phaseY) * ampY;
+      const slowSpeed = node.speed * 0.55;
+      const floatX = ampX === 0 ? 0 : Math.sin(effectiveTime * slowSpeed + node.phaseX) * ampX;
+      const floatY = ampY === 0 ? 0 : Math.cos(effectiveTime * slowSpeed * 0.85 + node.phaseY) * ampY;
       result.set(item.id, {
         x: node.x + floatX,
-        y: node.y + floatY
+        y: node.y + floatY,
+        bx: node.x,
+        by: node.y,
+        fx: floatX,
+        fy: floatY
       });
     });
 
     return result;
-  }, [entries, nodeMapState, timeSec, draggingId, selectedEntryId, frozenNode]);
+  }, [entries, nodeMapState, timeSec, draggingId, selectedEntryId, frozenNode, atlasFloating]);
 
   const getWorldCoordsAndHit = (clientX, clientY, excludeId) => {
     const wr = worldLayerRef.current?.getBoundingClientRect();
@@ -958,8 +964,10 @@ export default function LoreAtlasCanvas({
                 ATLAS_NODE_SHAPES[0];
 
               const sizePx = item.isMain ? 76 : isMajor ? 64 : 52;
-              const leftPct = (pos.x / WORLD_WIDTH) * 100;
-              const topPct = (pos.y / WORLD_HEIGHT) * 100;
+              const baseLeftPct = ((pos.bx ?? pos.x) / WORLD_WIDTH) * 100;
+              const baseTopPct = ((pos.by ?? pos.y) / WORLD_HEIGHT) * 100;
+              const floatPxX = pos.fx || 0;
+              const floatPxY = pos.fy || 0;
               const flyoutToLeft = pos.x > WORLD_WIDTH * 0.66;
               const iconFlyoutBelow = pos.y < 235;
               const iconFlyoutAlign =
@@ -1026,9 +1034,10 @@ export default function LoreAtlasCanvas({
                   onMouseEnter={() => setHoveredId(item.id)}
                   onMouseLeave={() => setHoveredId('')}
                   style={{
-                    left: `${leftPct}%`,
-                    top: `${topPct}%`,
-                    transform: 'translate(-50%, -50%)',
+                    left: `${baseLeftPct}%`,
+                    top: `${baseTopPct}%`,
+                    transform: `translate3d(calc(-50% + ${floatPxX.toFixed(2)}px), calc(-50% + ${floatPxY.toFixed(2)}px), 0)`,
+                    willChange: atlasFloating ? 'transform' : 'auto',
                     opacity: isDM && item.hiddenForPlayers ? 0.54 : 1,
                     zIndex:
                       isShapeFlyoutOpen || isIconFlyoutOpen
@@ -1585,6 +1594,38 @@ export default function LoreAtlasCanvas({
                         aria-label="Настроить линии связей (стиль и цвет)"
                       >
                         <Spline className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {onUpdateAtlasBg && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          commitBgImmediate({ floating: !atlasFloating });
+                        }}
+                        className={`p-1.5 rounded-lg transition-colors flex items-center gap-1 text-[10px] font-semibold px-2 whitespace-nowrap ${
+                          atlasFloating
+                            ? 'bg-amber-500/20 text-amber-300'
+                            : 'hover:bg-slate-800 text-slate-300'
+                        }`}
+                        title={
+                          atlasFloating
+                            ? 'Режим записей: Плавающие (нажмите, чтобы сделать статичными)'
+                            : 'Режим записей: Статичные (нажмите, чтобы сделать плавающими)'
+                        }
+                        aria-label={atlasFloating ? 'Сделать записи статичными' : 'Сделать записи плавающими'}
+                        aria-pressed={atlasFloating}
+                      >
+                        {atlasFloating ? (
+                          <>
+                            <Waves className="w-3.5 h-3.5 shrink-0" />
+                            <span>Плавающие</span>
+                          </>
+                        ) : (
+                          <>
+                            <Anchor className="w-3.5 h-3.5 shrink-0" />
+                            <span>Статичные</span>
+                          </>
+                        )}
                       </button>
                     )}
                   </div>

@@ -31,6 +31,7 @@ import { formatMod, getModifier, getProficiencyBonus, generateCode, createUnique
 import { uploadMediaImage } from '../utils/mediaStorage.js';
 import VttEnemyInspector from './vtt/VttEnemyInspector.jsx';
 import VttAddCreatureModal from './vtt/VttAddCreatureModal.jsx';
+import InitiativeRollOverlay from './vtt/InitiativeRollOverlay.jsx';
 import VttWeatherGpuOverlay from './VttWeatherGpuOverlay.jsx';
 import VttWeatherControls from './VttWeatherControls.jsx';
 import TokenFrameVisual from './TokenFrameVisual.jsx';
@@ -995,6 +996,11 @@ export default function VttBattleTab({
   const [playerRequestText, setPlayerRequestText] = useState('');
   const [sendingRequest, setSendingRequest] = useState(false);
   const [roundBanner, setRoundBanner] = useState(null);
+  const [initiativeRollEvent, setInitiativeRollEvent] = useState(null);
+  const seenInitRollIdRef = useRef('');
+  const handleCloseInitiativeRoll = useCallback(() => {
+    setInitiativeRollEvent(null);
+  }, []);
   const [hasUnreadLogs, setHasUnreadLogs] = useState(false);
   const [clearingLogs, setClearingLogs] = useState(false);
   const viewportRef = useRef(null);
@@ -1282,6 +1288,32 @@ export default function VttBattleTab({
       if (triggerTid) clearTimeout(triggerTid);
     };
   }, [roomCode, hasRoomData, isCombatActive, currentCombatRound]);
+
+  const remoteInitRollSeq = roomData?.initiativeRollSeq || null;
+  const remoteInitRollId = remoteInitRollSeq?.id ? String(remoteInitRollSeq.id) : '';
+  useEffect(() => {
+    if (!roomCode || !hasRoomData) {
+      seenInitRollIdRef.current = '';
+      return undefined;
+    }
+    if (!remoteInitRollId) return undefined;
+    if (!seenInitRollIdRef.current) {
+      // On initial room load, only show if it just started within the last 8 seconds
+      const ageMs = Date.now() - Number(remoteInitRollSeq?.startedAt || 0);
+      seenInitRollIdRef.current = remoteInitRollId;
+      if (ageMs >= 0 && ageMs < 8000) {
+        const tid = setTimeout(() => setInitiativeRollEvent(remoteInitRollSeq), 0);
+        return () => clearTimeout(tid);
+      }
+      return undefined;
+    }
+    if (seenInitRollIdRef.current !== remoteInitRollId) {
+      seenInitRollIdRef.current = remoteInitRollId;
+      const tid = setTimeout(() => setInitiativeRollEvent(remoteInitRollSeq), 0);
+      return () => clearTimeout(tid);
+    }
+    return undefined;
+  }, [roomCode, hasRoomData, remoteInitRollId, remoteInitRollSeq]);
 
   const handleSendPlayerRequest = async (mode, customText = '') => {
     if (!user || !roomCode || sendingRequest) return;
@@ -1814,6 +1846,8 @@ export default function VttBattleTab({
           hpCurrent: activeChar.hpCurrent ?? 10,
           hpMax: activeChar.hpMax ?? 10,
           ac: activeChar.ac ?? 10,
+          speed: Number(activeChar.speed) || 30,
+          initBonus: dexMod + (Number(activeChar.initiativeBonus) || 0),
           initiative: existing.exists() ? existing.data().initiative : autoInit,
           x: spawnPos.x,
           y: spawnPos.y
@@ -1876,6 +1910,8 @@ export default function VttBattleTab({
         hpCurrent: activeChar.hpCurrent ?? 10,
         hpMax: activeChar.hpMax ?? 10,
         ac: activeChar.ac ?? 10,
+        speed: Number(activeChar.speed) || 30,
+        initBonus: dexMod + (Number(activeChar.initiativeBonus) || 0),
         initiative: existing.exists() ? existing.data().initiative : autoInit,
         x: spawnPos.x,
         y: spawnPos.y
@@ -2584,7 +2620,7 @@ export default function VttBattleTab({
     if (!user || !roomCode || !token || !auraId) return;
     if (!isRoomDM && !isOwnedByActor(token.ownerId)) return;
     const current = Array.isArray(token.auras) ? token.auras : [];
-    const safeRadius = Math.max(5, Math.min(120, Number(radiusFt) || 10));
+    const safeRadius = Math.max(5, Math.min(1000, Math.round(Number(radiusFt) || 10)));
     const next = current.map((a) =>
       a && a.id === auraId ? { ...a, radiusFt: safeRadius } : a
     );
@@ -2902,7 +2938,53 @@ export default function VttBattleTab({
     if (isCombatActive) {
       await updateRoomSettings({ combatActive: false });
     } else {
-      await updateRoomSettings({ combatActive: true, activeTurnIndex: 0, round: 1 });
+      const participants = [...sortedCombatants];
+      if (participants.length > 0) {
+        const rollEntries = participants.map((tok) => {
+          let bonus = 0;
+          if (tok.type === 'player' && isOwnedByActor(tok.ownerId) && activeChar) {
+            bonus = getModifier(activeChar.stats?.dex) + (Number(activeChar.initiativeBonus) || 0);
+          } else if (typeof tok.initBonus === 'number') {
+            bonus = tok.initBonus;
+          } else if (tok.statblock?.stats?.dex !== undefined) {
+            bonus = getModifier(tok.statblock.stats.dex);
+          }
+          const nat = rollSingleDie(20);
+          const total = nat + bonus;
+          return {
+            id: tok.id,
+            name: tok.name || 'Боец',
+            avatar: tok.avatar || '',
+            color: tok.color || (tok.type === 'enemy' ? '#ef4444' : '#38bdf8'),
+            type: tok.type || 'enemy',
+            hiddenForPlayers: tok.type === 'enemy' && Boolean(tok.hiddenForPlayers),
+            nat,
+            bonus,
+            total
+          };
+        });
+
+        await Promise.all(
+          rollEntries.map((entry) => updateToken(entry.id, { initiative: entry.total }))
+        );
+
+        const nowTs = getNowTimestamp();
+        const seqPayload = {
+          id: createUniqueId('init'),
+          startedAt: nowTs,
+          entries: rollEntries
+        };
+        seenInitRollIdRef.current = seqPayload.id;
+        setInitiativeRollEvent(seqPayload);
+        await updateRoomSettings({
+          combatActive: true,
+          activeTurnIndex: 0,
+          round: 1,
+          initiativeRollSeq: seqPayload
+        });
+      } else {
+        await updateRoomSettings({ combatActive: true, activeTurnIndex: 0, round: 1 });
+      }
     }
   };
 
@@ -3278,16 +3360,62 @@ export default function VttBattleTab({
         }
       }
 
-      const nx = rawWorld.x - dragOffset.x;
-      const ny = rawWorld.y - dragOffset.y;
+      const rawNx = rawWorld.x - dragOffset.x;
+      const rawNy = rawWorld.y - dragOffset.y;
+      const draggedToken = mapScopedTokens.find((item) => item.id === draggingTokenId);
+      const speedFt = getTokenSpeedFt(draggedToken);
+      const clampedPos =
+        dragOriginPos && speedFt !== null
+          ? clampPosToSpeed(dragOriginPos, { x: rawNx, y: rawNy }, speedFt)
+          : { x: rawNx, y: rawNy };
 
-      setLocalTokenPos((prev) => ({ ...prev, [draggingTokenId]: { x: nx, y: ny } }));
+      setLocalTokenPos((prev) => ({ ...prev, [draggingTokenId]: clampedPos }));
       return;
     }
 
     if (isPanning) {
       setPan({ x: clientX - panStart.x, y: clientY - panStart.y });
     }
+  };
+
+  const getTokenSpeedFt = (token) => {
+    if (!token) return null;
+    if (token.type === 'summon' && token.summonKind === 'spiritual_weapon') return 20;
+    if (token.type === 'summon' && token.summonKind === 'custom') return Number(token.speed) || 30;
+    if (token.type === 'player' && isOwnedByActor(token.ownerId) && activeChar?.speed) {
+      const parsed = parseInt(String(activeChar.speed), 10);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : 30;
+    }
+    if (token.type === 'enemy' && token.statblock?.speed) {
+      const parsed = parseInt(String(token.statblock.speed), 10);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+    if (token.speed !== undefined && token.speed !== null && token.speed !== '') {
+      const parsed = parseInt(String(token.speed), 10);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+    return null;
+  };
+
+  const getMoveDistanceMetrics = (fromPos, toPos) => {
+    if (!fromPos || !toPos) return { cells: 0, feet: 0 };
+    const gsCur = activeGridSize;
+    const dCol = Math.round(Math.abs(toPos.x - fromPos.x) / gsCur);
+    const dRow = Math.round(Math.abs(toPos.y - fromPos.y) / gsCur);
+    const cells = Math.max(dCol, dRow);
+    return { cells, feet: cells * 5 };
+  };
+
+  const clampPosToSpeed = (originPos, targetPos, speedFt) => {
+    if (!originPos || !targetPos || speedFt === null || speedFt <= 0) return targetPos;
+    const maxCells = Math.floor(speedFt / 5);
+    const gsCur = activeGridSize;
+    const maxPx = maxCells * gsCur;
+    const dx = targetPos.x - originPos.x;
+    const dy = targetPos.y - originPos.y;
+    const clampedDx = Math.max(-maxPx, Math.min(maxPx, dx));
+    const clampedDy = Math.max(-maxPx, Math.min(maxPx, dy));
+    return { x: originPos.x + clampedDx, y: originPos.y + clampedDy };
   };
 
   const getSnappedTokenPos = (x, y) => {
@@ -3317,7 +3445,10 @@ export default function VttBattleTab({
     }
     if (draggingTokenId) {
       const finalPos = localTokenPos[draggingTokenId];
+      const originForDrop = dragOriginPos;
       const id = draggingTokenId;
+      const draggedToken = mapScopedTokens.find((item) => item.id === id);
+      const speedFt = getTokenSpeedFt(draggedToken);
       const clickInfo =
         tokenClickCandidateRef.current && tokenClickCandidateRef.current.id === id
           ? tokenClickCandidateRef.current
@@ -3341,7 +3472,18 @@ export default function VttBattleTab({
           setSelectedMapTokenId(null);
         }
       } else if (finalPos) {
-        const snapped = getSnappedTokenPos(finalPos.x, finalPos.y);
+        const clampedRaw =
+          originForDrop && speedFt !== null
+            ? clampPosToSpeed(originForDrop, finalPos, speedFt)
+            : finalPos;
+        let snapped = getSnappedTokenPos(clampedRaw.x, clampedRaw.y);
+        if (originForDrop && speedFt !== null) {
+          const check = getMoveDistanceMetrics(originForDrop, snapped);
+          if (check.feet > speedFt) {
+            const clampedSnapped = clampPosToSpeed(originForDrop, snapped, speedFt);
+            snapped = { x: Math.round(clampedSnapped.x), y: Math.round(clampedSnapped.y) };
+          }
+        }
         setLocalTokenPos((prev) => ({ ...prev, [id]: snapped }));
         await updateToken(id, { x: Math.round(snapped.x), y: Math.round(snapped.y) });
         setLocalTokenPos((prev) => {
@@ -5057,19 +5199,11 @@ export default function VttBattleTab({
                 const tokenPx = gs * (t.size || 1);
                 const isBeingDragged = draggingTokenId === t.id && Boolean(dragOriginPos);
                 const snapTarget = isBeingDragged ? getSnappedTokenPos(pos.x, pos.y) : pos;
-                const dragDistPx = isBeingDragged
-                  ? Math.hypot(snapTarget.x - dragOriginPos.x, snapTarget.y - dragOriginPos.y)
+                const dragFeet = isBeingDragged
+                  ? getMoveDistanceMetrics(dragOriginPos, snapTarget).feet
                   : 0;
-                const dragFeet = isBeingDragged ? Math.round((dragDistPx / gs) * 5) : 0;
-                const heroSpeed =
-                  t.type === 'summon' && t.summonKind === 'spiritual_weapon'
-                    ? 20
-                    : t.type === 'summon' && t.summonKind === 'custom'
-                    ? Number(t.speed) || 30
-                    : isOwnedByActor(t.ownerId) && t.type === 'player' && activeChar?.speed
-                    ? Number(activeChar.speed)
-                    : null;
-                const isOverSpeed = heroSpeed !== null && dragFeet > heroSpeed;
+                const heroSpeed = getTokenSpeedFt(t);
+                const isOverSpeed = heroSpeed !== null && dragFeet >= heroSpeed;
                 const isActiveTurn = activeCombatantId === t.id;
                 const isHiddenFromPlayers = t.type === 'enemy' && Boolean(t.hiddenForPlayers);
                 const showTokenName = t.tokenShowName ?? true;
@@ -5296,20 +5430,10 @@ export default function VttBattleTab({
                 const ex = curDragPos.x + half;
                 const ey = curDragPos.y + half;
                 const snapped = getSnappedTokenPos(curDragPos.x, curDragPos.y);
-                const snapDistPx = Math.hypot(snapped.x - dragOriginPos.x, snapped.y - dragOriginPos.y);
                 if (Math.hypot(ex - sx, ey - sy) < 2) return null;
-                const feet = Math.round((snapDistPx / gs) * 5);
-                const heroSpeed =
-                  draggedToken.type === 'summon' && draggedToken.summonKind === 'spiritual_weapon'
-                    ? 20
-                    : draggedToken.type === 'summon' && draggedToken.summonKind === 'custom'
-                    ? Number(draggedToken.speed) || 30
-                    : isOwnedByActor(draggedToken.ownerId) &&
-                      draggedToken.type === 'player' &&
-                      activeChar?.speed
-                    ? Number(activeChar.speed)
-                    : null;
-                const strokeCol = heroSpeed !== null && feet > heroSpeed ? '#f43f5e' : '#38bdf8';
+                const feet = getMoveDistanceMetrics(dragOriginPos, snapped).feet;
+                const heroSpeed = getTokenSpeedFt(draggedToken);
+                const strokeCol = heroSpeed !== null && feet >= heroSpeed ? '#f59e0b' : '#38bdf8';
 
                 return (
                   <svg className="absolute inset-0 w-full h-full pointer-events-none z-20">
@@ -8357,6 +8481,30 @@ export default function VttBattleTab({
                                           </button>
                                         );
                                       })}
+                                      <label className="inline-flex items-center gap-1 ml-0.5 text-[9px] text-slate-400">
+                                        <input
+                                          key={`${entry.id}-${entry.radiusFt}`}
+                                          type="number"
+                                          min={5}
+                                          max={1000}
+                                          step={5}
+                                          defaultValue={Number(entry.radiusFt) || 10}
+                                          onBlur={(e) => {
+                                            const val = Number(e.target.value);
+                                            if (Number.isFinite(val) && val !== Number(entry.radiusFt)) {
+                                              updateTokenAuraRadius(c, entry.id, val);
+                                            }
+                                          }}
+                                          onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                              e.currentTarget.blur();
+                                            }
+                                          }}
+                                          aria-label="Свой радиус ауры в футах"
+                                          className="w-12 px-1 py-0.5 rounded border border-slate-700 bg-slate-950/90 font-mono text-[9px] font-bold text-amber-200 focus:outline-none focus:border-amber-400"
+                                        />
+                                        <span>фт.</span>
+                                      </label>
                                     </div>
                                   </div>
                                 );
@@ -8445,6 +8593,11 @@ export default function VttBattleTab({
           spellAttackBonus={swAttackBonus}
           spellAbilityMod={swAbilityMod}
           existingToken={mySpiritualWeaponToken}
+        />
+        <InitiativeRollOverlay
+          rollEvent={initiativeRollEvent}
+          isDM={isRoomDM}
+          onClose={handleCloseInitiativeRoll}
         />
       </div>
     </div>

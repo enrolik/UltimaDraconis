@@ -73,6 +73,49 @@
   }
 }
 
+@keyframes udInitD20Spin {
+  0% {
+    transform: rotate(-10deg) scale(0.95);
+  }
+  25% {
+    transform: rotate(8deg) scale(1.05);
+  }
+  50% {
+    transform: rotate(-6deg) scale(0.97);
+  }
+  75% {
+    transform: rotate(10deg) scale(1.04);
+  }
+  100% {
+    transform: rotate(-10deg) scale(0.95);
+  }
+}
+
+@keyframes udInitD20Land {
+  0% {
+    transform: scale(1.32) rotate(-14deg);
+  }
+  55% {
+    transform: scale(0.95) rotate(4deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.ud-init-header-spin {
+  animation: swRuneSpin 1.8s linear infinite;
+}
+
+.ud-init-d20-spin {
+  animation: udInitD20Spin 0.42s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ud-init-d20-land {
+  animation: udInitD20Land 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @keyframes swWeaponFloat {
   0%,
   100% {

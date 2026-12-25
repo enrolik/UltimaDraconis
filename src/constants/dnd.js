@@ -145,14 +145,6 @@ export const TOKEN_CONDITIONS = [
     ruleHint: 'D&D 5e: может только ползать (встать — половина скорости); помеха на атаки, ближние атаки по нему с преимуществом.'
   },
   {
-    id: 'concentration',
-    label: 'Концентрация',
-    short: 'Конц.',
-    icon: '🔮',
-    badgeClass: 'bg-purple-950 border-purple-500 text-purple-300',
-    ruleHint: 'D&D 5e: при получении урона спасбросок ТЕЛ (Сл 10 или половина урона).'
-  },
-  {
     id: 'cover',
     label: 'Укрытие',
     short: 'Укр.',
@@ -185,11 +177,10 @@ export const CHARACTER_CONDITIONS = [
   { id: 'restrained', label: 'Опутан', short: 'Опутан', badgeClass: 'border-teal-500/55 bg-teal-950/60 text-teal-200', ruleHint: 'Скорость 0; атаки и спасброски Ловкости с помехой, атаки по нему с преимуществом.' },
   { id: 'stunned', label: 'Ошеломлён', short: 'Ошелом.', badgeClass: 'border-cyan-500/55 bg-cyan-950/60 text-cyan-200', ruleHint: 'Недееспособен, автопровал спасбросков Силы и Ловкости, атаки по нему с преимуществом.' },
   { id: 'unconscious', label: 'Без сознания', short: 'Б/созн.', badgeClass: 'border-rose-500/65 bg-rose-950/70 text-rose-200', ruleHint: 'Недееспособен, падает ничком, автопровал Сил./Ловк., в пределах 5 фт. попадания — криты.' },
-  { id: 'concentration', label: 'Концентрация', short: 'Конц.', badgeClass: 'border-purple-500/55 bg-purple-950/60 text-purple-200', ruleHint: 'При уроне спасбросок Телосложения (Сл 10 или половина урона).' },
   { id: 'cover', label: 'Укрытие', short: 'Укр.', badgeClass: 'border-sky-500/55 bg-sky-950/60 text-sky-200', ruleHint: '+2 к КД и спасброскам Ловкости (половина) или +5 (три четверти).' }
 ];
 
-export const TOKEN_AURA_RADII = [5, 10, 15, 20, 30, 40, 60];
+export const TOKEN_AURA_RADII = [5, 10, 15, 20, 30, 40, 60, 90, 120, 150, 200, 300, 500];
 
 export const TOKEN_AURAS = [
   {

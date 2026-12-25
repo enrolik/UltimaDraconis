@@ -11,6 +11,7 @@ import {
   ROMAN_CIRCLES
 } from '../constants/grimoireSpells.js';
 import { FantasySelect } from './FantasyControls.jsx';
+import { useI18n } from '../i18n/useI18n.js';
 
 const PAGE_SIZE = 48;
 let cachedSpells = null;
@@ -548,6 +549,7 @@ export default function GrimoireModal({
   embedded = false,
   onBackToCharacter = null
 }) {
+  const { t } = useI18n();
   const [loadedSpells, setLoadedSpells] = useState(() => spellsProp || cachedSpells || []);
   const [loadError, setLoadError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -991,10 +993,10 @@ export default function GrimoireModal({
                 setOpenDropdownId(null);
               }}
               className="ud-homm-filter-btn px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
-              title="Дополнительные фильтры"
+              title={t('common.moreFilters', 'Дополнительные фильтры')}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Фильтры</span>
+              <span className="hidden sm:inline">{t('common.filters', 'Фильтры')}</span>
               {activeAdvCount > 0 && (
                 <span className="ud-homm-filter-badge min-w-[1.1rem] h-[1.1rem] px-1 rounded-full text-[10px] font-mono font-bold flex items-center justify-center leading-none">
                   {activeAdvCount}
@@ -1006,10 +1008,10 @@ export default function GrimoireModal({
           <div className="flex items-center gap-2 shrink-0">
             <div
               className="ud-homm-counter px-2.5 py-1.5 text-[11px] font-semibold flex items-center gap-1.5 whitespace-nowrap"
-              title="Изучено заклинаний в листе"
+              title={t('grimoire.inSheet', 'В листе:')}
             >
               <Check className="w-3.5 h-3.5 text-[#dfb45e]" />
-              <span className="hidden sm:inline">В листе:</span>
+              <span className="hidden sm:inline">{t('grimoire.inSheet', 'В листе:')}</span>
               <span className="font-mono font-bold text-[#f8e7bc]">{knownCount}</span>
             </div>
 
@@ -1019,9 +1021,9 @@ export default function GrimoireModal({
                   type="button"
                   onClick={onBackToCharacter}
                   className="ud-homm-filter-btn px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
-                  title="Вернуться к листу персонажа"
+                  title={t('grimoire.backToChar', '← К персонажу')}
                 >
-                  <span>← К персонажу</span>
+                  <span>{t('grimoire.backToChar', '← К персонажу')}</span>
                 </button>
               )
             ) : (
