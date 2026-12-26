@@ -998,13 +998,99 @@ export default function VttBattleTab({
   const [roundBanner, setRoundBanner] = useState(null);
   const [initiativeRollEvent, setInitiativeRollEvent] = useState(null);
   const seenInitRollIdRef = useRef('');
-  const handleCloseInitiativeRoll = useCallback(() => {
-    setInitiativeRollEvent(null);
-  }, []);
-  const [hasUnreadLogs, setHasUnreadLogs] = useState(false);
-  const [clearingLogs, setClearingLogs] = useState(false);
+  const dismissedInitRollIdRef = useRef('');
+  const tokenClickCandidateRef = useRef(null);
+  const zoomRef = useRef(zoom);
+  const panRef = useRef(pan);
+  const pinchRef = useRef(null);
   const viewportRef = useRef(null);
   const mapImgRef = useRef(null);
+
+  useEffect(() => {
+    zoomRef.current = zoom;
+  }, [zoom]);
+
+  useEffect(() => {
+    panRef.current = pan;
+  }, [pan]);
+
+  // Native non-passive touch listeners for smooth 2-finger pinch-to-zoom + midpoint pan
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return undefined;
+
+    const getTouchMetrics = (touches) => {
+      const rect = el.getBoundingClientRect();
+      const t0 = touches[0];
+      const t1 = touches[1];
+      const dist = Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
+      const midX = (t0.clientX + t1.clientX) / 2 - rect.left;
+      const midY = (t0.clientY + t1.clientY) / 2 - rect.top;
+      return { dist, midX, midY };
+    };
+
+    const onTouchStart = (e) => {
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        const { dist, midX, midY } = getTouchMetrics(e.touches);
+        const startZoom = zoomRef.current;
+        const startPan = panRef.current;
+        pinchRef.current = {
+          startDist: dist,
+          startZoom,
+          worldAnchor: {
+            x: (midX - startPan.x) / startZoom,
+            y: (midY - startPan.y) / startZoom
+          }
+        };
+        tokenClickCandidateRef.current = null;
+        setDraggingTokenId(null);
+        setDragOriginPos(null);
+        setIsPanning(false);
+        setActiveDrawing(null);
+        setRulerStart(null);
+        setRulerEnd(null);
+      }
+    };
+
+    const onTouchMove = (e) => {
+      if (e.touches.length === 2 && pinchRef.current) {
+        e.preventDefault();
+        const { dist, midX, midY } = getTouchMetrics(e.touches);
+        const { startDist, startZoom, worldAnchor } = pinchRef.current;
+        const ratio = dist / startDist;
+        const nextZoom = Math.max(0.25, Math.min(3, Number((startZoom * ratio).toFixed(3))));
+        const nextPan = {
+          x: midX - worldAnchor.x * nextZoom,
+          y: midY - worldAnchor.y * nextZoom
+        };
+        zoomRef.current = nextZoom;
+        panRef.current = nextPan;
+        setZoom(nextZoom);
+        setPan(nextPan);
+      }
+    };
+
+    const onTouchEnd = (e) => {
+      if (e.touches.length < 2) {
+        pinchRef.current = null;
+      }
+    };
+
+    el.addEventListener('touchstart', onTouchStart, { passive: false });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    el.addEventListener('touchend', onTouchEnd, { passive: true });
+    el.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, [roomCode, hasRoomData]);
+
+  const [hasUnreadLogs, setHasUnreadLogs] = useState(false);
+  const [clearingLogs, setClearingLogs] = useState(false);
   const pendingCenterKeyRef = useRef('');
   const lastMapKeyRef = useRef('');
   const prevMapSnapshotRef = useRef(null);
@@ -1025,7 +1111,6 @@ export default function VttBattleTab({
     initialized: false,
     count: 0
   });
-  const tokenClickCandidateRef = useRef(null);
   const signalAudioCtxRef = useRef(null);
   const seenLogIdsRef = useRef(new Set());
   const logsSoundRoomRef = useRef('');
@@ -1291,14 +1376,31 @@ export default function VttBattleTab({
 
   const remoteInitRollSeq = roomData?.initiativeRollSeq || null;
   const remoteInitRollId = remoteInitRollSeq?.id ? String(remoteInitRollSeq.id) : '';
+  const remoteInitRollPhase = remoteInitRollSeq?.phase || '';
   useEffect(() => {
     if (!roomCode || !hasRoomData) {
       seenInitRollIdRef.current = '';
-      return undefined;
+      dismissedInitRollIdRef.current = '';
+      const clearTid = setTimeout(() => setInitiativeRollEvent(null), 0);
+      return () => clearTimeout(clearTid);
     }
     if (!remoteInitRollId) return undefined;
+
+    if (remoteInitRollPhase === 'done' || remoteInitRollPhase === 'cancelled') {
+      seenInitRollIdRef.current = remoteInitRollId;
+      const closeTid = setTimeout(() => setInitiativeRollEvent(null), 0);
+      return () => clearTimeout(closeTid);
+    }
+
+    if (remoteInitRollPhase === 'rolling') {
+      if (dismissedInitRollIdRef.current === remoteInitRollId) return undefined;
+      seenInitRollIdRef.current = remoteInitRollId;
+      const syncTid = setTimeout(() => setInitiativeRollEvent(remoteInitRollSeq), 0);
+      return () => clearTimeout(syncTid);
+    }
+
+    // Legacy fallback for roll sequences without explicit phase
     if (!seenInitRollIdRef.current) {
-      // On initial room load, only show if it just started within the last 8 seconds
       const ageMs = Date.now() - Number(remoteInitRollSeq?.startedAt || 0);
       seenInitRollIdRef.current = remoteInitRollId;
       if (ageMs >= 0 && ageMs < 8000) {
@@ -1313,7 +1415,7 @@ export default function VttBattleTab({
       return () => clearTimeout(tid);
     }
     return undefined;
-  }, [roomCode, hasRoomData, remoteInitRollId, remoteInitRollSeq]);
+  }, [roomCode, hasRoomData, remoteInitRollId, remoteInitRollPhase, remoteInitRollSeq]);
 
   const handleSendPlayerRequest = async (mode, customText = '') => {
     if (!user || !roomCode || sendingRequest) return;
@@ -2933,6 +3035,159 @@ export default function VttBattleTab({
     showToast('Раунды и порядок хода сброшены (Раунд 1).');
   };
 
+  const handleInitRollEntry = async (entryId) => {
+    if (!user || !roomCode) return;
+    const baseSeq = roomData?.initiativeRollSeq || initiativeRollEvent;
+    const entry = Array.isArray(baseSeq?.entries)
+      ? baseSeq.entries.find((e) => e.id === entryId)
+      : null;
+    if (!entry) return;
+    if (!isRoomDM && !isOwnedByActor(entry.ownerId)) return;
+
+    const bonus = Number(entry.bonus) || 0;
+    const nat = rollSingleDie(20);
+    const result = {
+      nat,
+      total: nat + bonus,
+      ready: true,
+      manual: false,
+      rolledAt: getNowTimestamp()
+    };
+
+    setInitiativeRollEvent((prev) =>
+      prev
+        ? {
+            ...prev,
+            results: { ...(prev.results || {}), [entryId]: result }
+          }
+        : prev
+    );
+    const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'vtt_rooms', roomCode);
+    await updateDoc(roomRef, { [`initiativeRollSeq.results.${entryId}`]: result });
+  };
+
+  const handleInitManualEntry = async (entryId, totalValue) => {
+    if (!user || !roomCode) return;
+    const parsed = parseInt(String(totalValue), 10);
+    if (!Number.isFinite(parsed)) return;
+    const clamped = Math.max(-10, Math.min(99, parsed));
+    const baseSeq = roomData?.initiativeRollSeq || initiativeRollEvent;
+    const entry = Array.isArray(baseSeq?.entries)
+      ? baseSeq.entries.find((e) => e.id === entryId)
+      : null;
+    if (!entry) return;
+    if (!isRoomDM && !isOwnedByActor(entry.ownerId)) return;
+
+    const result = {
+      nat: null,
+      total: clamped,
+      ready: true,
+      manual: true,
+      rolledAt: getNowTimestamp()
+    };
+
+    setInitiativeRollEvent((prev) =>
+      prev
+        ? {
+            ...prev,
+            results: { ...(prev.results || {}), [entryId]: result }
+          }
+        : prev
+    );
+    const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'vtt_rooms', roomCode);
+    await updateDoc(roomRef, { [`initiativeRollSeq.results.${entryId}`]: result });
+  };
+
+  const handleInitRollAll = async () => {
+    if (!isDmModeActive || !user || !roomCode) return;
+    const baseSeq = roomData?.initiativeRollSeq || initiativeRollEvent;
+    const rawEntries = Array.isArray(baseSeq?.entries) ? baseSeq.entries : [];
+    if (rawEntries.length === 0) return;
+
+    const curResults = baseSeq?.results && typeof baseSeq.results === 'object' ? baseSeq.results : {};
+    const hasUnrolled = rawEntries.some((e) => !curResults[e.id]?.ready);
+    const nowTs = getNowTimestamp();
+    const patch = {};
+    const nextResults = { ...curResults };
+
+    rawEntries.forEach((entry) => {
+      if (hasUnrolled && curResults[entry.id]?.ready) return;
+      const bonus = Number(entry.bonus) || 0;
+      const nat = rollSingleDie(20);
+      const res = {
+        nat,
+        total: nat + bonus,
+        ready: true,
+        manual: false,
+        rolledAt: nowTs
+      };
+      nextResults[entry.id] = res;
+      patch[`initiativeRollSeq.results.${entry.id}`] = res;
+    });
+
+    if (Object.keys(patch).length === 0) return;
+    setInitiativeRollEvent((prev) => (prev ? { ...prev, results: nextResults } : prev));
+    const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'vtt_rooms', roomCode);
+    await updateDoc(roomRef, patch);
+  };
+
+  const handleInitStartCombat = async () => {
+    if (!isDmModeActive || !user || !roomCode) return;
+    const baseSeq = roomData?.initiativeRollSeq || initiativeRollEvent;
+    const nowTs = getNowTimestamp();
+    const rawEntries = Array.isArray(baseSeq?.entries) ? baseSeq.entries : [];
+    const curResults = baseSeq?.results && typeof baseSeq.results === 'object' ? baseSeq.results : {};
+    const finalResults = { ...curResults };
+
+    const tokenUpdates = rawEntries.map((entry) => {
+      const existing = curResults[entry.id];
+      let res = existing;
+      if (!existing?.ready || existing.total === null || existing.total === undefined) {
+        const bonus = Number(entry.bonus) || 0;
+        const nat = rollSingleDie(20);
+        res = {
+          nat,
+          total: nat + bonus,
+          ready: true,
+          manual: false,
+          rolledAt: nowTs
+        };
+        finalResults[entry.id] = res;
+      }
+      return updateToken(entry.id, { initiative: Number(res.total) || 0 });
+    });
+
+    await Promise.all(tokenUpdates);
+
+    const closedSeq = baseSeq
+      ? { ...baseSeq, results: finalResults, phase: 'done', completedAt: nowTs }
+      : null;
+    setInitiativeRollEvent(null);
+    const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'vtt_rooms', roomCode);
+    await updateDoc(roomRef, {
+      combatActive: true,
+      activeTurnIndex: 0,
+      round: 1,
+      ...(closedSeq ? { initiativeRollSeq: closedSeq } : {})
+    });
+  };
+
+  const handleCloseInitiativeRoll = useCallback(async () => {
+    const baseSeq = roomData?.initiativeRollSeq || initiativeRollEvent;
+    if (isDmModeActive && user && roomCode && baseSeq?.phase === 'rolling') {
+      setInitiativeRollEvent(null);
+      const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'vtt_rooms', roomCode);
+      await updateDoc(roomRef, {
+        'initiativeRollSeq.phase': 'cancelled'
+      });
+      return;
+    }
+    if (baseSeq?.id) {
+      dismissedInitRollIdRef.current = String(baseSeq.id);
+    }
+    setInitiativeRollEvent(null);
+  }, [isDmModeActive, user, roomCode, roomData?.initiativeRollSeq, initiativeRollEvent]);
+
   const toggleCombatMode = async () => {
     if (!isDmModeActive) return;
     if (isCombatActive) {
@@ -2949,37 +3204,30 @@ export default function VttBattleTab({
           } else if (tok.statblock?.stats?.dex !== undefined) {
             bonus = getModifier(tok.statblock.stats.dex);
           }
-          const nat = rollSingleDie(20);
-          const total = nat + bonus;
           return {
             id: tok.id,
+            ownerId: tok.ownerId || '',
             name: tok.name || 'Боец',
             avatar: tok.avatar || '',
             color: tok.color || (tok.type === 'enemy' ? '#ef4444' : '#38bdf8'),
             type: tok.type || 'enemy',
             hiddenForPlayers: tok.type === 'enemy' && Boolean(tok.hiddenForPlayers),
-            nat,
-            bonus,
-            total
+            bonus
           };
         });
-
-        await Promise.all(
-          rollEntries.map((entry) => updateToken(entry.id, { initiative: entry.total }))
-        );
 
         const nowTs = getNowTimestamp();
         const seqPayload = {
           id: createUniqueId('init'),
           startedAt: nowTs,
-          entries: rollEntries
+          phase: 'rolling',
+          entries: rollEntries,
+          results: {}
         };
         seenInitRollIdRef.current = seqPayload.id;
+        dismissedInitRollIdRef.current = '';
         setInitiativeRollEvent(seqPayload);
         await updateRoomSettings({
-          combatActive: true,
-          activeTurnIndex: 0,
-          round: 1,
           initiativeRollSeq: seqPayload
         });
       } else {
@@ -3059,6 +3307,7 @@ export default function VttBattleTab({
   };
 
   const handlePointerDownCanvas = (e) => {
+    if (e.touches && e.touches.length >= 2) return;
     if (e.button !== 0 && e.type !== 'touchstart') return;
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
@@ -3119,6 +3368,7 @@ export default function VttBattleTab({
   };
 
   const handlePointerDownToken = (e, token) => {
+    if (e.touches && e.touches.length >= 2) return;
     e.stopPropagation();
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
@@ -3224,6 +3474,8 @@ export default function VttBattleTab({
   };
 
   const handlePointerMove = (e) => {
+    if (e.touches && e.touches.length >= 2) return;
+    if (pinchRef.current) return;
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
     const rawWorld = screenToWorld(clientX, clientY);
@@ -8597,6 +8849,11 @@ export default function VttBattleTab({
         <InitiativeRollOverlay
           rollEvent={initiativeRollEvent}
           isDM={isRoomDM}
+          actorUid={actorUid}
+          onRollEntry={handleInitRollEntry}
+          onManualEntry={handleInitManualEntry}
+          onRollAll={handleInitRollAll}
+          onStartCombat={handleInitStartCombat}
           onClose={handleCloseInitiativeRoll}
         />
       </div>

@@ -3,37 +3,37 @@ import { EyeOff, Skull } from 'lucide-react';
 
 const BUILTIN_PNG_FRAMES = {
   forest_vine: {
-    src: '/assets/aistudio/5q3mj5ont5mf1_886ee883.png',
+    src: '/assets/aistudio/5q3mj5ont5mf1_886ee883.webp',
     basePct: 134,
     compactPct: 128
   },
   celestial_crown: {
-    src: '/assets/aistudio/jhdb66ont5mf1_30ccf8ce.png',
+    src: '/assets/aistudio/jhdb66ont5mf1_30ccf8ce.webp',
     basePct: 146,
     compactPct: 136
   },
   arcane_crystal: {
-    src: '/assets/aistudio/uv7jw4ont5mf1_459b5b86.png',
+    src: '/assets/aistudio/uv7jw4ont5mf1_459b5b86.webp',
     basePct: 144,
     compactPct: 134
   },
   ember_thorn: {
-    src: '/assets/aistudio/sbt4fapnt5mf1_f4ff2ff1.png',
+    src: '/assets/aistudio/sbt4fapnt5mf1_f4ff2ff1.webp',
     basePct: 146,
     compactPct: 136
   },
   storm_wings: {
-    src: '/assets/aistudio/pdeqe6ont5mf1_d2149df1.png',
+    src: '/assets/aistudio/pdeqe6ont5mf1_d2149df1.webp',
     basePct: 166,
     compactPct: 150
   },
   raven_feathers: {
-    src: '/assets/aistudio/fc8au4ont5mf1_1e93532b.png',
+    src: '/assets/aistudio/fc8au4ont5mf1_1e93532b.webp',
     basePct: 162,
     compactPct: 148
   },
   clockwork_mech: {
-    src: '/assets/aistudio/1namo4ont5mf1_35033ea2.png',
+    src: '/assets/aistudio/1namo4ont5mf1_35033ea2.webp',
     basePct: 156,
     compactPct: 144
   }

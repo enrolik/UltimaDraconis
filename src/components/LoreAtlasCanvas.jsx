@@ -136,6 +136,7 @@ export default function LoreAtlasCanvas({
   atlasEdgeColor = 'amber',
   atlasFloating = true,
   onUpdateAtlasStyle,
+  onUpdateLinkStyle,
   showToast,
   fullscreenInspector = null
 }) {
@@ -156,7 +157,7 @@ export default function LoreAtlasCanvas({
   const [clickLinkSourceId, setClickLinkSourceId] = useState('');
 
   const [bgPopoverOpen, setBgPopoverOpen] = useState(false);
-  const [edgePopoverOpen, setEdgePopoverOpen] = useState(false);
+  const [selectedEdgePopup, setSelectedEdgePopup] = useState(null);
   const [bgDraft, setBgDraft] = useState(null);
   const bgCommitTimerRef = useRef(null);
 
@@ -494,7 +495,7 @@ export default function LoreAtlasCanvas({
     e.stopPropagation();
     e.preventDefault();
     setBgPopoverOpen(false);
-    setEdgePopoverOpen(false);
+    setSelectedEdgePopup(null);
     setOpenShapeMenuNodeId('');
     setOpenIconMenuNodeId('');
     setClickLinkSourceId('');
@@ -519,7 +520,7 @@ export default function LoreAtlasCanvas({
   const handleNodePointerDown = (e, item) => {
     e.stopPropagation();
     setBgPopoverOpen(false);
-    setEdgePopoverOpen(false);
+    setSelectedEdgePopup(null);
 
     if (clickLinkSourceId && canActuallyEdit) {
       if (clickLinkSourceId === item.id) {
@@ -557,7 +558,7 @@ export default function LoreAtlasCanvas({
   const handleCanvasPointerDown = (e) => {
     if (e.button !== 0) return;
     setBgPopoverOpen(false);
-    setEdgePopoverOpen(false);
+    setSelectedEdgePopup(null);
     setActiveActionsNodeId('');
     setOpenShapeMenuNodeId('');
     setOpenIconMenuNodeId('');
@@ -852,16 +853,49 @@ export default function LoreAtlasCanvas({
               const resolvedColor = edge.edgeColor
                 ? resolveAtlasEdgeColor(edge.edgeColor)
                 : edgeColorObj;
+              const isSelectedEdge = selectedEdgePopup?.edgeId === edge.id;
+              const canEditEdge = Boolean(isDM && onUpdateLinkStyle);
+
+              const handleEdgeSelect = (e) => {
+                if (!canEditEdge) return;
+                e.stopPropagation();
+                e.preventDefault();
+                setBgPopoverOpen(false);
+                setOpenShapeMenuNodeId('');
+                setOpenIconMenuNodeId('');
+                const rect = containerRef.current?.getBoundingClientRect();
+                const localX = rect ? e.clientX - rect.left : 200;
+                const localY = rect ? e.clientY - rect.top : 200;
+                const containerW = rect?.width || 800;
+                const containerH = rect?.height || 600;
+                setSelectedEdgePopup((prev) =>
+                  prev?.edgeId === edge.id
+                    ? null
+                    : {
+                        edgeId: edge.id,
+                        a: edge.a,
+                        b: edge.b,
+                        x: localX,
+                        y: localY,
+                        containerW,
+                        containerH
+                      }
+                );
+              };
 
               return (
-                <g key={edge.id} style={{ opacity: edge.isDimmed ? 0.35 : 1 }}>
+                <g key={edge.id} style={{ opacity: edge.isDimmed && !isSelectedEdge ? 0.35 : 1 }}>
                   {/* Мягкое внешнее свечение линии */}
                   <path
                     d={edge.pathD}
                     fill="none"
-                    stroke={edge.isHighlighted ? resolvedColor.highlight : resolvedColor.glow}
-                    strokeWidth={edge.isHighlighted ? 7.5 : 4.8}
-                    strokeOpacity={edge.isHighlighted ? 0.38 : 0.18}
+                    stroke={
+                      isSelectedEdge || edge.isHighlighted
+                        ? resolvedColor.highlight
+                        : resolvedColor.glow
+                    }
+                    strokeWidth={isSelectedEdge ? 9 : edge.isHighlighted ? 7.5 : 4.8}
+                    strokeOpacity={isSelectedEdge ? 0.45 : edge.isHighlighted ? 0.38 : 0.18}
                     strokeDasharray={resolvedStyle.dashArray}
                     strokeLinecap="round"
                     vectorEffect="non-scaling-stroke"
@@ -870,14 +904,32 @@ export default function LoreAtlasCanvas({
                   <path
                     d={edge.pathD}
                     fill="none"
-                    stroke={edge.isHighlighted ? resolvedColor.highlight : resolvedColor.stroke}
-                    strokeWidth={edge.isHighlighted ? 3.5 : 2.3}
-                    strokeOpacity={edge.isHighlighted ? 0.98 : 0.82}
+                    stroke={
+                      isSelectedEdge || edge.isHighlighted
+                        ? resolvedColor.highlight
+                        : resolvedColor.stroke
+                    }
+                    strokeWidth={isSelectedEdge ? 4 : edge.isHighlighted ? 3.5 : 2.3}
+                    strokeOpacity={isSelectedEdge || edge.isHighlighted ? 0.98 : 0.82}
                     strokeDasharray={resolvedStyle.dashArray}
                     strokeLinecap="round"
                     vectorEffect="non-scaling-stroke"
-                    filter={edge.isHighlighted ? 'url(#atlas-line-glow)' : undefined}
+                    filter={isSelectedEdge || edge.isHighlighted ? 'url(#atlas-line-glow)' : undefined}
                   />
+                  {/* Широкая невидимая зона клика для удобного редактирования линии */}
+                  {canEditEdge && (
+                    <path
+                      d={edge.pathD}
+                      fill="none"
+                      stroke="transparent"
+                      strokeWidth={18}
+                      strokeLinecap="round"
+                      vectorEffect="non-scaling-stroke"
+                      style={{ pointerEvents: 'stroke' }}
+                      className="cursor-pointer"
+                      onPointerDown={handleEdgeSelect}
+                    />
+                  )}
                 </g>
               );
             })}
@@ -1533,7 +1585,7 @@ export default function LoreAtlasCanvas({
                   data-active={isEditMode ? 'true' : 'false'}
                   onClick={() => {
                     setBgPopoverOpen(false);
-                    setEdgePopoverOpen(false);
+                    setSelectedEdgePopup(null);
                     setOpenShapeMenuNodeId('');
                     setOpenIconMenuNodeId('');
                     if (isEditMode) {
@@ -1564,7 +1616,7 @@ export default function LoreAtlasCanvas({
                       <button
                         type="button"
                         onClick={() => {
-                          setEdgePopoverOpen(false);
+                          setSelectedEdgePopup(null);
                           setBgPopoverOpen((prev) => !prev);
                         }}
                         className={`p-1.5 rounded-lg transition-colors ${
@@ -1576,24 +1628,6 @@ export default function LoreAtlasCanvas({
                         aria-label="Загрузить и настроить фоновую картинку атласа"
                       >
                         <ImageIcon className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                    {onUpdateAtlasStyle && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBgPopoverOpen(false);
-                          setEdgePopoverOpen((prev) => !prev);
-                        }}
-                        className={`p-1.5 rounded-lg transition-colors ${
-                          edgePopoverOpen
-                            ? 'bg-amber-500/20 text-amber-300'
-                            : 'hover:bg-slate-800 text-amber-300'
-                        }`}
-                        title="Настроить линии связей (стиль и цвет)"
-                        aria-label="Настроить линии связей (стиль и цвет)"
-                      >
-                        <Spline className="w-3.5 h-3.5" />
                       </button>
                     )}
                     {onUpdateAtlasBg && (
@@ -1634,115 +1668,6 @@ export default function LoreAtlasCanvas({
             </>
           )}
 
-          {canActuallyEdit && onUpdateAtlasStyle && edgePopoverOpen && (
-            <div className="absolute left-0 bottom-full mb-14 w-72 sm:w-80 max-w-[calc(100vw-2rem)] bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 rounded-2xl p-3.5 shadow-2xl z-50 space-y-3">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-                <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-                  <Spline className="w-3.5 h-3.5" /> Отображение связей
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setEdgePopoverOpen(false)}
-                  className="text-slate-400 hover:text-white"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              <div className="space-y-1.5">
-                <span className="text-[11px] font-semibold text-slate-300 block">
-                  Вид линии
-                </span>
-                <div className="grid grid-cols-1 gap-1">
-                  {ATLAS_EDGE_STYLES.map((styleOpt) => {
-                    const active = edgeStyleObj.id === styleOpt.id;
-                    return (
-                      <button
-                        key={styleOpt.id}
-                        type="button"
-                        onClick={() =>
-                          onUpdateAtlasStyle({ edgeStyle: styleOpt.id })
-                        }
-                        className={`px-2.5 py-1.5 rounded-xl border flex items-center justify-between gap-3 text-xs font-semibold transition-all ${
-                          active
-                            ? 'bg-amber-500/20 border-amber-400 text-amber-200'
-                            : 'bg-slate-950/90 border-slate-800 text-slate-300 hover:border-slate-700'
-                        }`}
-                      >
-                        <span className="truncate">{styleOpt.label}</span>
-                        <svg
-                          viewBox="0 0 80 12"
-                          className="w-20 h-3 shrink-0"
-                          aria-hidden="true"
-                        >
-                          <line
-                            x1="2"
-                            y1="6"
-                            x2="78"
-                            y2="6"
-                            stroke={edgeColorObj.stroke}
-                            strokeWidth="2.5"
-                            strokeDasharray={styleOpt.dashArray}
-                            strokeLinecap="round"
-                          />
-                        </svg>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
-                <span className="text-[11px] font-semibold text-slate-300 block">
-                  Цвет связей
-                </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  {ATLAS_EDGE_COLORS.map((cOpt) => {
-                    const active = atlasEdgeColor === cOpt.id || (!atlasEdgeColor && cOpt.id === 'amber');
-                    return (
-                      <button
-                        key={cOpt.id}
-                        type="button"
-                        title={cOpt.label}
-                        onClick={() =>
-                          onUpdateAtlasStyle({ edgeColor: cOpt.id })
-                        }
-                        className={`w-6 h-6 rounded-full border-2 transition-transform ${
-                          active
-                            ? 'border-white scale-110 ring-2 ring-amber-400/50'
-                            : 'border-slate-700 hover:scale-105'
-                        }`}
-                        style={{ backgroundColor: cOpt.stroke }}
-                      />
-                    );
-                  })}
-                  <label
-                    title="Выбрать свой цвет"
-                    className={`w-6 h-6 rounded-full border-2 cursor-pointer flex items-center justify-center overflow-hidden transition-transform ${
-                      typeof atlasEdgeColor === 'string' && atlasEdgeColor.startsWith('#')
-                        ? 'border-white scale-110 ring-2 ring-amber-400/50'
-                        : 'border-slate-600 hover:scale-105'
-                    }`}
-                    style={{
-                      background:
-                        typeof atlasEdgeColor === 'string' && atlasEdgeColor.startsWith('#')
-                          ? atlasEdgeColor
-                          : 'conic-gradient(#fbbf24, #fb7185, #c084fc, #38bdf8, #34d399, #fbbf24)'
-                    }}
-                  >
-                    <input
-                      type="color"
-                      value={edgeColorObj.stroke}
-                      onChange={(e) =>
-                        onUpdateAtlasStyle({ edgeColor: e.target.value })
-                      }
-                      className="opacity-0 w-0 h-0 absolute"
-                    />
-                  </label>
-                </div>
-              </div>
-            </div>
-          )}
 
           {canActuallyEdit && onUpdateAtlasBg && bgPopoverOpen && (
             <div className="absolute left-0 bottom-full mb-14 w-72 sm:w-80 max-w-[calc(100vw-2rem)] bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 rounded-2xl p-3.5 shadow-2xl z-50 space-y-3">
@@ -1858,6 +1783,189 @@ export default function LoreAtlasCanvas({
             </div>
           )}
         </div>
+
+        {selectedEdgePopup && isDM && onUpdateLinkStyle && (() => {
+          const activeEdge = edges.find((e) => e.id === selectedEdgePopup.edgeId);
+          if (!activeEdge) return null;
+          const entryA = allEntries.find((e) => e.id === activeEdge.a);
+          const entryB = allEntries.find((e) => e.id === activeEdge.b);
+          const resolvedEdgeStyle = activeEdge.edgeStyle
+            ? ATLAS_EDGE_STYLES.find((s) => s.id === activeEdge.edgeStyle) || edgeStyleObj
+            : edgeStyleObj;
+          const resolvedEdgeColor = activeEdge.edgeColor
+            ? resolveAtlasEdgeColor(activeEdge.edgeColor)
+            : edgeColorObj;
+          const hasCustom = Boolean(activeEdge.edgeStyle || activeEdge.edgeColor);
+          const containerW = selectedEdgePopup.containerW || 800;
+          const containerH = selectedEdgePopup.containerH || 600;
+          const popupW = 288;
+          const popupH = 340;
+          const left = Math.max(12, Math.min(containerW - popupW - 12, selectedEdgePopup.x + 12));
+          const top = Math.max(12, Math.min(containerH - popupH - 12, selectedEdgePopup.y - 24));
+
+          return (
+            <div
+              data-atlas-overlay="true"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              style={{ left: `${left}px`, top: `${top}px`, width: `${popupW}px` }}
+              className="absolute max-w-[calc(100vw-2rem)] bg-[#14100d]/96 backdrop-blur-xl border border-amber-400/50 rounded-2xl p-3.5 shadow-[0_20px_50px_rgba(0,0,0,0.85)] z-50 space-y-3"
+            >
+              <div className="flex items-start justify-between gap-2 pb-2 border-b border-amber-500/20">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                    <Spline className="w-3.5 h-3.5 shrink-0" />
+                    <span>Вид линии</span>
+                  </div>
+                  <div className="text-[10px] text-slate-400 truncate mt-0.5">
+                    {entryA?.name || 'Запись'} ↔ {entryB?.name || 'Запись'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedEdgePopup(null)}
+                  className="text-slate-400 hover:text-white cursor-pointer shrink-0"
+                  aria-label="Закрыть"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onUpdateLinkStyle(activeEdge.a, activeEdge.b, null)}
+                  className={`px-2 py-1.5 rounded-lg border text-[10px] font-semibold transition-colors cursor-pointer ${
+                    !hasCustom
+                      ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
+                      : 'bg-slate-950/75 border-slate-800 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Общий стиль
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateLinkStyle(activeEdge.a, activeEdge.b, {
+                      edgeStyle: activeEdge.edgeStyle || 'dashed'
+                    })
+                  }
+                  className={`px-2 py-1.5 rounded-lg border text-[10px] font-semibold transition-colors cursor-pointer ${
+                    hasCustom
+                      ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
+                      : 'bg-slate-950/75 border-slate-800 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Свой стиль
+                </button>
+              </div>
+
+              <div className="space-y-1">
+                {ATLAS_EDGE_STYLES.map((styleOpt) => {
+                  const active = resolvedEdgeStyle.id === styleOpt.id;
+                  return (
+                    <button
+                      key={styleOpt.id}
+                      type="button"
+                      onClick={() =>
+                        onUpdateLinkStyle(activeEdge.a, activeEdge.b, { edgeStyle: styleOpt.id })
+                      }
+                      className={`w-full px-2.5 py-1.5 rounded-xl border flex items-center justify-between gap-2 text-[11px] font-semibold transition-all cursor-pointer ${
+                        active
+                          ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                          : 'bg-slate-950/85 border-slate-800 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <span className="truncate">{styleOpt.label}</span>
+                      <svg
+                        viewBox="0 0 80 12"
+                        className="w-16 h-3 shrink-0"
+                        aria-hidden="true"
+                      >
+                        <line
+                          x1="2"
+                          y1="6"
+                          x2="78"
+                          y2="6"
+                          stroke={resolvedEdgeColor.stroke}
+                          strokeWidth="2.5"
+                          strokeDasharray={styleOpt.dashArray}
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="space-y-1.5 pt-2 border-t border-slate-800/80">
+                <span className="text-[10.5px] font-semibold text-slate-300 block">
+                  Цвет линии
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateLinkStyle(activeEdge.a, activeEdge.b, { edgeColor: '' })
+                    }
+                    className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold transition-colors cursor-pointer ${
+                      !activeEdge.edgeColor
+                        ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
+                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    Общий
+                  </button>
+                  {ATLAS_EDGE_COLORS.map((cOpt) => {
+                    const active = activeEdge.edgeColor === cOpt.id;
+                    return (
+                      <button
+                        key={cOpt.id}
+                        type="button"
+                        title={cOpt.label}
+                        aria-label={cOpt.label}
+                        onClick={() =>
+                          onUpdateLinkStyle(activeEdge.a, activeEdge.b, { edgeColor: cOpt.id })
+                        }
+                        className={`w-5 h-5 rounded-full border-2 transition-transform cursor-pointer ${
+                          active
+                            ? 'border-white scale-110 ring-2 ring-amber-400/50'
+                            : 'border-slate-700 hover:scale-105'
+                        }`}
+                        style={{ backgroundColor: cOpt.stroke }}
+                      />
+                    );
+                  })}
+                  <label
+                    title="Выбрать свой цвет"
+                    className={`w-5 h-5 rounded-full border-2 cursor-pointer flex items-center justify-center overflow-hidden transition-transform relative ${
+                      typeof activeEdge.edgeColor === 'string' &&
+                      activeEdge.edgeColor.startsWith('#')
+                        ? 'border-white scale-110 ring-2 ring-amber-400/50'
+                        : 'border-slate-600 hover:scale-105'
+                    }`}
+                    style={{
+                      background:
+                        typeof activeEdge.edgeColor === 'string' &&
+                        activeEdge.edgeColor.startsWith('#')
+                          ? activeEdge.edgeColor
+                          : 'conic-gradient(#fbbf24, #fb7185, #c084fc, #38bdf8, #34d399, #fbbf24)'
+                    }}
+                  >
+                    <input
+                      type="color"
+                      value={resolvedEdgeColor.stroke}
+                      onChange={(e) =>
+                        onUpdateLinkStyle(activeEdge.a, activeEdge.b, { edgeColor: e.target.value })
+                      }
+                      className="opacity-0 w-0 h-0 absolute"
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {manualLinkState && (
           <div className="hidden sm:block absolute bottom-3 right-3 pointer-events-none text-[10px] z-20 px-2.5 py-1 rounded-lg border bg-slate-950/85 border-amber-500/40 text-amber-200">

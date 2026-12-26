@@ -41,35 +41,35 @@ import { useI18n } from '../i18n/useI18n.js';
 const CLASS_RESOURCE_BACKGROUNDS = [
   {
     keywords: ['второе дыхание'],
-    src: '/assets/aistudio/_______________d3a54926.jpeg'
+    src: '/assets/aistudio/_______________d3a54926.webp'
   },
   {
     keywords: ['ярость'],
-    src: '/assets/aistudio/_______4cdf84b1.jpeg'
+    src: '/assets/aistudio/_______4cdf84b1.webp'
   },
   {
     keywords: ['очки ки', 'очки ци', 'ки', 'ци'],
-    src: '/assets/aistudio/________5cb1646c.jpeg'
+    src: '/assets/aistudio/________5cb1646c.webp'
   },
   {
     keywords: ['всплеск действий'],
-    src: '/assets/aistudio/_________________5638b3b1.jpeg'
+    src: '/assets/aistudio/_________________5638b3b1.webp'
   },
   {
     keywords: ['бардовское вдохновение', 'вдохновение барда'],
-    src: '/assets/aistudio/_______________________f0cbf926.jpeg'
+    src: '/assets/aistudio/_______________________f0cbf926.webp'
   },
   {
     keywords: ['дикий облик'],
-    src: '/assets/aistudio/____________7e350271.jpeg'
+    src: '/assets/aistudio/____________7e350271.webp'
   },
   {
     keywords: ['божественный канал'],
-    src: '/assets/aistudio/___________________fe20553e.jpeg'
+    src: '/assets/aistudio/___________________fe20553e.webp'
   },
   {
     keywords: ['наложение рук'],
-    src: '/assets/aistudio/Gemini_Generated_Image_f3be6b11.jpeg'
+    src: '/assets/aistudio/Gemini_Generated_Image_f3be6b11.webp'
   }
 ];
 
@@ -451,6 +451,9 @@ export default function CharacterSheetTab({
     resetOn: 'short'
   });
   const [spellLevelFilter, setSpellLevelFilter] = useState('all');
+  const [spellSearchQuery, setSpellSearchQuery] = useState('');
+  const [spellSchoolFilter, setSpellSchoolFilter] = useState('all');
+  const [spellTagFilter, setSpellTagFilter] = useState('all');
   const [showAddSpell, setShowAddSpell] = useState(false);
 
   const [castingSpell, setCastingSpell] = useState(null);
@@ -799,6 +802,7 @@ export default function CharacterSheetTab({
   const [editingSpellId, setEditingSpellId] = useState(null);
   const [showAllSpellSlots, setShowAllSpellSlots] = useState(false);
   const [expandedSpellIds, setExpandedSpellIds] = useState({});
+  const [expandedFeatIds, setExpandedFeatIds] = useState({});
   const [spellViewMode, setSpellViewMode] = useState(() => {
     try {
       const saved = localStorage.getItem('ultima_draconis_spell_view_mode');
@@ -2576,7 +2580,7 @@ export default function CharacterSheetTab({
                         <HeaderBannerBackground
                           src={
                             activeChar.headerBgImage ||
-                            '/assets/aistudio/Gemini_Generated_Image_qrbxjpqrbxjpqrbx_bce7d92e.jpeg'
+                            '/assets/aistudio/Gemini_Generated_Image_qrbxjpqrbxjpqrbx_bce7d92e.webp'
                           }
                           x={headerBgDraft?.x ?? activeChar.headerBgX ?? 0}
                           y={headerBgDraft?.y ?? activeChar.headerBgY ?? 0}
@@ -2919,7 +2923,7 @@ export default function CharacterSheetTab({
         <HeaderBannerBackground
           src={
             activeChar.headerBgImage ||
-            '/assets/aistudio/Gemini_Generated_Image_qrbxjpqrbxjpqrbx_bce7d92e.jpeg'
+            '/assets/aistudio/Gemini_Generated_Image_qrbxjpqrbxjpqrbx_bce7d92e.webp'
           }
           x={headerBgDraft?.x ?? activeChar.headerBgX ?? 0}
           y={headerBgDraft?.y ?? activeChar.headerBgY ?? 0}
@@ -3712,6 +3716,75 @@ export default function CharacterSheetTab({
             </div>
           </div>
 
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            <div className="relative flex-1 min-w-0">
+              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={spellSearchQuery}
+                onChange={(e) => setSpellSearchQuery(e.target.value)}
+                placeholder={t('sheet.searchSpellsPlaceholder', 'Поиск заклинаний по названию или описанию...')}
+                className="w-full pl-8 pr-8 py-2 rounded-xl bg-slate-950/90 border border-slate-800 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-purple-400 transition-colors"
+              />
+              {spellSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSpellSearchQuery('')}
+                  aria-label={t('common.clearSearch', 'Очистить поиск')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0">
+              <FantasySelect
+                accent="purple"
+                value={spellSchoolFilter}
+                onChange={setSpellSchoolFilter}
+                title="Школа магии"
+                triggerClassName="py-2 rounded-xl min-w-[140px]"
+                options={[
+                  { value: 'all', label: 'Все школы' },
+                  ...SPELL_SCHOOLS.map((sc) => ({ value: sc, label: sc }))
+                ]}
+              />
+
+              <FantasySelect
+                accent="purple"
+                value={spellTagFilter}
+                onChange={setSpellTagFilter}
+                title="Фильтр свойств"
+                triggerClassName="py-2 rounded-xl min-w-[145px]"
+                align="right"
+                options={[
+                  { value: 'all', label: 'Все свойства' },
+                  { value: 'prepared', label: 'Подготовленные' },
+                  { value: 'concentration', label: 'Концентрация' },
+                  { value: 'ritual', label: 'Ритуал' }
+                ]}
+              />
+
+              {(spellSearchQuery.trim() || spellSchoolFilter !== 'all' || spellTagFilter !== 'all' || spellLevelFilter !== 'all') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSpellSearchQuery('');
+                    setSpellSchoolFilter('all');
+                    setSpellTagFilter('all');
+                    setSpellLevelFilter('all');
+                  }}
+                  title="Сбросить фильтры"
+                  className="px-2.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs text-slate-300 hover:text-white flex items-center gap-1 transition-colors cursor-pointer shrink-0"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span className="hidden md:inline">Сброс</span>
+                </button>
+              )}
+            </div>
+          </div>
+
           {showAddSpell && (
             <form
               ref={spellFormRef}
@@ -3882,10 +3955,33 @@ export default function CharacterSheetTab({
           )}
 
           {(() => {
+            const q = spellSearchQuery.trim().toLowerCase();
             const visibleSpells = spellsList
-              .filter(
-                (s) => spellLevelFilter === 'all' || Number(s.level) === Number(spellLevelFilter)
-              )
+              .filter((s) => {
+                if (spellLevelFilter !== 'all' && Number(s.level) !== Number(spellLevelFilter)) {
+                  return false;
+                }
+                if (spellSchoolFilter !== 'all' && String(s.school || '') !== spellSchoolFilter) {
+                  return false;
+                }
+                if (spellTagFilter === 'prepared' && !s.prepared && Number(s.level) !== 0) {
+                  return false;
+                }
+                if (spellTagFilter === 'concentration' && !s.concentration) {
+                  return false;
+                }
+                if (spellTagFilter === 'ritual' && !s.ritual) {
+                  return false;
+                }
+                if (q) {
+                  const hay = [s.name, s.school, s.description, s.components, s.damageType]
+                    .filter(Boolean)
+                    .join(' ')
+                    .toLowerCase();
+                  if (!hay.includes(q)) return false;
+                }
+                return true;
+              })
               .sort((a, b) => (Number(a.level) || 0) - (Number(b.level) || 0));
 
             if (visibleSpells.length === 0) {
@@ -4481,16 +4577,122 @@ export default function CharacterSheetTab({
             />
           </div>
 
-          <div className="ud-ornate ud-feats-panel bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 space-y-2.5">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-              <Award className="w-4 h-4" /> Черты
-            </h3>
+          <div className="ud-ornate ud-feats-panel bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                <Award className="w-4 h-4" /> Черты
+              </h3>
+              {Array.isArray(activeChar.featList) && activeChar.featList.length > 0 && (
+                <span className="text-[11px] font-mono text-amber-200/75">
+                  {activeChar.featList.length}
+                </span>
+              )}
+            </div>
+
+            {Array.isArray(activeChar.featList) && activeChar.featList.length > 0 && (
+              <div className="space-y-2">
+                {activeChar.featList.map((feat, fIdx) => {
+                  const featKey = String(feat?.id || `${feat?.name || 'feat'}_${fIdx}`);
+                  const isExpanded = Boolean(expandedFeatIds[featKey]);
+                  const hasPrereq = feat?.prerequisite && feat.prerequisite !== 'Нет' && feat.prerequisite !== '—';
+                  const benefits = Array.isArray(feat?.benefits) ? feat.benefits : [];
+                  return (
+                    <div
+                      key={featKey}
+                      className="rounded-xl border border-amber-400/25 bg-slate-950/55 overflow-hidden transition-colors hover:border-amber-400/45"
+                    >
+                      <div className="flex items-start justify-between gap-2 px-3 py-2.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedFeatIds((prev) => ({
+                              ...prev,
+                              [featKey]: !prev[featKey]
+                            }))
+                          }
+                          className="flex-1 min-w-0 text-left cursor-pointer space-y-0.5"
+                        >
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-bold text-amber-200 leading-snug">
+                              {feat.name}
+                            </span>
+                            {(feat.category || feat.source) && (
+                              <span className="text-[10.5px] text-slate-400">
+                                {[feat.category, feat.source].filter(Boolean).join(' · ')}
+                              </span>
+                            )}
+                          </div>
+                          {!isExpanded && feat.summary && (
+                            <p className="text-xs text-slate-300/85 line-clamp-2 leading-relaxed">
+                              {feat.summary}
+                            </p>
+                          )}
+                        </button>
+                        <div className="flex items-center gap-1 shrink-0 pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedFeatIds((prev) => ({
+                                ...prev,
+                                [featKey]: !prev[featKey]
+                              }))
+                            }
+                            className="p-1 rounded-lg text-slate-400 hover:text-amber-200 hover:bg-slate-800/70 transition-colors cursor-pointer"
+                            title={isExpanded ? 'Свернуть' : 'Развернуть'}
+                            aria-label={isExpanded ? 'Свернуть черту' : 'Развернуть черту'}
+                          >
+                            {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = activeChar.featList.filter((_, idx) => idx !== fIdx);
+                              onUpdateChar({ featList: next });
+                            }}
+                            className="p-1 rounded-lg text-slate-500 hover:text-rose-300 hover:bg-rose-950/40 transition-colors cursor-pointer"
+                            title="Удалить черту"
+                            aria-label={`Удалить черту ${feat.name}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {isExpanded && (
+                        <div className="px-3 pb-3 pt-1 border-t border-amber-500/15 space-y-2 text-xs text-slate-200/90 leading-relaxed">
+                          {hasPrereq && (
+                            <p className="text-[11px] text-rose-300/90">
+                              <span className="font-semibold">Требование:</span> {feat.prerequisite}
+                            </p>
+                          )}
+                          {feat.description && (
+                            <p className="text-slate-300/90">{feat.description}</p>
+                          )}
+                          {benefits.length > 0 && (
+                            <ul className="list-disc pl-4 space-y-1 text-slate-200/90">
+                              {benefits.map((b, bIdx) => (
+                                <li key={`${featKey}_b_${bIdx}`}>{b}</li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             <RichCharacterTextBlock
               key={`${activeChar.id}_feats`}
               value={activeChar.feats || ''}
               onChange={(val) => onUpdateChar({ feats: val })}
-              placeholder="Перечислите выбранные черты персонажа (Мастер больших двуручных, Бдительный, Боевой заклинатель...)"
-              minHeight={130}
+              placeholder={
+                Array.isArray(activeChar.featList) && activeChar.featList.length > 0
+                  ? 'Дополнительные заметки по чертам персонажа...'
+                  : 'Перечислите выбранные черты персонажа или добавьте их из раздела «Черты» в Компендиуме...'
+              }
+              minHeight={Array.isArray(activeChar.featList) && activeChar.featList.length > 0 ? 90 : 130}
               onRoll={onRoll}
               rollLabel="Черты"
             />
@@ -4622,6 +4824,70 @@ export default function CharacterSheetTab({
           );
         };
 
+        const renderAbilityOrnamentH = (key) => {
+          const patId = `ud_ab_pat_h_${key}`;
+          return (
+            <div
+              key={key}
+              aria-hidden="true"
+              className="w-full h-[11px] border-y border-amber-400/55 bg-amber-500/[0.04] select-none pointer-events-none overflow-hidden"
+            >
+              <svg className="w-full h-full block" aria-hidden="true">
+                <defs>
+                  <pattern id={patId} width="18" height="9" patternUnits="userSpaceOnUse">
+                    <path
+                      d="M0 4.5 L4.5 1.1 L9 4.5 L13.5 7.9 L18 4.5"
+                      fill="none"
+                      stroke="rgba(245,198,105,0.7)"
+                      strokeWidth="0.9"
+                    />
+                    <path
+                      d="M0 4.5 L4.5 7.9 L9 4.5 L13.5 1.1 L18 4.5"
+                      fill="none"
+                      stroke="rgba(245,198,105,0.45)"
+                      strokeWidth="0.85"
+                    />
+                    <circle cx="9" cy="4.5" r="0.95" fill="#fde68a" fillOpacity="0.85" />
+                    <circle cx="0" cy="4.5" r="0.7" fill="#f5c669" fillOpacity="0.6" />
+                    <circle cx="18" cy="4.5" r="0.7" fill="#f5c669" fillOpacity="0.6" />
+                  </pattern>
+                </defs>
+                <rect width="100%" height="100%" fill={`url(#${patId})`} />
+              </svg>
+            </div>
+          );
+        };
+
+        const renderVerticalSpineOrnament = () => (
+          <div
+            aria-hidden="true"
+            className="hidden sm:block absolute inset-y-0 left-1/2 -translate-x-1/2 w-[11px] border-x border-amber-400/55 bg-amber-500/[0.04] pointer-events-none select-none z-10 overflow-hidden"
+          >
+            <svg className="w-full h-full block" aria-hidden="true">
+              <defs>
+                <pattern id="ud_ab_pat_v" width="9" height="18" patternUnits="userSpaceOnUse">
+                  <path
+                    d="M4.5 0 L1.1 4.5 L4.5 9 L7.9 13.5 L4.5 18"
+                    fill="none"
+                    stroke="rgba(245,198,105,0.7)"
+                    strokeWidth="0.9"
+                  />
+                  <path
+                    d="M4.5 0 L7.9 4.5 L4.5 9 L1.1 13.5 L4.5 18"
+                    fill="none"
+                    stroke="rgba(245,198,105,0.45)"
+                    strokeWidth="0.85"
+                  />
+                  <circle cx="4.5" cy="9" r="0.95" fill="#fde68a" fillOpacity="0.85" />
+                  <circle cx="4.5" cy="0" r="0.7" fill="#f5c669" fillOpacity="0.6" />
+                  <circle cx="4.5" cy="18" r="0.7" fill="#f5c669" fillOpacity="0.6" />
+                </pattern>
+              </defs>
+              <rect width="100%" height="100%" fill="url(#ud_ab_pat_v)" />
+            </svg>
+          </div>
+        );
+
         return (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div
@@ -4629,23 +4895,35 @@ export default function CharacterSheetTab({
             className={`${isTwoColAbilities ? 'lg:col-span-6' : 'lg:col-span-5'} space-y-3.5`}
           >
             {isTwoColAbilities ? (
-              <div className="ud-ornate bg-slate-900/5 backdrop-blur-xl border border-amber-200/40 rounded-2xl overflow-hidden grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-amber-400/45">
-                <div className="divide-y divide-amber-400/45">
+              <div className="ud-ornate relative bg-slate-900/5 backdrop-blur-xl border border-amber-200/40 rounded-2xl overflow-hidden grid grid-cols-1 sm:grid-cols-2">
+                {renderVerticalSpineOrnament()}
+                <div className="flex flex-col sm:pr-[5.5px]">
                   {doubleColLeft
                     .map((key) => ABILITIES.find((ab) => ab.key === key))
                     .filter(Boolean)
-                    .map(renderCompactAbilityBlock)}
+                    .map((ab, idx) => (
+                      <div key={ab.key}>
+                        {idx > 0 && renderAbilityOrnamentH(`l_${ab.key}`)}
+                        {renderCompactAbilityBlock(ab)}
+                      </div>
+                    ))}
                 </div>
-                <div className="divide-y divide-amber-400/45">
+                <div className="flex flex-col sm:pl-[5.5px]">
+                  <div className="sm:hidden">{renderAbilityOrnamentH('mid_col')}</div>
                   {doubleColRight
                     .map((key) => ABILITIES.find((ab) => ab.key === key))
                     .filter(Boolean)
-                    .map(renderCompactAbilityBlock)}
+                    .map((ab, idx) => (
+                      <div key={ab.key}>
+                        {idx > 0 && renderAbilityOrnamentH(`r_${ab.key}`)}
+                        {renderCompactAbilityBlock(ab)}
+                      </div>
+                    ))}
                 </div>
               </div>
             ) : (
-            <div className="ud-ornate bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl divide-y divide-amber-200/20 overflow-hidden">
-              {ABILITIES.map((ab) => {
+            <div className="ud-ornate bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl overflow-hidden">
+              {ABILITIES.map((ab, abIdx) => {
                 const score = activeChar.stats?.[ab.key] ?? 10;
                 const mod = getModifier(score);
                 const isSaveProf = Boolean(activeChar.saveProfs?.[ab.key]);
@@ -4653,10 +4931,9 @@ export default function CharacterSheetTab({
                 const linkedSkills = SKILLS.filter((sk) => sk.ability === ab.key);
 
                 return (
-                  <div
-                    key={ab.key}
-                    className="p-3.5 flex gap-3.5"
-                  >
+                  <div key={ab.key}>
+                  {abIdx > 0 && renderAbilityOrnamentH(`s_${ab.key}`)}
+                  <div className="p-3.5 flex gap-3.5">
                     <div className="ud-ability-medallion w-24 shrink-0 bg-slate-950/90 border border-slate-800/90 rounded-xl p-2.5 flex flex-col items-center justify-center text-center">
                       <span className="ud-ability-label text-[10px] font-bold tracking-wider text-slate-400 uppercase">
                         {t(`ability.${ab.key}`, ab.label)}
@@ -4748,6 +5025,7 @@ export default function CharacterSheetTab({
                         </div>
                       ) : null}
                     </div>
+                  </div>
                   </div>
                 );
               })}

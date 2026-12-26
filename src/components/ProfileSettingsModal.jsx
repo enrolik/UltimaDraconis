@@ -15,7 +15,8 @@ import {
   SlidersHorizontal,
   ScrollText,
   Rows3,
-  Columns2
+  Columns2,
+  Feather
 } from 'lucide-react';
 import {
   SITE_LANGUAGES,
@@ -381,6 +382,55 @@ export default function ProfileSettingsModal({
                     {profile?.abilitiesLayout === 'double' && (
                       <Check className="w-4 h-4 text-teal-300 shrink-0" />
                     )}
+                  </button>
+                </div>
+              </section>
+
+              {/* Raven Chronicler toggle */}
+              <section className="space-y-2.5 pt-4 border-t border-amber-500/15">
+                <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl border border-amber-500/20 bg-slate-950/65">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-lg border border-amber-400/35 bg-amber-500/12 flex items-center justify-center text-amber-300 shrink-0 mt-0.5">
+                      <Feather className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-amber-100">
+                        {t('settings.ravenTitle', 'Ворон-летописец')}
+                      </div>
+                      <p className="text-[11px] text-slate-400 leading-snug mt-0.5">
+                        {t(
+                          'settings.ravenHint',
+                          'Редко выглядывает из угла с D&D-байками и реагирует на 1 и 20 (не появляется на боевом столе)'
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={profile?.ravenEnabled !== false}
+                    onClick={() => {
+                      const nextEnabled = profile?.ravenEnabled === false;
+                      onUpdateProfile?.({ ravenEnabled: nextEnabled });
+                      showToast?.(
+                        nextEnabled
+                          ? t('settings.ravenEnabledToast', 'Ворон-летописец вернулся на жёрдочку!')
+                          : t('settings.ravenDisabledToast', 'Ворон-летописец улетел отдыхать.')
+                      );
+                    }}
+                    className={`relative w-11 h-6 rounded-full border transition-colors shrink-0 cursor-pointer ${
+                      profile?.ravenEnabled !== false
+                        ? 'bg-amber-500/35 border-amber-400/75'
+                        : 'bg-slate-900 border-slate-700'
+                    }`}
+                  >
+                    <span
+                      className={`block w-4 h-4 rounded-full transition-transform ${
+                        profile?.ravenEnabled !== false
+                          ? 'translate-x-5.5 bg-amber-200 shadow-[0_0_8px_rgba(251,191,36,0.75)]'
+                          : 'translate-x-1 bg-slate-500'
+                      }`}
+                    />
                   </button>
                 </div>
               </section>

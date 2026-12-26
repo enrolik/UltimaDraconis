@@ -19,13 +19,20 @@ import {
   Filter,
   Wand2,
   LayoutGrid,
-  List
+  List,
+  BookOpen,
+  GraduationCap
 } from 'lucide-react';
 import BestiaryTab from './BestiaryTab.jsx';
 import GrimoireModal from './GrimoireModal.jsx';
 import CompendiumDetailModal from './CompendiumDetailModal.jsx';
+import CompendiumReferenceView from './CompendiumReferenceView.jsx';
 import { FantasySelect } from './FantasyControls.jsx';
 import { useI18n } from '../i18n/useI18n.js';
+import { getRaceArtwork, getRaceCardImage } from '../constants/raceArt.js';
+import { getClassArtwork } from '../constants/classArt.js';
+
+const RACES_PAGE_SIZE = 24;
 
 const COMPENDIUM_SECTIONS = [
   { id: 'classes', label: 'Классы', icon: Shield, addable: false },
@@ -37,7 +44,9 @@ const COMPENDIUM_SECTIONS = [
   { id: 'magic_items', label: 'Магические предметы', icon: Sparkles, addable: true },
   { id: 'gear', label: 'Снаряжение', icon: Package, addable: true },
   { id: 'armor', label: 'Доспехи', icon: Shield, addable: true },
-  { id: 'weapons', label: 'Оружие', icon: Sword, addable: true }
+  { id: 'weapons', label: 'Оружие', icon: Sword, addable: true },
+  { id: 'beginners', label: 'Новичкам', icon: GraduationCap, addable: false, variant: 'gold' },
+  { id: 'handbook', label: 'Справочник', icon: BookOpen, addable: false, variant: 'gold' }
 ];
 
 const STATIC_LOADERS = {
@@ -48,7 +57,9 @@ const STATIC_LOADERS = {
   magic_items: () => import('../data/compendium/magic_items.json'),
   gear: () => import('../data/compendium/gear.json'),
   armor: () => import('../data/compendium/armor.json'),
-  weapons: () => import('../data/compendium/weapons.json')
+  weapons: () => import('../data/compendium/weapons.json'),
+  beginners: () => import('../data/beginnersGuide.js'),
+  handbook: () => import('../data/rulesHandbook.js')
 };
 
 const SECTION_CACHE = new Map();
@@ -134,6 +145,35 @@ function getClassSourceGroup(item) {
   return { key: 'homebrew', order: 4, labelKey: 'compendium.classGroupHomebrew', fallback: 'Homebrew' };
 }
 
+function getRaceSourceGroup(item) {
+  const src = String(item?.source || '');
+  if (/^PHB/i.test(src)) {
+    return { key: 'phb', order: 0, labelKey: 'compendium.raceGroupPhb', fallback: 'Базовые расы · PHB / SRD' };
+  }
+  if (/VGM|MPMM|EEPC|MTF/i.test(src)) {
+    return { key: 'mpmm', order: 1, labelKey: 'compendium.raceGroupMpmm', fallback: 'Мультивселенная и монстры · MPMM / VGM / MTF' };
+  }
+  if (/VRGR/i.test(src)) {
+    return { key: 'vrgr', order: 2, labelKey: 'compendium.raceGroupVrgr', fallback: 'Линии происхождения · Van Richten’s Guide (VRGR)' };
+  }
+  if (/ERLW|E:RLW/i.test(src)) {
+    return { key: 'eberron', order: 3, labelKey: 'compendium.raceGroupEberron', fallback: 'Эберрон · Eberron (E:RLW)' };
+  }
+  if (/AAG|Spelljammer/i.test(src)) {
+    return { key: 'spelljammer', order: 4, labelKey: 'compendium.raceGroupSpelljammer', fallback: 'Спеллджаммер · Astral Adventurer’s Guide' };
+  }
+  if (/GGR|MOoT|MOT|SCC|DSotDQ|WBtW/i.test(src)) {
+    return { key: 'settings', order: 5, labelKey: 'compendium.raceGroupSettings', fallback: 'Миры и приключения · GGR / MOoT / SCC / WBtW / DSotDQ' };
+  }
+  return { key: 'other', order: 6, labelKey: 'compendium.raceGroupOther', fallback: 'Дополнительные источники' };
+}
+
+function getSourceGroupForSection(sectionId, item) {
+  if (sectionId === 'classes') return getClassSourceGroup(item);
+  if (sectionId === 'races') return getRaceSourceGroup(item);
+  return null;
+}
+
 export default function CompendiumTab({
   user,
   effectiveUid,
@@ -150,6 +190,9 @@ export default function CompendiumTab({
   onDeleteCustomSpell = null,
   knownSpellIds,
   knownSpellNames,
+  onAddFeat = null,
+  knownFeatIds = [],
+  knownFeatNames = [],
   onBackToCharacter,
   bestiaryPickMode = false,
   onPickMonsterForBattle = null,
@@ -176,6 +219,7 @@ export default function CompendiumTab({
   const [sourceFilter, setSourceFilter] = useState('all');
   const [detailItem, setDetailItem] = useState(null);
   const [recentlyAddedId, setRecentlyAddedId] = useState('');
+  const [racePageState, setRacePageState] = useState({ key: '', count: RACES_PAGE_SIZE });
   const addedTimerRef = useRef(null);
 
   const handleChangeViewMode = (mode) => {
@@ -201,7 +245,14 @@ export default function CompendiumTab({
 
     loader()
       .then((mod) => {
-        const rows = Array.isArray(mod?.default) ? mod.default : [];
+        const rows =
+          activeSection === 'beginners'
+            ? mod?.BEGINNERS_GUIDE_CATEGORIES || []
+            : activeSection === 'handbook'
+              ? mod?.HANDBOOK_CATEGORIES || []
+              : Array.isArray(mod?.default)
+                ? mod.default
+                : [];
         SECTION_CACHE.set(activeSection, rows);
         if (!cancelled) {
           setSectionDataMap((prev) => ({ ...prev, [activeSection]: rows }));
@@ -261,6 +312,19 @@ export default function CompendiumTab({
     [t]
   );
 
+  const raceSourceOptions = useMemo(() => {
+    const present = new Map();
+    for (const item of currentItems) {
+      const grp = getRaceSourceGroup(item);
+      if (!present.has(grp.key)) present.set(grp.key, grp);
+    }
+    const sorted = Array.from(present.values()).sort((a, b) => a.order - b.order);
+    return [
+      { value: 'all', label: t('compendium.allSources', 'Все источники') },
+      ...sorted.map((g) => ({ value: g.key, label: t(g.labelKey, g.fallback) }))
+    ];
+  }, [currentItems, t]);
+
   const categoryOptions = useMemo(() => {
     const set = new Set();
     for (const item of currentItems) {
@@ -284,6 +348,9 @@ export default function CompendiumTab({
         const core = isCoreClassSource(item.source);
         if (sourceFilter === 'core' && !core) return false;
         if (sourceFilter === 'extra' && core) return false;
+      }
+      if (activeSection === 'races' && sourceFilter !== 'all') {
+        if (getRaceSourceGroup(item).key !== sourceFilter) return false;
       }
       if (q) {
         const subclassText = Array.isArray(item.subclasses)
@@ -343,6 +410,12 @@ export default function CompendiumTab({
           (RARITY_ORDER[a.rarity] || 99) - (RARITY_ORDER[b.rarity] || 99) ||
           (a.name || '').localeCompare(b.name || '', 'ru')
       );
+    } else if (activeSection === 'races') {
+      list.sort(
+        (a, b) =>
+          getRaceSourceGroup(a).order - getRaceSourceGroup(b).order ||
+          (a.name || '').localeCompare(b.name || '', 'ru')
+      );
     }
     return list;
   }, [currentItems, searchQuery, categoryFilter, rarityFilter, sourceFilter, activeSection]);
@@ -351,11 +424,41 @@ export default function CompendiumTab({
     searchQuery.trim() ||
       categoryFilter !== 'all' ||
       (activeSection === 'magic_items' && rarityFilter !== 'all') ||
-      (activeSection === 'classes' && sourceFilter !== 'all')
+      ((activeSection === 'classes' || activeSection === 'races') && sourceFilter !== 'all')
   );
 
+  const raceFilterKey = `${activeSection}|${searchQuery.trim().toLowerCase()}|${categoryFilter}|${sourceFilter}`;
+  const isMimicSearch = /мимик|mimic/i.test(searchQuery.trim());
+  const visibleRaceCount =
+    racePageState.key === raceFilterKey ? racePageState.count : RACES_PAGE_SIZE;
+  const visibleItems =
+    activeSection === 'races' ? filteredItems.slice(0, visibleRaceCount) : filteredItems;
+  const remainingItemsCount = Math.max(0, filteredItems.length - visibleItems.length);
+
+  const isFeatKnown = (feat) => {
+    if (!feat) return false;
+    if (feat.id && knownFeatIds.includes(String(feat.id))) return true;
+    const norm = String(feat.name || '').trim().toLowerCase();
+    return Boolean(norm && knownFeatNames.includes(norm));
+  };
+
   const handleAddClick = (rawItem) => {
-    if (!onAddToBackpack || !rawItem) return;
+    if (!rawItem) return;
+    if (activeSection === 'feats') {
+      if (!onAddFeat) return;
+      if (!activeChar) {
+        showToast?.(t('compendium.selectCharFirstFeat', 'Выберите персонажа, чтобы добавить черту.'));
+        return;
+      }
+      const added = onAddFeat(rawItem);
+      if (added) {
+        setRecentlyAddedId(rawItem.id);
+        if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
+        addedTimerRef.current = setTimeout(() => setRecentlyAddedId(''), 1400);
+      }
+      return;
+    }
+    if (!onAddToBackpack) return;
     if (!activeChar) {
       showToast?.(t('compendium.selectCharFirst', 'Выберите персонажа, чтобы добавить предмет в рюкзак.'));
       return;
@@ -417,6 +520,7 @@ export default function CompendiumTab({
                 key={sec.id}
                 type="button"
                 data-active={active ? 'true' : 'false'}
+                data-variant={sec.variant || undefined}
                 onClick={() => handleSelectSection(sec.id)}
                 className="ud-compendium-tab cursor-pointer whitespace-nowrap"
               >
@@ -457,6 +561,35 @@ export default function CompendiumTab({
           characterClass={activeChar?.className || ''}
           onBackToCharacter={onBackToCharacter}
         />
+      ) : activeSection === 'beginners' || activeSection === 'handbook' ? (
+        isLoading ? (
+          <div className="ud-ornate rounded-2xl p-12 flex flex-col items-center justify-center gap-3 text-slate-400">
+            <div className="w-8 h-8 rounded-full border-2 border-amber-500/30 border-t-amber-400 animate-spin" />
+            <span className="text-xs tracking-wider uppercase text-amber-300/90">
+              {t('compendium.loadingSection', 'Загрузка раздела')} «{sectionLabel}»...
+            </span>
+          </div>
+        ) : loadError ? (
+          <div className="ud-ornate rounded-2xl p-10 text-center text-rose-300 text-sm">
+            {t('compendium.loadError', loadError)}
+          </div>
+        ) : (
+          <CompendiumReferenceView
+            key={activeSection}
+            mode={activeSection}
+            title={
+              activeSection === 'beginners'
+                ? t('compendium.beginners', 'Новичкам')
+                : t('compendium.handbook', 'Справочник')
+            }
+            subtitle={
+              activeSection === 'beginners'
+                ? 'Быстрый старт в D&D 5e: как играть, как работают характеристики, все основные формулы и ответы на частые вопросы.'
+                : 'Удобный справочник по ключевым правилам: движения и действия, окружение, урон, хиты/смерть/отдых, характеристики, происхождение, состояния и болезни.'
+            }
+            categories={currentItems}
+          />
+        )
       ) : (
         <div className="space-y-4">
           {/* Search & Section Filter Bar */}
@@ -525,7 +658,7 @@ export default function CompendiumTab({
             <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
               <div
                 className={`relative ${
-                  activeSection === 'magic_items' || activeSection === 'classes'
+                  activeSection === 'magic_items' || activeSection === 'classes' || activeSection === 'races'
                     ? 'md:col-span-6'
                     : 'md:col-span-8'
                 }`}
@@ -552,7 +685,7 @@ export default function CompendiumTab({
 
               <div
                 className={
-                  activeSection === 'magic_items' || activeSection === 'classes'
+                  activeSection === 'magic_items' || activeSection === 'classes' || activeSection === 'races'
                     ? 'md:col-span-3'
                     : 'md:col-span-4'
                 }
@@ -581,12 +714,12 @@ export default function CompendiumTab({
                 </div>
               )}
 
-              {activeSection === 'classes' && (
+              {(activeSection === 'classes' || activeSection === 'races') && (
                 <div className="md:col-span-3">
                   <FantasySelect
                     accent="gold"
                     value={sourceFilter}
-                    options={classSourceOptions}
+                    options={activeSection === 'classes' ? classSourceOptions : raceSourceOptions}
                     onChange={setSourceFilter}
                     triggerClassName="py-2 rounded-xl"
                     align="right"
@@ -610,29 +743,72 @@ export default function CompendiumTab({
               {t('compendium.loadError', loadError)}
             </div>
           ) : filteredItems.length === 0 ? (
-            <div className="ud-ornate rounded-2xl p-12 text-center space-y-2">
-              <Filter className="w-8 h-8 text-slate-600 mx-auto" />
-              <p className="text-sm font-bold text-slate-300">
-                {t('compendium.nothingFound', 'Ничего не найдено')}
-              </p>
-              <p className="text-xs text-slate-500">
-                {t('compendium.tryResetFilters', 'Попробуйте изменить запрос или сбросить фильтры.')}
-              </p>
-            </div>
+            isMimicSearch ? (
+              <div className="ud-ornate ud-mimic-bite rounded-2xl p-10 text-center space-y-3 max-w-lg mx-auto">
+                <div className="mx-auto w-20 h-16 flex items-center justify-center" aria-hidden="true">
+                  <svg viewBox="0 0 88 68" className="w-full h-full drop-shadow-[0_6px_14px_rgba(225,29,72,0.35)]">
+                    <path d="M10 34 C10 14, 24 8, 44 8 C64 8, 78 14, 78 34 Z" fill="#3a1c19" stroke="#d9a94e" strokeWidth="2.5" />
+                    <path d="M10 34 L78 34 L74 60 L14 60 Z" fill="#2c1514" stroke="#d9a94e" strokeWidth="2.5" />
+                    <path d="M16 34 L22 44 L28 34 L34 45 L40 34 L46 45 L52 34 L58 45 L64 34 L70 43 L74 34" fill="#fef3c7" stroke="#b91c1c" strokeWidth="1" />
+                    <ellipse cx="44" cy="39" rx="14" ry="5" fill="#e11d48" />
+                    <circle cx="31" cy="21" r="4" fill="#fbbf24" />
+                    <circle cx="57" cy="21" r="4" fill="#fbbf24" />
+                    <circle cx="31" cy="21" r="1.8" fill="#110a0d" />
+                    <circle cx="57" cy="21" r="1.8" fill="#110a0d" />
+                  </svg>
+                </div>
+                <p className="text-base font-bold text-rose-200">
+                  Ой! Это был мимик!
+                </p>
+                <p className="text-xs text-slate-300/90 leading-relaxed">
+                  Сундук клацнул зубами и проглотил все результаты в этом разделе. Поищи настоящего мимика в Бестиарии!
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleSelectSection('bestiary')}
+                  className="ud-btn-obsidian px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Skull className="w-3.5 h-3.5 text-rose-300" />
+                  <span>Заглянуть в Бестиарий</span>
+                </button>
+              </div>
+            ) : (
+              <div className="ud-ornate rounded-2xl p-12 text-center space-y-2">
+                <Filter className="w-8 h-8 text-slate-600 mx-auto" />
+                <p className="text-sm font-bold text-slate-300">
+                  {t('compendium.nothingFound', 'Ничего не найдено')}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {t('compendium.tryResetFilters', 'Попробуйте изменить запрос или сбросить фильтры.')}
+                </p>
+              </div>
+            )
           ) : viewMode === 'gallery' ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {filteredItems.map((item, idx) => {
-                const showAdd = canAddItemToBackpack(activeSection, item);
-                const justAdded = recentlyAddedId === item.id;
+            <div
+              className={
+                activeSection === 'races' || activeSection === 'backgrounds' || activeSection === 'classes'
+                  ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5'
+                  : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5'
+              }
+            >
+              {visibleItems.map((item, idx) => {
+                const isFeat = activeSection === 'feats';
+                const showAdd = isFeat ? Boolean(onAddFeat) : canAddItemToBackpack(activeSection, item);
+                const justAdded = isFeat ? (isFeatKnown(item) || recentlyAddedId === item.id) : recentlyAddedId === item.id;
                 const rarityTier = item.rarity ? RARITY_TIER_MAP[item.rarity] || 'common' : '';
                 const subclassCount = Array.isArray(item.subclasses) ? item.subclasses.length : 0;
-                const classGroup = activeSection === 'classes' ? getClassSourceGroup(item) : null;
+                const raceCardImg = activeSection === 'races' ? getRaceCardImage(item.id) : null;
+                const raceArtMeta = activeSection === 'races' ? getRaceArtwork(item.id) : null;
+                const classArtMeta = activeSection === 'classes' ? getClassArtwork(item.id) : null;
+                const cardImg = activeSection === 'races' ? raceCardImg : classArtMeta?.url || null;
+                const cardArtMeta = activeSection === 'races' ? raceArtMeta : classArtMeta;
+                const classGroup = getSourceGroupForSection(activeSection, item);
                 const prevClassGroup =
-                  activeSection === 'classes' && idx > 0
-                    ? getClassSourceGroup(filteredItems[idx - 1])
+                  classGroup && idx > 0
+                    ? getSourceGroupForSection(activeSection, visibleItems[idx - 1])
                     : null;
                 const showGroupDivider =
-                  activeSection === 'classes' && (!prevClassGroup || prevClassGroup.key !== classGroup.key);
+                  Boolean(classGroup) && (!prevClassGroup || prevClassGroup.key !== classGroup.key);
                 return (
                   <Fragment key={item.id}>
                     {showGroupDivider && (
@@ -666,9 +842,29 @@ export default function CompendiumTab({
                           setDetailItem(item);
                         }
                       }}
-                      className="ud-compendium-card group rounded-2xl p-4 flex flex-col justify-between gap-3 cursor-pointer transition-all"
+                      className={`ud-compendium-card group relative rounded-2xl flex flex-col justify-between gap-3 cursor-pointer transition-all ${
+                        cardImg ? 'overflow-hidden p-0' : 'p-4'
+                      } ${isMimicSearch && idx === 0 ? 'ud-mimic-bite' : ''}`}
                     >
-                    <div className="space-y-2">
+                    {isMimicSearch && idx === 0 && (
+                      <div className="px-2.5 py-1 rounded-lg bg-rose-950/90 border border-rose-400/60 text-[10.5px] font-bold text-rose-200 self-start">
+                        Ой! Это был мимик!
+                      </div>
+                    )}
+                    {cardImg && (
+                      <div className="relative h-44 w-full overflow-hidden bg-slate-950/80 border-b border-amber-500/20">
+                        <img
+                          src={cardImg}
+                          alt={cardArtMeta?.alt || item.name}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          style={{ objectPosition: cardArtMeta?.objectPosition || '50% 14%' }}
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/65 via-transparent to-transparent pointer-events-none" />
+                      </div>
+                    )}
+                    <div className={cardImg ? 'space-y-2 px-4 pt-1 flex-1' : 'space-y-2'}>
                       {/* Header */}
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -755,7 +951,11 @@ export default function CompendiumTab({
 
                     {/* Footer: cost/weight/subclasses + Add to Backpack */}
                     {(item.cost || item.weight !== undefined || showAdd || item.speed || subclassCount > 0) && (
-                      <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-800/70">
+                      <div
+                        className={`flex items-center justify-between gap-2 pt-2.5 border-t border-slate-800/70 ${
+                          cardImg ? 'px-4 pb-4' : ''
+                        }`}
+                      >
                         <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-mono text-slate-400 tabular-nums">
                           {item.cost && (
                             <span className="inline-flex items-center gap-1 text-amber-300/90">
@@ -787,7 +987,11 @@ export default function CompendiumTab({
                               handleAddClick(item);
                             }}
                             className="ud-add-backpack-btn px-2.5 py-1 text-[11px] font-bold flex items-center gap-1 shrink-0 transition-all cursor-pointer"
-                            title={t('compendium.addTooltip', 'Добавить предмет в рюкзак активного персонажа')}
+                            title={
+                              isFeat
+                                ? t('compendium.addFeatTooltip', 'Добавить черту в панель «Черты» активного персонажа')
+                                : t('compendium.addTooltip', 'Добавить предмет в рюкзак активного персонажа')
+                            }
                           >
                             {justAdded ? (
                               <>
@@ -797,7 +1001,11 @@ export default function CompendiumTab({
                             ) : (
                               <>
                                 <Plus className="w-3 h-3" />
-                                <span>{t('compendium.addToBackpack', 'В рюкзак')}</span>
+                                <span>
+                                  {isFeat
+                                    ? t('compendium.addToCharacter', 'Добавить персонажу')
+                                    : t('compendium.addToBackpack', 'В рюкзак')}
+                                </span>
                               </>
                             )}
                           </button>
@@ -835,7 +1043,7 @@ export default function CompendiumTab({
                     <div className="col-span-2">{t('compendium.colCategory', 'Категория')}</div>
                     <div className="col-span-3">{t('compendium.colPrerequisite', 'Требование')}</div>
                     <div className="col-span-3">{t('compendium.colSummary', 'Описание')}</div>
-                    <div className="col-span-1 text-right">{t('compendium.colInfo', 'Инфо')}</div>
+                    <div className="col-span-1 text-right">{t('compendium.colAddShort', 'Лист')}</div>
                   </>
                 ) : activeSection === 'backgrounds' ? (
                   <>
@@ -881,18 +1089,19 @@ export default function CompendiumTab({
               </div>
 
               <div className="divide-y divide-slate-800/70 ud-bestiary-list-body">
-                {filteredItems.map((item, idx) => {
-                  const showAdd = canAddItemToBackpack(activeSection, item);
-                  const justAdded = recentlyAddedId === item.id;
+                {visibleItems.map((item, idx) => {
+                  const isFeat = activeSection === 'feats';
+                  const showAdd = isFeat ? Boolean(onAddFeat) : canAddItemToBackpack(activeSection, item);
+                  const justAdded = isFeat ? (isFeatKnown(item) || recentlyAddedId === item.id) : recentlyAddedId === item.id;
                   const rarityTier = item.rarity ? RARITY_TIER_MAP[item.rarity] || 'common' : '';
                   const subclassCount = Array.isArray(item.subclasses) ? item.subclasses.length : 0;
-                  const classGroup = activeSection === 'classes' ? getClassSourceGroup(item) : null;
+                  const classGroup = getSourceGroupForSection(activeSection, item);
                   const prevClassGroup =
-                    activeSection === 'classes' && idx > 0
-                      ? getClassSourceGroup(filteredItems[idx - 1])
+                    classGroup && idx > 0
+                      ? getSourceGroupForSection(activeSection, visibleItems[idx - 1])
                       : null;
                   const showGroupDivider =
-                    activeSection === 'classes' && (!prevClassGroup || prevClassGroup.key !== classGroup.key);
+                    Boolean(classGroup) && (!prevClassGroup || prevClassGroup.key !== classGroup.key);
 
                   const actionCell = (
                     <div
@@ -905,14 +1114,25 @@ export default function CompendiumTab({
                           data-added={justAdded ? 'true' : 'false'}
                           onClick={() => handleAddClick(item)}
                           className="ud-add-backpack-btn px-2 py-1 text-[10.5px] font-bold flex items-center gap-1 shrink-0 transition-all cursor-pointer whitespace-nowrap"
-                          title={t('compendium.addTooltip', 'Добавить в рюкзак активного персонажа')}
+                          title={
+                            isFeat
+                              ? t('compendium.addFeatTooltip', 'Добавить черту в панель «Черты» активного персонажа')
+                              : t('compendium.addTooltip', 'Добавить в рюкзак активного персонажа')
+                          }
                         >
                           {justAdded ? (
-                            <Check className="w-3 h-3" />
+                            <>
+                              <Check className="w-3 h-3" />
+                              <span className="md:hidden">{t('compendium.added', 'Добавлено')}</span>
+                            </>
                           ) : (
                             <>
                               <Plus className="w-3 h-3" />
-                              <span className="md:hidden">{t('compendium.addToBackpack', 'В рюкзак')}</span>
+                              <span className="md:hidden">
+                                {isFeat
+                                  ? t('compendium.addToCharacter', 'Добавить персонажу')
+                                  : t('compendium.addToBackpack', 'В рюкзак')}
+                              </span>
                             </>
                           )}
                         </button>
@@ -955,13 +1175,29 @@ export default function CompendiumTab({
                       >
                       {activeSection === 'classes' ? (
                         <>
-                          <div className="md:col-span-3 min-w-0">
-                            <div className="font-bold text-sm text-amber-200 truncate">{item.name}</div>
-                            {subclassCount > 0 && (
-                              <div className="text-[10.5px] text-slate-500 truncate">
-                                {getSubclassPlural(subclassCount)} · {t('compendium.lvlRange', 'ур. 1–20')}
-                              </div>
-                            )}
+                          <div className="md:col-span-3 flex items-center gap-2.5 min-w-0">
+                            {(() => {
+                              const artMeta = getClassArtwork(item.id);
+                              if (!artMeta?.url) return null;
+                              return (
+                                <img
+                                  src={artMeta.url}
+                                  alt={artMeta.alt || item.name}
+                                  loading="lazy"
+                                  decoding="async"
+                                  className="w-9 h-9 rounded-lg object-cover border border-amber-500/25 shrink-0"
+                                  style={{ objectPosition: artMeta.objectPosition || '50% 14%' }}
+                                />
+                              );
+                            })()}
+                            <div className="min-w-0">
+                              <div className="font-bold text-sm text-amber-200 truncate">{item.name}</div>
+                              {subclassCount > 0 && (
+                                <div className="text-[10.5px] text-slate-500 truncate">
+                                  {getSubclassPlural(subclassCount)} · {t('compendium.lvlRange', 'ур. 1–20')}
+                                </div>
+                              )}
+                            </div>
                           </div>
                           <div className="md:col-span-2 min-w-0">
                             <span className="font-mono text-xs font-semibold text-amber-200/90">
@@ -977,10 +1213,27 @@ export default function CompendiumTab({
                         </>
                       ) : activeSection === 'races' ? (
                         <>
-                          <div className="md:col-span-3 min-w-0">
-                            <div className="font-bold text-sm text-amber-200 truncate">{item.name}</div>
-                            <div className="text-[11px] text-slate-400 md:hidden truncate">
-                              {[item.size, item.speed].filter(Boolean).join(' · ')}
+                          <div className="md:col-span-3 flex items-center gap-2.5 min-w-0">
+                            {(() => {
+                              const thumb = getRaceCardImage(item.id);
+                              const artMeta = getRaceArtwork(item.id);
+                              if (!thumb) return null;
+                              return (
+                                <img
+                                  src={thumb}
+                                  alt={artMeta?.alt || item.name}
+                                  loading="lazy"
+                                  decoding="async"
+                                  className="w-9 h-9 rounded-lg object-cover border border-amber-500/25 shrink-0"
+                                  style={{ objectPosition: artMeta?.objectPosition || '50% 16%' }}
+                                />
+                              );
+                            })()}
+                            <div className="min-w-0">
+                              <div className="font-bold text-sm text-amber-200 truncate">{item.name}</div>
+                              <div className="text-[11px] text-slate-400 md:hidden truncate">
+                                {[item.size, item.speed].filter(Boolean).join(' · ')}
+                              </div>
                             </div>
                           </div>
                           <div className="hidden md:block md:col-span-3 min-w-0 text-xs text-slate-300 truncate">
@@ -1151,6 +1404,29 @@ export default function CompendiumTab({
               </div>
             </div>
           )}
+
+          {activeSection === 'races' && filteredItems.length > 0 && (
+            <div className="pt-4 flex flex-col items-center gap-2.5">
+              <div className="text-[11px] text-slate-400">
+                Показано <strong className="text-slate-200">{visibleItems.length}</strong> из{' '}
+                <strong className="text-slate-200">{filteredItems.length}</strong>
+              </div>
+              {remainingItemsCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setRacePageState({
+                      key: raceFilterKey,
+                      count: visibleRaceCount + RACES_PAGE_SIZE
+                    })
+                  }
+                  className="ud-btn-obsidian px-5 py-2 text-xs font-bold cursor-pointer transition-colors"
+                >
+                  Показать ещё ({Math.min(RACES_PAGE_SIZE, remainingItemsCount)})
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -1159,8 +1435,18 @@ export default function CompendiumTab({
         item={detailItem}
         sectionId={activeSection}
         sectionLabel={sectionLabel}
-        canAdd={Boolean(detailItem && canAddItemToBackpack(activeSection, detailItem))}
-        justAdded={Boolean(detailItem && recentlyAddedId === detailItem.id)}
+        canAdd={Boolean(
+          detailItem &&
+            (activeSection === 'feats'
+              ? Boolean(onAddFeat)
+              : canAddItemToBackpack(activeSection, detailItem))
+        )}
+        justAdded={Boolean(
+          detailItem &&
+            (activeSection === 'feats'
+              ? isFeatKnown(detailItem) || recentlyAddedId === detailItem.id
+              : recentlyAddedId === detailItem.id)
+        )}
         onClose={() => setDetailItem(null)}
         onAddToBackpack={handleAddClick}
       />

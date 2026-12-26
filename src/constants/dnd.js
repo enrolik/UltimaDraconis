@@ -464,43 +464,43 @@ export const TOKEN_FRAMES = [
     id: 'clockwork_mech',
     label: 'Хронометр',
     description: 'Часы и шестерёнки',
-    image: '/assets/aistudio/1namo4ont5mf1_35033ea2.png'
+    image: '/assets/aistudio/1namo4ont5mf1_35033ea2.webp'
   },
   {
     id: 'ember_thorn',
     label: 'Огненный терн',
     description: 'Пылающие ветви',
-    image: '/assets/aistudio/sbt4fapnt5mf1_f4ff2ff1.png'
+    image: '/assets/aistudio/sbt4fapnt5mf1_f4ff2ff1.webp'
   },
   {
     id: 'forest_vine',
     label: 'Лесная ветвь',
     description: 'Живая листва и лоза',
-    image: '/assets/aistudio/5q3mj5ont5mf1_886ee883.png'
+    image: '/assets/aistudio/5q3mj5ont5mf1_886ee883.webp'
   },
   {
     id: 'celestial_crown',
     label: 'Небесная корона',
     description: 'Золотые и белые клинки',
-    image: '/assets/aistudio/jhdb66ont5mf1_30ccf8ce.png'
+    image: '/assets/aistudio/jhdb66ont5mf1_30ccf8ce.webp'
   },
   {
     id: 'arcane_crystal',
     label: 'Кристалл арканы',
     description: 'Аметист и лунный металл',
-    image: '/assets/aistudio/uv7jw4ont5mf1_459b5b86.png'
+    image: '/assets/aistudio/uv7jw4ont5mf1_459b5b86.webp'
   },
   {
     id: 'storm_wings',
     label: 'Крылья бури',
     description: 'Сталь и бирюзовые перья',
-    image: '/assets/aistudio/pdeqe6ont5mf1_d2149df1.png'
+    image: '/assets/aistudio/pdeqe6ont5mf1_d2149df1.webp'
   },
   {
     id: 'raven_feathers',
     label: 'Перья ворона',
     description: 'Золотой виток и чёрные перья',
-    image: '/assets/aistudio/fc8au4ont5mf1_1e93532b.png'
+    image: '/assets/aistudio/fc8au4ont5mf1_1e93532b.webp'
   },
   { id: 'crimson_thorns', label: 'Багровые шипы', description: 'Готические шипы и сталь' },
   { id: 'golden_crown', label: 'Золотой венец', description: 'Королевское золото' },

@@ -7,15 +7,12 @@ import {
   Image as ImageIcon, X, Shield, BookOpen, Edit3, Plus, Trash2,
   Upload, Scroll, Users, Compass, Search, Eye, EyeOff,
   Link2, LayoutGrid, Network, Star, ArrowRight, Maximize2, MapPin,
-  UserPlus, Check, Spline
+  UserPlus, Check
 } from 'lucide-react';
 import { db, appId } from '../firebase.js';
 import {
   ABILITIES,
-  ATLAS_NODE_SHAPES,
-  ATLAS_EDGE_STYLES,
-  ATLAS_EDGE_COLORS,
-  resolveAtlasEdgeColor
+  ATLAS_NODE_SHAPES
 } from '../constants/dnd.js';
 import {
   ATLAS_ARCHIVE_IMAGE_ICON_ID,
@@ -65,7 +62,6 @@ export default function LoreChronicleTab({
   const [editingEntry, setEditingEntry] = useState(null);
   const [quickLinkTargetId, setQuickLinkTargetId] = useState('');
   const [quickLinkLabel, setQuickLinkLabel] = useState('');
-  const [editingLinkStyleKey, setEditingLinkStyleKey] = useState('');
   const [modalLinkTargetId, setModalLinkTargetId] = useState('');
   const [modalLinkLabel, setModalLinkLabel] = useState('');
   const [partyRosterOpen, setPartyRosterOpen] = useState(false);
@@ -434,119 +430,6 @@ export default function LoreChronicleTab({
     }
   };
 
-  const renderLinkStyleEditor = (target, edgeStyle = '', edgeColor = '') => {
-    const hasCustom = Boolean(edgeStyle || edgeColor);
-    const resolvedStyleObj =
-      ATLAS_EDGE_STYLES.find((s) => s.id === edgeStyle) || ATLAS_EDGE_STYLES[0];
-    const previewColor = edgeColor ? resolveAtlasEdgeColor(edgeColor).stroke : '#fbbf24';
-
-    return (
-      <div className="mt-1.5 pt-2 border-t border-slate-800/80 space-y-2">
-        <div className="grid grid-cols-2 gap-1.5">
-          <button
-            type="button"
-            onClick={() => handleUpdateLinkStyle(selectedEntry.id, target.id, null)}
-            className={`px-2 py-1.5 rounded-lg border text-[10px] font-semibold transition-colors ${
-              !hasCustom
-                ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
-                : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Общие связи
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              handleUpdateLinkStyle(selectedEntry.id, target.id, {
-                edgeStyle: edgeStyle || 'dashed'
-              })
-            }
-            className={`px-2 py-1.5 rounded-lg border text-[10px] font-semibold transition-colors ${
-              hasCustom
-                ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
-                : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Только между ними
-          </button>
-        </div>
-
-        {hasCustom && (
-          <div className="space-y-1.5">
-            <div className="text-[10px] text-slate-400">Вид линии:</div>
-            <div className="grid grid-cols-1 gap-1">
-              {ATLAS_EDGE_STYLES.map((st) => {
-                const active = resolvedStyleObj.id === st.id;
-                return (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() =>
-                      handleUpdateLinkStyle(selectedEntry.id, target.id, { edgeStyle: st.id })
-                    }
-                    className={`flex items-center justify-between gap-2 px-2 py-1 rounded-lg border text-[10px] transition-colors ${
-                      active
-                        ? 'bg-amber-500/15 border-amber-400/60 text-amber-200'
-                        : 'bg-slate-950/60 border-slate-800/80 text-slate-300 hover:border-slate-700'
-                    }`}
-                  >
-                    <span className="truncate">{st.label}</span>
-                    <svg width="46" height="8" className="shrink-0 overflow-visible">
-                      <line
-                        x1="2"
-                        y1="4"
-                        x2="44"
-                        y2="4"
-                        stroke={previewColor}
-                        strokeWidth="2.2"
-                        strokeDasharray={st.dashArray}
-                        strokeLinecap="round"
-                      />
-                    </svg>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center gap-1.5 flex-wrap pt-1">
-              <span className="text-[10px] text-slate-400 mr-0.5">Цвет:</span>
-              <button
-                type="button"
-                onClick={() =>
-                  handleUpdateLinkStyle(selectedEntry.id, target.id, { edgeColor: '' })
-                }
-                className={`px-1.5 py-0.5 rounded border text-[9px] font-semibold transition-colors ${
-                  !edgeColor
-                    ? 'bg-slate-800 border-amber-400/60 text-amber-200'
-                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                Общий
-              </button>
-              {ATLAS_EDGE_COLORS.map((c) => {
-                const active = edgeColor === c.id;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    title={c.label}
-                    aria-label={c.label}
-                    onClick={() =>
-                      handleUpdateLinkStyle(selectedEntry.id, target.id, { edgeColor: c.id })
-                    }
-                    className={`w-4 h-4 rounded-full border transition-transform ${
-                      active ? 'scale-125 border-white' : 'border-slate-700 hover:scale-110'
-                    }`}
-                    style={{ backgroundColor: c.stroke }}
-                  />
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  };
 
   const handleToggleMainEntry = async (entry) => {
     if (!user || !activeWorld || !isDM || !entry) return;
@@ -1351,11 +1234,6 @@ export default function LoreChronicleTab({
                       target.atlasIcon,
                       target.category
                     );
-                    const { edgeStyle = '', edgeColor = '' } =
-                      selectedConnections.find((c) => c.target.id === target.id) || {};
-                    const styleKey = `panel_${selectedEntry.id}_${target.id}`;
-                    const isStyleOpen = editingLinkStyleKey === styleKey;
-                    const hasCustomLine = Boolean(edgeStyle || edgeColor);
                     return (
                       <div
                         key={target.id}
@@ -1390,46 +1268,21 @@ export default function LoreChronicleTab({
                                   {targetMeta.shortLabel}
                                 </span>
                                 {label && <span className="text-amber-300/90"> · {label}</span>}
-                                {hasCustomLine && (
-                                  <span className="text-amber-400/90"> · Своя линия</span>
-                                )}
                               </div>
                             </div>
                           </button>
 
                           {canModifyEntry && (
-                            <div className="flex items-center gap-0.5 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setEditingLinkStyleKey((prev) =>
-                                    prev === styleKey ? '' : styleKey
-                                  )
-                                }
-                                className={`p-1 rounded-md transition-colors ${
-                                  isStyleOpen || hasCustomLine
-                                    ? 'text-amber-300 bg-amber-500/15'
-                                    : 'text-slate-500 hover:text-amber-300'
-                                }`}
-                                title="Вид линии на атласе"
-                                aria-label="Вид линии на атласе"
-                              >
-                                <Spline className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveLinkBetween(selectedEntry.id, target.id)}
-                                className="p-1 text-slate-500 hover:text-rose-400 shrink-0"
-                                title="Убрать связь"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveLinkBetween(selectedEntry.id, target.id)}
+                              className="p-1 text-slate-500 hover:text-rose-400 shrink-0"
+                              title="Убрать связь"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
                           )}
                         </div>
-                        {canModifyEntry &&
-                          isStyleOpen &&
-                          renderLinkStyleEditor(target, edgeStyle, edgeColor)}
                       </div>
                     );
                   })}
@@ -2069,15 +1922,12 @@ export default function LoreChronicleTab({
 
                           {selectedConnections.length > 0 ? (
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                              {selectedConnections.map(({ target, label, edgeStyle = '', edgeColor = '' }) => {
+                              {selectedConnections.map(({ target, label }) => {
                                 const targetMeta = getLoreCategoryMeta(target.category);
                                 const TargetFallbackIcon = getAtlasEntryIconComponent(
                                   target.atlasIcon,
                                   target.category
                                 );
-                                const styleKey = `detail_${selectedEntry.id}_${target.id}`;
-                                const isStyleOpen = editingLinkStyleKey === styleKey;
-                                const hasCustomLine = Boolean(edgeStyle || edgeColor);
                                 return (
                                   <div
                                     key={target.id}
@@ -2110,46 +1960,21 @@ export default function LoreChronicleTab({
                                               {targetMeta.shortLabel}
                                             </span>
                                             {label && <span className="text-amber-300/90"> · {label}</span>}
-                                            {hasCustomLine && (
-                                              <span className="text-amber-400/90"> · Своя линия</span>
-                                            )}
                                           </div>
                                         </div>
                                       </button>
 
                                       {canModifyEntry && (
-                                        <div className="flex items-center gap-0.5 shrink-0">
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              setEditingLinkStyleKey((prev) =>
-                                                prev === styleKey ? '' : styleKey
-                                              )
-                                            }
-                                            className={`p-1 rounded-md transition-colors ${
-                                              isStyleOpen || hasCustomLine
-                                                ? 'text-amber-300 bg-amber-500/15'
-                                                : 'text-slate-500 hover:text-amber-300'
-                                            }`}
-                                            title="Вид линии на атласе"
-                                            aria-label="Вид линии на атласе"
-                                          >
-                                            <Spline className="w-3.5 h-3.5" />
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => handleRemoveLinkBetween(selectedEntry.id, target.id)}
-                                            className="p-1 text-slate-500 hover:text-rose-400 shrink-0"
-                                            title="Убрать связь"
-                                          >
-                                            <X className="w-3.5 h-3.5" />
-                                          </button>
-                                        </div>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleRemoveLinkBetween(selectedEntry.id, target.id)}
+                                          className="p-1 text-slate-500 hover:text-rose-400 shrink-0"
+                                          title="Убрать связь"
+                                        >
+                                          <X className="w-3.5 h-3.5" />
+                                        </button>
                                       )}
                                     </div>
-                                    {canModifyEntry &&
-                                      isStyleOpen &&
-                                      renderLinkStyleEditor(target, edgeStyle, edgeColor)}
                                   </div>
                                 );
                               })}
@@ -2268,6 +2093,7 @@ export default function LoreChronicleTab({
           atlasEdgeColor={activeWorld.atlasEdgeColor || 'amber'}
           atlasFloating={activeWorld.atlasFloating !== false}
           onUpdateAtlasStyle={handleUpdateAtlasBg}
+          onUpdateLinkStyle={handleUpdateLinkStyle}
           showToast={showToast}
           fullscreenInspector={atlasInspectorNode}
         />

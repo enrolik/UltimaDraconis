@@ -48,6 +48,8 @@ export default function ClassArtworkBackdrop({ artwork }) {
           <img
             src={artwork.url}
             alt=""
+            loading="lazy"
+            decoding="async"
             draggable={false}
             className="h-full w-full object-cover"
             style={{

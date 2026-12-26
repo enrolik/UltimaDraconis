@@ -24,6 +24,12 @@ import {
   normalizeBossEntranceConfig
 } from '../utils/bossEntrance.js';
 import { useI18n } from '../i18n/useI18n.js';
+import ClassArtworkBackdrop from './ClassArtworkBackdrop.jsx';
+import {
+  getBestiaryArtwork,
+  getBestiaryCardImage,
+  getBestiaryDetailImage
+} from '../constants/bestiaryArt.js';
 
 const EMPTY_SPELLCASTING = {
   enabled: false,
@@ -114,7 +120,7 @@ function getInitialViewMode() {
   }
 }
 
-const PAGE_SIZE = 48;
+const PAGE_SIZE = 24;
 
 const CREATURE_TYPE_VISUALS = {
   'Аберрация': { icon: Eye, color: 'text-purple-300/75', glow: 'radial-gradient(circle at 50% 42%, rgba(168,85,247,0.22), transparent 68%)' },
@@ -1125,14 +1131,31 @@ export default function BestiaryTab({
   // ======================== FULLSCREEN DETAIL STATBLOCK VIEW ========================
   if (selectedMonster && typeof document !== 'undefined') {
     const crTier = getCrTier(selectedMonster.cr);
+    const detailImg = getBestiaryDetailImage(selectedMonster);
+    const detailArt = getBestiaryArtwork(selectedMonster.id);
+    const monsterArtwork = detailImg
+      ? {
+          url: detailImg,
+          objectPosition: detailArt?.objectPosition || '50% 20%',
+          opacity: detailArt?.opacity ?? 1
+        }
+      : null;
+
     return createPortal(
       <div
-        className="ud-comp-fullscreen ud-bestiary-scope fixed inset-0 z-[9990] flex flex-col font-serif text-slate-100"
+        className="ud-comp-fullscreen ud-bestiary-scope fixed inset-0 z-[9990] flex flex-col font-serif text-slate-100 overflow-hidden"
         role="dialog"
         aria-modal="true"
         aria-label={selectedMonster.name}
       >
-        <header className="ud-comp-fullscreen-bar shrink-0 px-4 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        {/* Right-edge D&D sourcebook-style misted monster portrait */}
+        {monsterArtwork && <ClassArtworkBackdrop artwork={monsterArtwork} />}
+
+        <header
+          className={`relative z-10 shrink-0 px-4 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3 ${
+            monsterArtwork ? 'bg-transparent border-b border-transparent' : 'ud-comp-fullscreen-bar'
+          }`}
+        >
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -1209,23 +1232,21 @@ export default function BestiaryTab({
           </div>
         </header>
 
-        <main className="ud-homm-scroll flex-1 min-h-0 overflow-y-auto px-4 sm:px-8 py-6 sm:py-8">
-          <div className="max-w-6xl mx-auto space-y-8">
+        <main className="ud-homm-scroll relative z-10 flex-1 min-h-0 overflow-y-auto px-4 sm:px-8 py-6 sm:py-8">
+          <div
+            className={`max-w-6xl mx-auto space-y-8 ${
+              monsterArtwork ? 'lg:pr-[34%] xl:pr-[30%]' : ''
+            }`}
+          >
             {renderBattlePickBanner()}
 
-            {/* Hero Strip: Portrait + CR + unboxed core metrics */}
+            {/* Hero Strip: CR + unboxed core metrics (fallback icon only if no artwork) */}
             <div className="flex flex-col md:flex-row gap-6 items-start md:items-center">
-              <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl bg-slate-950 border border-amber-500/35 overflow-hidden flex items-center justify-center shrink-0 shadow-xl">
-                {selectedMonster.avatar ? (
-                  <img
-                    src={selectedMonster.avatar}
-                    alt={selectedMonster.name}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
+              {!monsterArtwork && (
+                <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl bg-slate-950 border border-amber-500/35 overflow-hidden flex items-center justify-center shrink-0 shadow-xl">
                   <Skull className="w-12 h-12 text-rose-500/45" />
-                )}
-              </div>
+                </div>
+              )}
 
               <div className="flex-1 min-w-0 space-y-4 w-full">
                 <div className="flex flex-wrap items-center gap-3">
@@ -1999,13 +2020,16 @@ export default function BestiaryTab({
       ) : viewMode === 'gallery' ? (
         /* ======================== GALLERY VIEW ======================== */
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {visibleMonsters.map((m) => {
+          {visibleMonsters.map((m, mIdx) => {
             const typeVisual = getCreatureTypeVisual(m.creatureType || m.type);
             const TypeIcon = typeVisual.icon;
             const crTier = getCrTier(m.cr);
             const hasLeg = Number(m.legendaryActionsMax) > 0;
             const spellCount = Array.isArray(m.spells) ? m.spells.length : 0;
             const actCount = Array.isArray(m.actions) ? m.actions.length : 0;
+            const isMimicHit =
+              /мимик|mimic/i.test(searchQuery.trim()) &&
+              (/мимик|mimic/i.test(String(m.name || '')) || mIdx === 0);
             return (
               <div
                 key={m.id}
@@ -2018,23 +2042,36 @@ export default function BestiaryTab({
                     setSelectedMonsterId(m.id);
                   }
                 }}
-                className="ud-bestiary-card group rounded-2xl overflow-hidden flex flex-col cursor-pointer transition-all"
+                className={`ud-bestiary-card group rounded-2xl overflow-hidden flex flex-col cursor-pointer transition-all ${
+                  isMimicHit ? 'ud-mimic-bite' : ''
+                }`}
               >
                 {/* Портретная шапка с градиентом и бейджами */}
                 <div
                   className="ud-bestiary-card-media relative h-44 w-full overflow-hidden flex items-center justify-center"
-                  style={!m.avatar ? { backgroundImage: typeVisual.glow } : undefined}
+                  style={!getBestiaryCardImage(m) ? { backgroundImage: typeVisual.glow } : undefined}
                 >
-                  {m.avatar ? (
-                    <img
-                      src={m.avatar}
-                      alt={m.name}
-                      loading="lazy"
-                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                    />
-                  ) : (
-                    <TypeIcon className={`w-14 h-14 ${typeVisual.color} transition-transform duration-300 group-hover:scale-110`} />
+                  {isMimicHit && (
+                    <span className="absolute bottom-2 left-1/2 -translate-x-1/2 z-10 px-2.5 py-0.5 rounded-full bg-rose-950/90 border border-rose-400/70 text-[10px] font-bold text-rose-100 whitespace-nowrap shadow-lg">
+                      Ой! Это был мимик!
+                    </span>
                   )}
+                  {(() => {
+                    const cardImg = getBestiaryCardImage(m);
+                    const artMeta = getBestiaryArtwork(m.id);
+                    return cardImg ? (
+                      <img
+                        src={cardImg}
+                        alt={m.name}
+                        loading="lazy"
+                        decoding="async"
+                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        style={{ objectPosition: artMeta?.objectPosition || '50% 20%' }}
+                      />
+                    ) : (
+                      <TypeIcon className={`w-14 h-14 ${typeVisual.color} transition-transform duration-300 group-hover:scale-110`} />
+                    );
+                  })()}
                   <div className="ud-bestiary-card-vignette absolute inset-0 pointer-events-none" />
 
                   {/* Верхний левый угол — маркеры особенностей */}
@@ -2200,13 +2237,24 @@ export default function BestiaryTab({
                   <div className="md:col-span-4 flex items-center gap-3 min-w-0">
                     <div
                       className="w-10 h-10 rounded-xl bg-slate-950 border border-slate-700 overflow-hidden flex items-center justify-center shrink-0"
-                      style={!m.avatar ? { backgroundImage: typeVisual.glow } : undefined}
+                      style={!getBestiaryCardImage(m) ? { backgroundImage: typeVisual.glow } : undefined}
                     >
-                      {m.avatar ? (
-                        <img src={m.avatar} alt={m.name} loading="lazy" className="w-full h-full object-cover" />
-                      ) : (
-                        <TypeIcon className={`w-5 h-5 ${typeVisual.color}`} />
-                      )}
+                      {(() => {
+                        const cardImg = getBestiaryCardImage(m);
+                        const artMeta = getBestiaryArtwork(m.id);
+                        return cardImg ? (
+                          <img
+                            src={cardImg}
+                            alt={m.name}
+                            loading="lazy"
+                            decoding="async"
+                            className="w-full h-full object-cover"
+                            style={{ objectPosition: artMeta?.objectPosition || '50% 20%' }}
+                          />
+                        ) : (
+                          <TypeIcon className={`w-5 h-5 ${typeVisual.color}`} />
+                        );
+                      })()}
                     </div>
                     <div className="min-w-0">
                       <div className="font-bold text-sm text-amber-200 truncate">{m.name}</div>

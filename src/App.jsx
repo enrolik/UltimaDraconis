@@ -46,6 +46,7 @@ import AuthGate, { AuthLoadingScreen } from './components/AuthGate.jsx';
 import DiceDrawer from './components/DiceDrawer.jsx';
 import ProfileSettingsModal from './components/ProfileSettingsModal.jsx';
 import ChangelogModal from './components/ChangelogModal.jsx';
+import RavenChronicler from './components/RavenChronicler.jsx';
 
 function lazyWithRetry(importer) {
   return lazy(async () => {
@@ -203,6 +204,26 @@ export default function App() {
   const [compendiumSection, setCompendiumSection] = useState('classes');
   const [bestiaryPickMode, setBestiaryPickMode] = useState(false);
   const [pendingBattleSpawns, setPendingBattleSpawns] = useState(null);
+  const [rollPulse, setRollPulse] = useState(null); // { id, kind: 'crit' | 'fumble' }
+  const [ravenRollReaction, setRavenRollReaction] = useState(null); // { id, kind: 'crit' | 'fumble' }
+  const rollPulseTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (rollPulseTimerRef.current) clearTimeout(rollPulseTimerRef.current);
+  }, []);
+
+  const fireRollEffect = (entry) => {
+    const kind = entry?.isCrit ? 'crit' : entry?.isFumble ? 'fumble' : null;
+    if (!kind) return;
+    const effectId = Date.now() + Math.random();
+    setRollPulse({ id: effectId, kind });
+    if (rollPulseTimerRef.current) clearTimeout(rollPulseTimerRef.current);
+    rollPulseTimerRef.current = setTimeout(() => {
+      setRollPulse(null);
+      rollPulseTimerRef.current = null;
+    }, 950);
+    setRavenRollReaction({ id: effectId, kind });
+  };
 
   const needsBaseBestiary =
     activeTab === 'battle' || (activeTab === 'compendium' && compendiumSection === 'bestiary');
@@ -1085,6 +1106,24 @@ export default function App() {
     return Array.from(names);
   }, [activeChar]);
 
+  const knownFeatIds = useMemo(() => {
+    const ids = new Set();
+    const list = Array.isArray(activeChar?.featList) ? activeChar.featList : [];
+    for (const f of list) {
+      if (f?.id) ids.add(String(f.id));
+    }
+    return Array.from(ids);
+  }, [activeChar]);
+
+  const knownFeatNames = useMemo(() => {
+    const names = new Set();
+    const list = Array.isArray(activeChar?.featList) ? activeChar.featList : [];
+    for (const f of list) {
+      if (f?.name) names.add(String(f.name).trim().toLowerCase());
+    }
+    return Array.from(names);
+  }, [activeChar]);
+
   const customGrimoireSpells = useMemo(() => {
     const list = Array.isArray(activeChar?.spells) ? activeChar.spells : [];
     return list
@@ -1259,6 +1298,40 @@ export default function App() {
     }
   };
 
+  const handleAddFeatFromCompendium = (rawFeat) => {
+    const targetChar = activeCharRef.current;
+    if (!targetChar) {
+      showToast('Выберите персонажа, чтобы добавить черту.');
+      return false;
+    }
+    if (!rawFeat?.name) return false;
+    const featList = Array.isArray(targetChar.featList) ? targetChar.featList : [];
+    const normName = String(rawFeat.name).trim().toLowerCase();
+    const exists = featList.some(
+      (f) =>
+        (f?.id && rawFeat.id && String(f.id) === String(rawFeat.id)) ||
+        (f?.name && String(f.name).trim().toLowerCase() === normName)
+    );
+    if (exists) {
+      showToast(`Черта «${rawFeat.name}» уже добавлена персонажу.`);
+      return false;
+    }
+
+    const created = {
+      id: rawFeat.id || `feat_${Date.now()}`,
+      name: rawFeat.name,
+      category: rawFeat.category || '',
+      source: rawFeat.source || '',
+      prerequisite: rawFeat.prerequisite || '',
+      summary: rawFeat.summary || '',
+      description: rawFeat.description || '',
+      benefits: Array.isArray(rawFeat.benefits) ? rawFeat.benefits : []
+    };
+    handleUpdateCharacter({ featList: [...featList, created] });
+    showToast(`Черта «${created.name}» добавлена в раздел «Черты»!`);
+    return true;
+  };
+
   const handleCreateCharacter = async () => {
     if (!user || !effectiveUid) return;
     if (characters.length >= 10) {
@@ -1361,6 +1434,7 @@ export default function App() {
     if (parsed) {
       setLocalRolls((prev) => [entry, ...prev].slice(0, 25));
       setRollFeedOpen(true);
+      fireRollEffect(entry);
     } else if (spellMeta) {
       showToast(`Сотворено заклинание: ${spellMeta.name}`);
     }
@@ -1409,6 +1483,7 @@ export default function App() {
 
       setLocalRolls((prev) => [entry, ...prev].slice(0, 25));
       setRollFeedOpen(true);
+      fireRollEffect(entry);
 
       if (user && roomCode && !isDmRoll) {
         try {
@@ -1462,6 +1537,7 @@ export default function App() {
 
     setLocalRolls((prev) => [entry, ...prev].slice(0, 25));
     setRollFeedOpen(true);
+    fireRollEffect(entry);
     if (!isCustomPool) {
       setQuickDiceCounts({});
     }
@@ -1699,6 +1775,9 @@ export default function App() {
                   onDeleteCustomSpell={handleDeleteCustomSpell}
                   knownSpellIds={knownGrimoireSpellIds}
                   knownSpellNames={knownGrimoireSpellNames}
+                  onAddFeat={handleAddFeatFromCompendium}
+                  knownFeatIds={knownFeatIds}
+                  knownFeatNames={knownFeatNames}
                   onBackToCharacter={() => setActiveTab('character')}
                   bestiaryPickMode={bestiaryPickMode}
                   onPickMonsterForBattle={handlePickMonsterForBattle}
@@ -1766,6 +1845,22 @@ export default function App() {
       <ChangelogModal
         isOpen={changelogOpen}
         onClose={() => setChangelogOpen(false)}
+      />
+
+      {rollPulse && (
+        <div
+          key={rollPulse.id}
+          aria-hidden="true"
+          className={`fixed inset-0 z-[9995] pointer-events-none ${
+            rollPulse.kind === 'crit' ? 'ud-roll-pulse-crit' : 'ud-roll-pulse-fumble'
+          }`}
+        />
+      )}
+
+      <RavenChronicler
+        enabled={profile?.ravenEnabled !== false}
+        suppressed={activeTab === 'battle'}
+        rollReaction={ravenRollReaction}
       />
 
       {toast && (

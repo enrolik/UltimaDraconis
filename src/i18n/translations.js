@@ -13,31 +13,31 @@ export const SITE_BACKGROUND_PRESETS = [
   },
   {
     id: 'dragon_citadel',
-    url: '/assets/aistudio/________________________________________2846a089.png',
+    url: '/assets/aistudio/________________________________________2846a089.webp',
     labelKey: 'settings.bgPresetCitadel',
     defaultLabel: 'Цитадель драконов'
   },
   {
     id: 'night_camp',
-    url: '/assets/aistudio/_________________________________878a02f8.png',
+    url: '/assets/aistudio/_________________________________878a02f8.webp',
     labelKey: 'settings.bgPresetCamp',
     defaultLabel: 'Ночной лагерь'
   },
   {
     id: 'dragon_tavern',
-    url: '/assets/aistudio/________________________________103263ba.png',
+    url: '/assets/aistudio/________________________________103263ba.webp',
     labelKey: 'settings.bgPresetTavern',
     defaultLabel: 'Таверна'
   },
   {
     id: 'mountain_pass',
-    url: '/assets/aistudio/__________________________________4d517f23.png',
+    url: '/assets/aistudio/__________________________________4d517f23.webp',
     labelKey: 'settings.bgPresetPass',
     defaultLabel: 'Горный перевал'
   },
   {
     id: 'blacksmith_forge',
-    url: '/assets/aistudio/__________________________________b66e6e15.png',
+    url: '/assets/aistudio/__________________________________b66e6e15.webp',
     labelKey: 'settings.bgPresetForge',
     defaultLabel: 'Кузница'
   }
@@ -119,6 +119,8 @@ export const TRANSLATIONS = {
     'compendium.gear': 'Снаряжение',
     'compendium.armor': 'Доспехи',
     'compendium.weapons': 'Оружие',
+    'compendium.beginners': 'Новичкам',
+    'compendium.handbook': 'Справочник',
     'compendium.viewGallery': 'Галерея',
     'compendium.viewList': 'Список',
     'compendium.allCategories': 'Все категории',
@@ -465,6 +467,8 @@ export const TRANSLATIONS = {
     'compendium.gear': 'Спорядження',
     'compendium.armor': 'Обладунки',
     'compendium.weapons': 'Зброя',
+    'compendium.beginners': 'Новачкам',
+    'compendium.handbook': 'Довідник',
     'compendium.viewGallery': 'Галерея',
     'compendium.viewList': 'Список',
     'compendium.allCategories': 'Усі категорії',
@@ -811,6 +815,8 @@ export const TRANSLATIONS = {
     'compendium.gear': 'Gear',
     'compendium.armor': 'Armor',
     'compendium.weapons': 'Weapons',
+    'compendium.beginners': 'Beginners',
+    'compendium.handbook': 'Handbook',
     'compendium.viewGallery': 'Gallery',
     'compendium.viewList': 'List',
     'compendium.allCategories': 'All categories',

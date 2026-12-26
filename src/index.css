@@ -7411,3 +7411,185 @@ html[data-ui-theme="fantasy"] .ud-settings-frames::-webkit-scrollbar {
   height: 0 !important;
   background: transparent !important;
 }
+
+/* ======================== ATMOSPHERIC ANIMATIONS & EASTER EGGS ======================== */
+
+/* Nat 20 golden shimmer & Nat 1 crimson vignette pulse */
+.ud-roll-pulse-crit {
+  background: radial-gradient(circle at 50% 45%, rgba(251, 191, 36, 0.14) 0%, rgba(245, 158, 11, 0.22) 48%, rgba(217, 119, 6, 0.08) 100%);
+  box-shadow: inset 0 0 90px rgba(251, 191, 36, 0.45);
+  animation: ud-crit-flash 0.9s ease-out forwards;
+}
+
+.ud-roll-pulse-fumble {
+  background: radial-gradient(circle at 50% 45%, rgba(190, 18, 60, 0.12) 0%, rgba(159, 18, 57, 0.24) 55%, rgba(76, 5, 25, 0.18) 100%);
+  box-shadow: inset 0 0 95px rgba(225, 29, 72, 0.42);
+  animation: ud-fumble-flash 0.78s ease-out forwards;
+}
+
+@keyframes ud-crit-flash {
+  0% {
+    opacity: 0;
+  }
+  16% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes ud-fumble-flash {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(-2px, 0, 0);
+  }
+  34% {
+    transform: translate3d(2px, 0, 0);
+  }
+  50% {
+    transform: translate3d(-1px, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Raven Chronicler animations */
+.ud-raven-bob {
+  transform-origin: 60px 128px;
+  animation: ud-raven-bob 3.6s ease-in-out infinite;
+}
+
+.ud-raven-head {
+  transform-origin: 58px 56px;
+  animation: ud-raven-tilt 5.4s ease-in-out infinite;
+}
+
+.ud-raven-wing {
+  transform-origin: 62px 72px;
+  animation: ud-raven-wing 4.2s ease-in-out infinite;
+}
+
+.ud-raven-beak {
+  transform-origin: 39px 50px;
+  animation: ud-raven-beak 2.6s ease-in-out infinite;
+}
+
+.ud-raven-eye {
+  transform-origin: 51px 40px;
+  animation: ud-raven-blink 4.8s ease-in-out infinite;
+}
+
+.ud-raven-bubble-in {
+  animation: ud-raven-bubble-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes ud-raven-bubble-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 7px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ud-raven-bob {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -3px, 0);
+  }
+}
+
+@keyframes ud-raven-tilt {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  35% {
+    transform: rotate(-5deg);
+  }
+  70% {
+    transform: rotate(3.5deg);
+  }
+}
+
+@keyframes ud-raven-wing {
+  0%, 82%, 100% {
+    transform: rotate(0deg);
+  }
+  88% {
+    transform: rotate(-7deg);
+  }
+  94% {
+    transform: rotate(2deg);
+  }
+}
+
+@keyframes ud-raven-beak {
+  0%, 14%, 28%, 100% {
+    transform: rotate(0deg);
+  }
+  7%, 21% {
+    transform: rotate(-11deg);
+  }
+}
+
+@keyframes ud-raven-blink {
+  0%, 44%, 49%, 100% {
+    transform: scaleY(1);
+  }
+  46.5% {
+    transform: scaleY(0.12);
+  }
+}
+
+/* Mimic search easter egg bite/jump animation */
+.ud-mimic-bite {
+  animation: ud-mimic-bite 0.85s cubic-bezier(0.22, 1, 0.36, 1) 2;
+  border-color: rgba(251, 113, 133, 0.72) !important;
+  box-shadow: 0 0 22px rgba(225, 29, 72, 0.28) !important;
+}
+
+@keyframes ud-mimic-bite {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  18% {
+    transform: translate3d(0, -10px, 0) rotate(-3.5deg) scale(1.04);
+  }
+  32% {
+    transform: translate3d(3px, 2px, 0) rotate(3deg) scale(0.98, 1.04);
+  }
+  46% {
+    transform: translate3d(-3px, -6px, 0) rotate(-2.5deg) scale(1.03, 0.97);
+  }
+  62% {
+    transform: translate3d(2px, 1px, 0) rotate(1.5deg) scale(0.99, 1.02);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ud-roll-pulse-crit,
+  .ud-roll-pulse-fumble,
+  .ud-raven-bob,
+  .ud-raven-head,
+  .ud-raven-wing,
+  .ud-raven-beak,
+  .ud-raven-eye,
+  .ud-raven-bubble-in,
+  .ud-mimic-bite {
+    animation: none !important;
+  }
+}

@@ -29,6 +29,7 @@ import {
 import { useI18n } from '../i18n/useI18n.js';
 import ClassArtworkBackdrop from './ClassArtworkBackdrop.jsx';
 import { getClassArtwork } from '../constants/classArt.js';
+import { getRaceArtwork } from '../constants/raceArt.js';
 
 const RARITY_TIER_MAP = {
   Обычный: 'common',
@@ -56,6 +57,45 @@ function renderSlotCircleHeaders(slotCircles) {
       {i + 1}
     </th>
   ));
+}
+
+function splitTopLevelFeatures(rawText) {
+  const str = String(rawText || '').trim();
+  if (!str || str === '—' || str === '-') return [];
+  const parts = [];
+  let current = '';
+  let depth = 0;
+  for (let i = 0; i < str.length; i += 1) {
+    const ch = str[i];
+    if (ch === '(') depth += 1;
+    else if (ch === ')') depth = Math.max(0, depth - 1);
+    if (ch === ',' && depth === 0) {
+      const cleaned = current.trim();
+      if (cleaned) parts.push(cleaned);
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  const tail = current.trim();
+  if (tail) parts.push(tail);
+  return parts;
+}
+
+function normalizeFeatureLabel(str) {
+  return String(str || '')
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/(^|\s)(уровень|уровня|ур\.?|круг|круга|улучшение|способность)(?=$|\s)/g, ' ')
+    .replace(/[^a-zа-яё0-9]+/gi, ' ')
+    .trim();
+}
+
+function isSubclassPlaceholderFeature(label) {
+  const s = String(label || '').trim().toLowerCase();
+  return /^(умение\s+(пути|коллегии|домена|школы|круга|ордена|клятвы|священной\s+клятвы|архетипа|воинского\s+архетипа|покровителя|происхождения|традиции|магической\s+традиции|ремесла|конклава|специализации|подкласса|охоты|академии|академической\s+дисциплины|бойцовского\s+клуба|военной\s+академии|поля\s+исследований|спиритизма|эзотерического\s+ордена|дисциплины)|первобытный\s+путь|коллегия\s+бардов|божественный\s+домен|круг\s+друидов|воинский\s+архетип|монашеская\s+традиция|священная\s+клятва|архетип\s+следопыта|архетип\s+плута|происхождение\s+чародея|потусторонний\s+покровитель|магическая\s+традиция|школа\s+тяжёлых\s+ударов)(?=$|[\s,(.:;–—-])/i.test(
+    s
+  );
 }
 
 export default function CompendiumDetailModal({
@@ -100,6 +140,29 @@ export default function CompendiumDetailModal({
     setExpandedSubclassesState({ itemId: item?.id ?? null, keys });
   };
 
+  const [tableSubclassState, setTableSubclassState] = useState({ itemId: null, idx: -1 });
+  const selectedTableSubclassIdx =
+    tableSubclassState.itemId === item?.id ? tableSubclassState.idx : -1;
+  const setSelectedTableSubclassIdx = (idx) =>
+    setTableSubclassState({ itemId: item?.id ?? null, idx });
+
+  const [tableSubclassMenuOpen, setTableSubclassMenuOpen] = useState(false);
+  const [highlightedAnchorKey, setHighlightedAnchorKey] = useState('');
+
+  const jumpToAnchor = (anchorId) => {
+    if (!anchorId) return;
+    setHighlightedAnchorKey(anchorId);
+    setTimeout(() => {
+      const el = document.getElementById(anchorId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 60);
+    setTimeout(() => {
+      setHighlightedAnchorKey((prev) => (prev === anchorId ? '' : prev));
+    }, 2400);
+  };
+
   useEffect(() => {
     if (!item || typeof document === 'undefined') return undefined;
     const prevOverflow = document.body.style.overflow;
@@ -119,7 +182,11 @@ export default function CompendiumDetailModal({
   if (!item || typeof document === 'undefined') return null;
 
   const isClass = sectionId === 'classes' && Array.isArray(item.progression);
-  const classArtwork = isClass ? getClassArtwork(item.id) : null;
+  const classArtwork = isClass
+    ? getClassArtwork(item.id)
+    : sectionId === 'races'
+    ? getRaceArtwork(item.id)
+    : null;
   const rarityTier = item.rarity ? RARITY_TIER_MAP[item.rarity] || 'common' : '';
   const extraColumns = Array.isArray(item.extraColumns) ? item.extraColumns : [];
   const slotCircles = Number(item.slotCircles) || 0;
@@ -267,13 +334,21 @@ export default function CompendiumDetailModal({
               {justAdded ? (
                 <>
                   <Check className="w-4 h-4" />
-                  <span className="hidden sm:inline">{t('compendium.addedToBackpack', 'Добавлено в рюкзак')}</span>
+                  <span className="hidden sm:inline">
+                    {sectionId === 'feats'
+                      ? t('compendium.addedFeat', 'Добавлено персонажу')
+                      : t('compendium.addedToBackpack', 'Добавлено в рюкзак')}
+                  </span>
                   <span className="sm:hidden">{t('common.done', 'Готово')}</span>
                 </>
               ) : (
                 <>
                   <Plus className="w-4 h-4" />
-                  <span className="hidden sm:inline">{t('compendium.toBackpack', 'В рюкзак')}</span>
+                  <span className="hidden sm:inline">
+                    {sectionId === 'feats'
+                      ? t('compendium.addToCharacter', 'Добавить персонажу')
+                      : t('compendium.toBackpack', 'В рюкзак')}
+                  </span>
                   <span className="sm:hidden">{t('common.add', 'Добавить')}</span>
                 </>
               )}
@@ -579,110 +654,309 @@ export default function CompendiumDetailModal({
                   </div>
 
                   <div>
-                    {detailedFeatures.map((feat, idx) => (
-                      <article key={`${feat.name}_${idx}`}>
-                        {idx > 0 && (
-                          <div
-                            aria-hidden="true"
-                            className="h-px w-full bg-gradient-to-r from-transparent via-amber-500/35 to-transparent"
-                          />
-                        )}
-                        <div className="py-5 space-y-2">
-                          <div className="flex flex-wrap items-baseline gap-2.5">
-                            <span className="font-mono text-xs font-bold text-amber-300/95 tabular-nums">
-                              {feat.level} ур.
-                            </span>
-                            <span aria-hidden="true" className="text-amber-500/40">·</span>
-                            <h4 className="text-base sm:text-lg font-bold text-amber-100">
-                              {feat.name}
-                            </h4>
+                    {detailedFeatures.map((feat, idx) => {
+                      const anchorId = `ud_class_feat_${item.id}_${idx}`;
+                      const isHighlighted = highlightedAnchorKey === anchorId;
+                      return (
+                        <article
+                          key={`${feat.name}_${idx}`}
+                          id={anchorId}
+                          className={`rounded-xl transition-all duration-500 ${
+                            isHighlighted
+                              ? 'bg-amber-500/12 ring-1 ring-amber-400/55 px-3 -mx-3 shadow-[0_0_24px_rgba(245,158,11,0.16)]'
+                              : ''
+                          }`}
+                        >
+                          {idx > 0 && (
+                            <div
+                              aria-hidden="true"
+                              className="h-px w-full bg-gradient-to-r from-transparent via-amber-500/35 to-transparent"
+                            />
+                          )}
+                          <div className="py-5 space-y-2">
+                            <div className="flex flex-wrap items-baseline gap-2.5">
+                              <span className="font-mono text-xs font-bold text-amber-300/95 tabular-nums">
+                                {feat.level} ур.
+                              </span>
+                              <span aria-hidden="true" className="text-amber-500/40">·</span>
+                              <h4 className="text-base sm:text-lg font-bold text-amber-100">
+                                {feat.name}
+                              </h4>
+                            </div>
+                            <p className="text-sm sm:text-[15px] text-slate-300 leading-relaxed whitespace-pre-line max-w-4xl">
+                              {feat.desc}
+                            </p>
                           </div>
-                          <p className="text-sm sm:text-[15px] text-slate-300 leading-relaxed whitespace-pre-line max-w-4xl">
-                            {feat.desc}
-                          </p>
-                        </div>
-                      </article>
-                    ))}
+                        </article>
+                      );
+                    })}
                   </div>
                 </div>
               )}
 
-              {classTab === 'table' && (
-                <div className="space-y-4">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h3 className="text-lg font-bold text-amber-300">
-                      Развитие класса с 1 по 20 уровень
-                    </h3>
-                    {slotCircles > 0 && (
-                      <span className="text-xs text-purple-300">
-                        Колонки 1–{slotCircles} показывают число ячеек заклинаний по кругам
-                      </span>
-                    )}
-                  </div>
+              {classTab === 'table' && (() => {
+                const selectableSubclasses = subclasses
+                  .map((sc, idx) => ({ sc, idx }))
+                  .filter(
+                    ({ sc }) =>
+                      sc &&
+                      typeof sc === 'object' &&
+                      Array.isArray(sc.features) &&
+                      sc.features.length > 0
+                  );
+                const selectedTableSubclassEntry =
+                  selectedTableSubclassIdx >= 0
+                    ? selectableSubclasses.find((e) => e.idx === selectedTableSubclassIdx) || null
+                    : null;
 
-                  <div className="ud-comp-table-wrap overflow-x-auto">
-                    <table className="ud-comp-table w-full text-left border-collapse text-xs sm:text-[13px]">
-                      <thead>
-                        <tr>
-                          <th className="ud-comp-sticky-col px-3 py-2.5 text-center font-mono whitespace-nowrap">
-                            Ур.
-                          </th>
-                          <th className="px-3 py-2.5 text-center font-mono whitespace-nowrap">
-                            БМ
-                          </th>
-                          {extraColumns.map((col) => (
-                            <th
-                              key={col.key}
-                              className="px-3 py-2.5 text-center font-mono whitespace-nowrap"
-                            >
-                              {col.label}
-                            </th>
-                          ))}
-                          <th className="px-3 py-2.5 min-w-[260px]">Умения уровня</th>
-                          {renderSlotCircleHeaders(slotCircles)}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {item.progression.map((row) => (
-                          <tr key={row.level}>
-                            <td className="ud-comp-sticky-col px-3 py-2 text-center font-mono font-bold text-amber-300 tabular-nums">
-                              {row.level}
-                            </td>
-                            <td className="px-3 py-2 text-center font-mono text-sky-200 tabular-nums whitespace-nowrap">
-                              {row.pb}
-                            </td>
-                            {extraColumns.map((col) => (
-                              <td
-                                key={col.key}
-                                className="px-3 py-2 text-center font-mono text-amber-100 tabular-nums whitespace-nowrap"
+                const findDetailedFeatureIndex = (label, level) => {
+                  if (detailedFeatures.length === 0) return -1;
+                  const normLabel = normalizeFeatureLabel(label);
+                  const rawLower = String(label || '').trim().toLowerCase();
+                  let match = detailedFeatures.findIndex(
+                    (f) => String(f?.name || '').trim().toLowerCase() === rawLower
+                  );
+                  if (match !== -1) return match;
+                  if (normLabel.length >= 3) {
+                    match = detailedFeatures.findIndex((f) => {
+                      const fn = normalizeFeatureLabel(f?.name);
+                      return fn && (fn === normLabel || fn.includes(normLabel) || normLabel.includes(fn));
+                    });
+                    if (match !== -1) return match;
+                  }
+                  const sameLevelIdx = detailedFeatures.findIndex(
+                    (f) => Number(f?.level) === Number(level)
+                  );
+                  return sameLevelIdx;
+                };
+
+                const handleJumpToClassFeature = (label, level) => {
+                  const featIdx = findDetailedFeatureIndex(label, level);
+                  setClassTab('features');
+                  if (featIdx !== -1) {
+                    jumpToAnchor(`ud_class_feat_${item.id}_${featIdx}`);
+                  }
+                };
+
+                const handleJumpToSubclassFeature = (scEntry, sf, sfIdx) => {
+                  const scKey = `${scEntry.sc.name || 'sc'}_${scEntry.idx}`;
+                  setSubclassOrigin('all');
+                  setSubclassSearch('');
+                  setExpandedSubclassesState((prev) => {
+                    const cur = prev.itemId === item?.id ? prev.keys : [];
+                    return {
+                      itemId: item?.id ?? null,
+                      keys: cur.includes(scKey) ? cur : [...cur, scKey]
+                    };
+                  });
+                  setClassTab('subclasses');
+                  jumpToAnchor(`ud_sc_feat_${item.id}_${scEntry.idx}_${sfIdx}`);
+                };
+
+                return (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h3 className="text-lg font-bold text-amber-300">
+                          Развитие класса с 1 по 20 уровень
+                        </h3>
+                        {slotCircles > 0 && (
+                          <span className="text-xs text-amber-200/75 block mt-0.5">
+                            Колонки 1–{slotCircles} показывают число ячеек заклинаний по кругам
+                          </span>
+                        )}
+                      </div>
+
+                      {selectableSubclasses.length > 0 && (
+                        <div className="relative">
+                          <button
+                            type="button"
+                            onClick={() => setTableSubclassMenuOpen((prev) => !prev)}
+                            className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap max-w-[260px] ${
+                              selectedTableSubclassEntry
+                                ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
+                                : 'bg-slate-950/75 border-amber-500/35 text-slate-200 hover:border-amber-400/60 hover:text-amber-200'
+                            }`}
+                          >
+                            <GitBranch className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">
+                              {selectedTableSubclassEntry
+                                ? selectedTableSubclassEntry.sc.name
+                                : 'Подкласс в таблице'}
+                            </span>
+                            <ChevronDown
+                              className={`w-3.5 h-3.5 shrink-0 transition-transform ${
+                                tableSubclassMenuOpen ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </button>
+
+                          {tableSubclassMenuOpen && (
+                            <div className="absolute right-0 top-full mt-1.5 z-40 w-72 max-h-72 overflow-y-auto rounded-xl bg-[#14100d]/98 border border-amber-500/45 shadow-2xl p-1.5 space-y-0.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedTableSubclassIdx(-1);
+                                  setTableSubclassMenuOpen(false);
+                                }}
+                                className={`w-full text-left px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                                  selectedTableSubclassIdx === -1
+                                    ? 'bg-amber-500/20 text-amber-200'
+                                    : 'text-slate-300 hover:bg-slate-900'
+                                }`}
                               >
-                                {row.extra?.[col.key] ?? '—'}
-                              </td>
-                            ))}
-                            <td className="px-3 py-2 text-slate-200 leading-snug">
-                              {row.features}
-                            </td>
-                            {slotCircles > 0 &&
-                              Array.from({ length: slotCircles }, (_, idx) => {
-                                const val = row.slots?.[idx] ?? 0;
+                                Без подкласса (только база)
+                              </button>
+                              <div className="h-px bg-amber-500/20 my-1" />
+                              {selectableSubclasses.map((entry) => {
+                                const active = selectedTableSubclassIdx === entry.idx;
                                 return (
-                                  <td
-                                    key={`s_${idx}`}
-                                    className={`px-2 py-2 text-center font-mono tabular-nums ${
-                                      val > 0 ? 'text-purple-200 font-bold' : 'text-slate-600'
+                                  <button
+                                    key={`tbl_sc_${entry.idx}`}
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedTableSubclassIdx(entry.idx);
+                                      setTableSubclassMenuOpen(false);
+                                    }}
+                                    className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                                      active
+                                        ? 'bg-amber-500/20 text-amber-200 font-bold'
+                                        : 'text-slate-200 hover:bg-slate-900'
                                     }`}
                                   >
-                                    {val > 0 ? val : '—'}
-                                  </td>
+                                    <span className="truncate">{entry.sc.name}</span>
+                                    <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                                      {entry.sc.features.length}
+                                    </span>
+                                  </button>
                                 );
                               })}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="ud-comp-table-wrap overflow-x-auto">
+                      <table className="ud-comp-table w-full text-left border-collapse text-xs sm:text-[13px]">
+                        <thead>
+                          <tr>
+                            <th className="ud-comp-sticky-col px-3 py-2.5 text-center font-mono whitespace-nowrap">
+                              Ур.
+                            </th>
+                            <th className="px-3 py-2.5 text-center font-mono whitespace-nowrap">
+                              БМ
+                            </th>
+                            {extraColumns.map((col) => (
+                              <th
+                                key={col.key}
+                                className="px-3 py-2.5 text-center font-mono whitespace-nowrap"
+                              >
+                                {col.label}
+                              </th>
+                            ))}
+                            <th className="px-3 py-2.5 min-w-[260px]">Умения уровня</th>
+                            {renderSlotCircleHeaders(slotCircles)}
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          {item.progression.map((row) => {
+                            const featureTokens = splitTopLevelFeatures(row.features);
+                            const subclassFeatsAtLevel = selectedTableSubclassEntry
+                              ? selectedTableSubclassEntry.sc.features
+                                  .map((sf, sfIdx) => ({ sf, sfIdx }))
+                                  .filter(({ sf }) => Number(sf?.level) === Number(row.level))
+                              : [];
+                            return (
+                              <tr key={row.level}>
+                                <td className="ud-comp-sticky-col px-3 py-2 text-center font-mono font-bold text-amber-300 tabular-nums">
+                                  {row.level}
+                                </td>
+                                <td className="px-3 py-2 text-center font-mono text-sky-200 tabular-nums whitespace-nowrap">
+                                  {row.pb}
+                                </td>
+                                {extraColumns.map((col) => (
+                                  <td
+                                    key={col.key}
+                                    className="px-3 py-2 text-center font-mono text-amber-100 tabular-nums whitespace-nowrap"
+                                  >
+                                    {row.extra?.[col.key] ?? '—'}
+                                  </td>
+                                ))}
+                                <td className="px-3 py-2 text-slate-200 leading-snug">
+                                  {featureTokens.length === 0 && subclassFeatsAtLevel.length === 0 ? (
+                                    <span className="text-slate-500">—</span>
+                                  ) : (
+                                    <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
+                                      {featureTokens.map((tok, tIdx) => {
+                                        const isClickable =
+                                          detailedFeatures.length > 0 &&
+                                          !isSubclassPlaceholderFeature(tok);
+                                        return (
+                                          <span key={`ft_${row.level}_${tIdx}`} className="inline-flex items-center">
+                                            {isClickable ? (
+                                              <button
+                                                type="button"
+                                                onClick={() => handleJumpToClassFeature(tok, row.level)}
+                                                className="text-left text-slate-100 hover:text-amber-300 underline decoration-amber-500/35 hover:decoration-amber-300 underline-offset-2 transition-colors cursor-pointer"
+                                              >
+                                                {tok}
+                                              </button>
+                                            ) : (
+                                              <span className={isSubclassPlaceholderFeature(tok) ? 'text-slate-400 italic' : ''}>
+                                                {tok}
+                                              </span>
+                                            )}
+                                            {tIdx < featureTokens.length - 1 && (
+                                              <span className="text-slate-500 mr-0.5">,</span>
+                                            )}
+                                          </span>
+                                        );
+                                      })}
+                                      {subclassFeatsAtLevel.map(({ sf, sfIdx }) => (
+                                        <button
+                                          key={`scf_${row.level}_${sfIdx}`}
+                                          type="button"
+                                          onClick={() =>
+                                            handleJumpToSubclassFeature(
+                                              selectedTableSubclassEntry,
+                                              sf,
+                                              sfIdx
+                                            )
+                                          }
+                                          title={`Подкласс: ${selectedTableSubclassEntry.sc.name}`}
+                                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-amber-200 text-[11px] font-semibold transition-colors cursor-pointer"
+                                        >
+                                          <GitBranch className="w-2.5 h-2.5 shrink-0" />
+                                          <span>{sf.name}</span>
+                                        </button>
+                                      ))}
+                                    </div>
+                                  )}
+                                </td>
+                                {slotCircles > 0 &&
+                                  Array.from({ length: slotCircles }, (_, idx) => {
+                                    const val = row.slots?.[idx] ?? 0;
+                                    return (
+                                      <td
+                                        key={`s_${idx}`}
+                                        className={`px-2 py-2 text-center font-mono tabular-nums ${
+                                          val > 0 ? 'text-amber-200 font-bold' : 'text-slate-600'
+                                        }`}
+                                      >
+                                        {val > 0 ? val : '—'}
+                                      </td>
+                                    );
+                                  })}
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               {classTab === 'subclasses' && (
                 <div className="space-y-5">
@@ -866,25 +1140,38 @@ export default function CompendiumDetailModal({
                                 )}
                                 {featureCount > 0 && (
                                   <div className="max-w-4xl pt-1">
-                                    {sc.features.map((sf, sfi) => (
-                                      <div key={sfi}>
-                                        {sfi > 0 && (
-                                          <div
-                                            aria-hidden="true"
-                                            className="h-px w-full bg-gradient-to-r from-amber-500/20 via-amber-500/15 to-transparent"
-                                          />
-                                        )}
-                                        <div className="py-3 text-sm leading-relaxed space-y-1">
-                                          <div className="flex flex-wrap items-baseline gap-2">
-                                            <span className="font-mono text-xs text-amber-400 font-bold tabular-nums">
-                                              {sf.level} ур.
-                                            </span>
-                                            <span className="font-bold text-slate-100">{sf.name}</span>
+                                    {sc.features.map((sf, sfi) => {
+                                      const origIdx = subclasses.indexOf(sc);
+                                      const sfAnchorId = `ud_sc_feat_${item.id}_${origIdx}_${sfi}`;
+                                      const isSfHighlighted = highlightedAnchorKey === sfAnchorId;
+                                      return (
+                                        <div
+                                          key={sfi}
+                                          id={sfAnchorId}
+                                          className={`rounded-xl transition-all duration-500 ${
+                                            isSfHighlighted
+                                              ? 'bg-amber-500/12 ring-1 ring-amber-400/55 px-3 -mx-3 shadow-[0_0_24px_rgba(245,158,11,0.16)]'
+                                              : ''
+                                          }`}
+                                        >
+                                          {sfi > 0 && (
+                                            <div
+                                              aria-hidden="true"
+                                              className="h-px w-full bg-gradient-to-r from-amber-500/20 via-amber-500/15 to-transparent"
+                                            />
+                                          )}
+                                          <div className="py-3 text-sm leading-relaxed space-y-1">
+                                            <div className="flex flex-wrap items-baseline gap-2">
+                                              <span className="font-mono text-xs text-amber-400 font-bold tabular-nums">
+                                                {sf.level} ур.
+                                              </span>
+                                              <span className="font-bold text-slate-100">{sf.name}</span>
+                                            </div>
+                                            <p className="text-slate-300 whitespace-pre-line">{sf.desc}</p>
                                           </div>
-                                          <p className="text-slate-300 whitespace-pre-line">{sf.desc}</p>
                                         </div>
-                                      </div>
-                                    ))}
+                                      );
+                                    })}
                                   </div>
                                 )}
                               </div>
