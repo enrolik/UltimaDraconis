@@ -894,7 +894,7 @@
   },
   {
     "id": "bg_wildspacer",
-    "name": "Космоплаватель (Wildspacer)",
+    "name": "Космоплаватель",
     "category": "Дикие и странствия",
     "source": "AAG",
     "skills": "Атлетика, Выживание",
@@ -1103,7 +1103,7 @@
   },
   {
     "id": "bg_rewarded",
-    "name": "Вознаграждённый (Rewarded)",
+    "name": "Вознаграждённый",
     "category": "Особые",
     "source": "BMT",
     "skills": "Проницательность, Убеждение",
@@ -1122,7 +1122,7 @@
   },
   {
     "id": "bg_ruined_scag",
-    "name": "Разорённый (Ruined)",
+    "name": "Разорённый",
     "category": "Особые",
     "source": "BMT",
     "skills": "Скрытность, Выживание",
@@ -1141,7 +1141,7 @@
   },
   {
     "id": "bg_athlete_bg",
-    "name": "Олимпийский атлет (Theros)",
+    "name": "Олимпийский атлет",
     "category": "Военные и стража",
     "source": "MOoT",
     "skills": "Акробатика, Атлетика",

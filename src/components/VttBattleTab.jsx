@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  collection, doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc, addDoc
+  arrayUnion, collection, doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc, addDoc
 } from 'firebase/firestore';
 import {
   LogOut, DoorOpen, Image as ImageIcon, CloudRain, CloudSun, Volume2, VolumeX, X,
@@ -54,6 +54,25 @@ import {
 } from '../utils/bossEntrance.js';
 import { SUMMON_VFX_THEMES, getSummonVfxMeta } from '../constants/summonVfx.js';
 import { SummonSigilIcon } from './FantasyIcons.jsx';
+import { getBestiaryArtwork, getBestiaryCardImage } from '../constants/bestiaryArt.js';
+
+function resolveEnemyTokenVisual(tok) {
+  const artMeta = tok?.monsterId ? getBestiaryArtwork(tok.monsterId) : null;
+  const rawAvatar = tok?.avatar || '';
+  const avatar = rawAvatar || (tok?.monsterId ? getBestiaryCardImage({ id: tok.monsterId }) : '') || '';
+  const isUsingBestiaryArt = Boolean(
+    artMeta && (!rawAvatar || rawAvatar === artMeta.thumbUrl || rawAvatar === artMeta.url)
+  );
+  return {
+    avatar,
+    imageFit: isUsingBestiaryArt
+      ? rawAvatar
+        ? tok?.tokenImageFit || 'cover'
+        : 'cover'
+      : tok?.tokenImageFit || 'contain',
+    imagePosition: isUsingBestiaryArt ? artMeta.objectPosition || '50% 22%' : '50% 50%'
+  };
+}
 
 function WispToolIcon({ className = 'w-3.5 h-3.5' }) {
   return (
@@ -1748,6 +1767,7 @@ export default function VttBattleTab({
       drawings: [],
       liveRuler: null,
       liveDrawing: null,
+      memberIds: [actorUid],
       members: {
         [actorUid]: {
           uid: actorUid,
@@ -1865,6 +1885,7 @@ export default function VttBattleTab({
     const charName = activeChar?.name || '';
 
     await updateDoc(roomRef, {
+      memberIds: arrayUnion(actorUid),
       [`members.${actorUid}`]: {
         uid: actorUid,
         name: isHost ? playerName : charName || playerName,
@@ -2432,9 +2453,12 @@ export default function VttBattleTab({
         ? 2
         : 1;
 
+    const monsterArtUrl = getBestiaryCardImage(monster) || '';
+    const hasDefaultBestiaryArt = !monster.avatar && Boolean(monsterArtUrl);
+
     spawnEnemyBatch({
       baseName: monster.name || 'Существо',
-      avatar: monster.avatar || '',
+      avatar: monsterArtUrl,
       color: '#ef4444',
       tokenFrame: 'none',
       tokenFrameScale: 1,
@@ -2442,7 +2466,7 @@ export default function VttBattleTab({
       tokenImageScale: 1,
       tokenImageX: 0,
       tokenImageY: 0,
-      tokenImageFit: 'contain',
+      tokenImageFit: hasDefaultBestiaryArt ? 'cover' : 'contain',
       size: sizeNum,
       hp: Number(monster.hp) || 10,
       ac: Number(monster.ac) || 12,
@@ -3204,11 +3228,13 @@ export default function VttBattleTab({
           } else if (tok.statblock?.stats?.dex !== undefined) {
             bonus = getModifier(tok.statblock.stats.dex);
           }
+          const tokVisual = resolveEnemyTokenVisual(tok);
           return {
             id: tok.id,
             ownerId: tok.ownerId || '',
             name: tok.name || 'Боец',
-            avatar: tok.avatar || '',
+            avatar: tokVisual.avatar,
+            objectPosition: tokVisual.imagePosition,
             color: tok.color || (tok.type === 'enemy' ? '#ef4444' : '#38bdf8'),
             type: tok.type || 'enemy',
             hiddenForPlayers: tok.type === 'enemy' && Boolean(tok.hiddenForPlayers),
@@ -5358,6 +5384,7 @@ export default function VttBattleTab({
                           !isHiddenFromPlayers &&
                           shouldUseBossEntrance(t) &&
                           swAnimTick - (Number(t.bossRevealAt) || 0) < BOSS_ENTRANCE_DURATION_MS;
+                        const tokVisual = resolveEnemyTokenVisual(t);
                         return (
                           <div className="relative w-full h-full">
                             <div
@@ -5367,7 +5394,7 @@ export default function VttBattleTab({
                               }`}
                             >
                               <TokenFrameVisual
-                                avatar={t.avatar || ''}
+                                avatar={tokVisual.avatar}
                                 name={t.name || ''}
                                 color={t.color || (t.type === 'enemy' ? '#ef4444' : '#38bdf8')}
                                 tokenFrame={t.tokenFrame || 'default'}
@@ -5376,7 +5403,8 @@ export default function VttBattleTab({
                                 imageScale={t.tokenImageScale ?? 1}
                                 imageX={t.tokenImageX ?? 0}
                                 imageY={t.tokenImageY ?? 0}
-                                imageFit={t.tokenImageFit || 'contain'}
+                                imageFit={tokVisual.imageFit}
+                                imagePosition={tokVisual.imagePosition}
                                 allowBorderOnNone={Boolean(t.tokenContourOnNone)}
                                 isActiveTurn={isActiveTurn}
                                 isBlinded={isBlinded}
@@ -8302,30 +8330,36 @@ export default function VttBattleTab({
                                       <span className="absolute -inset-1 rounded-full bg-amber-400/20 blur-sm pointer-events-none transition-opacity duration-300" />
                                     )}
 
-                                    <TokenFrameVisual
-                                      compact
-                                      avatar={c.avatar || ''}
-                                      name={c.name || ''}
-                                      color={tokenColor}
-                                      tokenFrame={c.tokenFrame || 'default'}
-                                      customFrameUrl={c.tokenCustomFrame || ''}
-                                      frameScale={c.tokenFrameScale ?? 1}
-                                      imageScale={c.tokenImageScale ?? 1}
-                                      imageX={c.tokenImageX ?? 0}
-                                      imageY={c.tokenImageY ?? 0}
-                                      imageFit={c.tokenImageFit || 'contain'}
-                                      allowBorderOnNone={Boolean(c.tokenContourOnNone)}
-                                      isActiveTurn={isCurrentTurn}
-                                      isBlinded={condList.includes('blinded')}
-                                      isInvisible={condList.includes('invisible')}
-                                      isProne={condList.includes('prone')}
-                                      isDefeated={isDefeated}
-                                      isDimmed={isRoomDM && isHiddenFromPlayers}
-                                      showHpBar={!hideStats}
-                                      hpPct={hpPct}
-                                      sizeClass={isCurrentTurn ? 'w-14 h-14' : 'w-11 h-11'}
-                                      initialsClass={isCurrentTurn ? 'text-sm' : 'text-xs'}
-                                    />
+                                    {(() => {
+                                      const cVisual = resolveEnemyTokenVisual(c);
+                                      return (
+                                        <TokenFrameVisual
+                                          compact
+                                          avatar={cVisual.avatar}
+                                          name={c.name || ''}
+                                          color={tokenColor}
+                                          tokenFrame={c.tokenFrame || 'default'}
+                                          customFrameUrl={c.tokenCustomFrame || ''}
+                                          frameScale={c.tokenFrameScale ?? 1}
+                                          imageScale={c.tokenImageScale ?? 1}
+                                          imageX={c.tokenImageX ?? 0}
+                                          imageY={c.tokenImageY ?? 0}
+                                          imageFit={cVisual.imageFit}
+                                          imagePosition={cVisual.imagePosition}
+                                          allowBorderOnNone={Boolean(c.tokenContourOnNone)}
+                                          isActiveTurn={isCurrentTurn}
+                                          isBlinded={condList.includes('blinded')}
+                                          isInvisible={condList.includes('invisible')}
+                                          isProne={condList.includes('prone')}
+                                          isDefeated={isDefeated}
+                                          isDimmed={isRoomDM && isHiddenFromPlayers}
+                                          showHpBar={!hideStats}
+                                          hpPct={hpPct}
+                                          sizeClass={isCurrentTurn ? 'w-14 h-14' : 'w-11 h-11'}
+                                          initialsClass={isCurrentTurn ? 'text-sm' : 'text-xs'}
+                                        />
+                                      );
+                                    })()}
 
                                     {condList.length > 0 && (
                                       <span

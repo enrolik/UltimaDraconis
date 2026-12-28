@@ -1,4 +1,4 @@
-import { KeyRound, Lock, Mail, User, X } from 'lucide-react';
+import { KeyRound, Lock, Mail, User } from 'lucide-react';
 
 export function AuthLoadingScreen() {
   return (
@@ -18,20 +18,18 @@ export function AuthLoadingScreen() {
 }
 
 export default function AuthGate({
-  googleFallbackOpen,
-  setGoogleFallbackOpen,
-  googleFallbackForm,
-  setGoogleFallbackForm,
   authTab,
   setAuthTab,
   authForm,
   setAuthForm,
   authError,
   setAuthError,
+  authNotice,
+  setAuthNotice,
   authLoading,
   onGoogleSignIn,
-  onGoogleFallbackSubmit,
-  onManualAuthSubmit
+  onManualAuthSubmit,
+  onPasswordReset
 }) {
   return (
     <div className="ud-app-root h-[100dvh] font-serif bg-gradient-to-t from-slate-950 to-slate-900 text-slate-100 relative overflow-hidden flex items-center justify-center px-4 py-3 sm:py-5">
@@ -53,78 +51,32 @@ export default function AuthGate({
         </div>
 
         <div className="space-y-3">
-          {!googleFallbackOpen ? (
-            <button
-              type="button"
-              onClick={onGoogleSignIn}
-              disabled={authLoading}
-              className="w-full py-3 px-4 rounded-2xl bg-white hover:bg-slate-100 disabled:opacity-60 text-slate-900 font-bold text-sm flex items-center justify-center gap-3 shadow-lg transition-all"
-            >
-              <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
-                <path
-                  fill="#4285F4"
-                  d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-2.9 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.1.74-2.51 1.18-4.22 1.18-3.24 0-5.99-2.19-6.97-5.13H1.02v3.14C3.05 21.2 7.24 24 12 24Z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M5.03 14.04c-.25-.74-.39-1.54-.39-2.36 0-.82.14-1.62.39-2.36V6.18H1.02C.37 7.47 0 8.93 0 10.48s.37 3.01 1.02 4.3l4.01-3.14Z"
-                />
-                <path
-                  fill="#EA4335"
-                  d="M12 4.75c1.79 0 3.41.62 4.68 1.82l3.51-3.51C18.07 1.19 15.3 0 12 0 7.24 0 3.05 2.8 1.02 6.82l4.01 3.14c.98-2.94 3.73-5.21 6.97-5.21Z"
-                />
-              </svg>
-              <span>Войти через Google аккаунт</span>
-            </button>
-          ) : (
-            <form
-              onSubmit={onGoogleFallbackSubmit}
-              className="p-4 rounded-2xl bg-slate-950/35 border border-sky-500/40 space-y-3"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-sky-300 flex items-center gap-1.5">
-                  Аккаунт Google (режим предпросмотра)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setGoogleFallbackOpen(false)}
-                  className="text-slate-400 hover:text-white"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <input
-                type="email"
-                required
-                placeholder="Ваш Google Email (example@gmail.com)"
-                value={googleFallbackForm.email}
-                onChange={(e) =>
-                  setGoogleFallbackForm({ ...googleFallbackForm, email: e.target.value })
-                }
-                className="w-full px-3 py-2 rounded-xl bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 text-xs text-slate-100 focus:outline-none focus:border-sky-500"
+          <button
+            type="button"
+            onClick={onGoogleSignIn}
+            disabled={authLoading}
+            className="w-full py-3 px-4 rounded-2xl bg-white hover:bg-slate-100 disabled:opacity-60 text-slate-900 font-bold text-sm flex items-center justify-center gap-3 shadow-lg transition-all cursor-pointer"
+          >
+            <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
+              <path
+                fill="#4285F4"
+                d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-2.9 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
               />
-              <input
-                type="text"
-                placeholder="Отображаемое имя (необязательно)"
-                value={googleFallbackForm.displayName}
-                onChange={(e) =>
-                  setGoogleFallbackForm({ ...googleFallbackForm, displayName: e.target.value })
-                }
-                className="w-full px-3 py-2 rounded-xl bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 text-xs text-slate-100 focus:outline-none focus:border-sky-500"
+              <path
+                fill="#34A853"
+                d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.1.74-2.51 1.18-4.22 1.18-3.24 0-5.99-2.19-6.97-5.13H1.02v3.14C3.05 21.2 7.24 24 12 24Z"
               />
-              <button
-                type="submit"
-                disabled={authLoading}
-                className="w-full py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-xs shadow transition-all"
-              >
-                Продолжить с Google
-              </button>
-            </form>
-          )}
+              <path
+                fill="#FBBC05"
+                d="M5.03 14.04c-.25-.74-.39-1.54-.39-2.36 0-.82.14-1.62.39-2.36V6.18H1.02C.37 7.47 0 8.93 0 10.48s.37 3.01 1.02 4.3l4.01-3.14Z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 4.75c1.79 0 3.41.62 4.68 1.82l3.51-3.51C18.07 1.19 15.3 0 12 0 7.24 0 3.05 2.8 1.02 6.82l4.01 3.14c.98-2.94 3.73-5.21 6.97-5.21Z"
+              />
+            </svg>
+            <span>Войти через Google аккаунт</span>
+          </button>
         </div>
 
         <div className="relative flex items-center justify-center gap-3">
@@ -142,8 +94,9 @@ export default function AuthGate({
               onClick={() => {
                 setAuthTab('login');
                 setAuthError('');
+                setAuthNotice?.('');
               }}
-              className={`py-2 rounded-lg text-xs font-bold border transition-all ${
+              className={`py-2 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
                 authTab === 'login'
                   ? 'bg-amber-500/20 border-amber-400 font-serif text-amber-300 shadow-sm'
                   : 'border-transparent text-slate-400 font-serif hover:text-slate-200'
@@ -156,8 +109,9 @@ export default function AuthGate({
               onClick={() => {
                 setAuthTab('register');
                 setAuthError('');
+                setAuthNotice?.('');
               }}
-              className={`py-2 rounded-lg text-xs font-bold border transition-all ${
+              className={`py-2 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
                 authTab === 'register'
                   ? 'bg-amber-500/20 border-amber-400 font-serif text-amber-300 shadow-sm'
                   : 'border-transparent text-slate-400 font-serif hover:text-slate-200'
@@ -170,6 +124,12 @@ export default function AuthGate({
           {authError && (
             <div className="p-3 rounded-xl bg-rose-950/70 border border-rose-500/40 text-rose-200 text-xs leading-relaxed">
               {authError}
+            </div>
+          )}
+
+          {authNotice && (
+            <div className="p-3 rounded-xl bg-emerald-950/65 border border-emerald-500/40 text-emerald-200 text-xs leading-relaxed">
+              {authNotice}
             </div>
           )}
 
@@ -209,7 +169,19 @@ export default function AuthGate({
             </div>
 
             <div>
-              <label className="text-[11px] text-slate-400 block mb-0.5">Пароль</label>
+              <div className="flex items-center justify-between mb-0.5">
+                <label className="text-[11px] text-slate-400 block">Пароль</label>
+                {authTab === 'login' && onPasswordReset && (
+                  <button
+                    type="button"
+                    disabled={authLoading}
+                    onClick={onPasswordReset}
+                    className="text-[11px] text-amber-400/85 hover:text-amber-300 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    Забыли пароль?
+                  </button>
+                )}
+              </div>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input

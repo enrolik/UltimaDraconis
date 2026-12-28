@@ -15,10 +15,56 @@ import {
 } from '../utils/spellCasting.js';
 import {
   formatMod,
+  normalizeDiceFormula,
+  rollSingleDie,
   rollSegmentedDamage,
   getBreakdownSegmentStyle
 } from '../utils/dndHelpers.js';
 import { ROMAN_CIRCLES } from '../constants/grimoireSpells.js';
+
+function rollIndividualDiceFormula(formulaStr) {
+  const clean = normalizeDiceFormula(formulaStr);
+  if (!clean) return null;
+  const normalized = clean.startsWith('+') || clean.startsWith('-') ? clean : `+${clean}`;
+  const tokens = normalized.match(/[+-](?:(?:\d+)?d\d+|\d+)/g);
+  if (!tokens || tokens.join('') !== normalized) return null;
+
+  const dice = [];
+  let modifier = 0;
+  let seq = 0;
+
+  for (const token of tokens) {
+    const sign = token[0] === '-' ? -1 : 1;
+    const body = token.slice(1);
+    const dIdx = body.indexOf('d');
+    if (dIdx !== -1) {
+      const rawCountStr = body.slice(0, dIdx);
+      const rawCount = rawCountStr === '' ? 1 : parseInt(rawCountStr, 10);
+      const rawSides = parseInt(body.slice(dIdx + 1), 10);
+      if (!Number.isFinite(rawCount) || rawCount < 1 || !Number.isFinite(rawSides) || rawSides < 2) {
+        return null;
+      }
+      const count = Math.min(50, rawCount);
+      const sides = Math.min(1000, rawSides);
+      for (let i = 0; i < count; i++) {
+        const val = rollSingleDie(sides);
+        dice.push({
+          id: `ed_${seq++}`,
+          sides,
+          sign,
+          value: val,
+          originalValue: val,
+          rerolled: false
+        });
+      }
+    } else {
+      modifier += sign * parseInt(body, 10);
+    }
+  }
+
+  if (dice.length === 0) return null;
+  return { formula: clean, displayFormula: formulaStr, dice, modifier };
+}
 
 export default function CastSpellModal({
   spell,
@@ -29,6 +75,7 @@ export default function CastSpellModal({
   spellAbilityMod = 0,
   spellAttackBonus = 0,
   spellSaveDC = 10,
+  charismaMod = null,
   isSorcerer = false,
   sorcererLevel = 0,
   sorceryPointsMax = 0,
@@ -67,6 +114,14 @@ export default function CastSpellModal({
   const [metamagicOpen, setMetamagicOpen] = useState(false);
   const [customFormula, setCustomFormula] = useState(null);
   const [useAltDie, setUseAltDie] = useState(false);
+  // Empowered Spell interactive reroll state
+  const [empoweredState, setEmpoweredState] = useState(null);
+
+  const actualChaMod =
+    typeof charismaMod === 'number' && Number.isFinite(charismaMod)
+      ? charismaMod
+      : Number(spellAbilityMod) || 0;
+  const maxEmpoweredRerolls = Math.max(1, actualChaMod);
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -239,21 +294,124 @@ export default function CastSpellModal({
     if (!hasDamageOrEffect) onClose();
   };
 
-  const handleRollEffect = (formulaToRoll, suffix = '', closeAfter = false) => {
-    if (!formulaToRoll) return;
-    if (!consumeResourcesIfNeeded()) return;
-    const parsedBreakdown = spellElement
-      ? rollSegmentedDamage([
+  const commitEffectRoll = (formulaToRoll, suffix = '', closeAfter = false, override = null) => {
+    if (!consumeResourcesIfNeeded()) return false;
+    let parsedBreakdown = null;
+    if (override) {
+      const rollsSigned = override.dice.map((d) => d.sign * d.value);
+      const total = rollsSigned.reduce((acc, v) => acc + v, 0) + override.modifier;
+      const segLabel = spellElement || (preview.isHealing ? 'Лечение' : 'Урон');
+      parsedBreakdown = rollSegmentedDamage(
+        [
           {
-            label: spellElement,
-            category: spellElement === 'Лечение' ? 'heal' : 'element',
+            label: segLabel,
+            category: preview.isHealing || segLabel === 'Лечение' ? 'heal' : 'element',
             formula: formulaToRoll,
-            displayFormula: formulaToRoll
+            displayFormula: formulaToRoll,
+            rollsOverride: rollsSigned,
+            modifierOverride: override.modifier,
+            totalOverride: total
           }
-        ])
-      : null;
+        ],
+        {
+          sides: override.dice.every((d) => d.sides === override.dice[0]?.sides)
+            ? override.dice[0]?.sides || 0
+            : 0
+        }
+      );
+    } else if (spellElement) {
+      parsedBreakdown = rollSegmentedDamage([
+        {
+          label: spellElement,
+          category: spellElement === 'Лечение' ? 'heal' : 'element',
+          formula: formulaToRoll,
+          displayFormula: formulaToRoll
+        }
+      ]);
+    }
     onRoll(buildLabel(suffix), formulaToRoll, buildSpellMeta(), parsedBreakdown);
     if (closeAfter) onClose();
+    return true;
+  };
+
+  const handleRollEffect = (formulaToRoll, suffix = '', closeAfter = false) => {
+    if (!formulaToRoll) return;
+    if (selectedMetamagic.includes('empowered')) {
+      const rolled = rollIndividualDiceFormula(formulaToRoll);
+      if (rolled && rolled.dice.length > 0) {
+        setEmpoweredState({
+          ...rolled,
+          suffix,
+          closeAfter,
+          selectedIds: []
+        });
+        return;
+      }
+    }
+    commitEffectRoll(formulaToRoll, suffix, closeAfter);
+  };
+
+  const handleToggleEmpoweredDie = (dieId) => {
+    setEmpoweredState((prev) => {
+      if (!prev) return prev;
+      const target = prev.dice.find((d) => d.id === dieId);
+      if (!target || target.rerolled) return prev;
+      if (prev.selectedIds.includes(dieId)) {
+        return { ...prev, selectedIds: prev.selectedIds.filter((id) => id !== dieId) };
+      }
+      const alreadyRerolled = prev.dice.filter((d) => d.rerolled).length;
+      const remaining = Math.max(0, maxEmpoweredRerolls - alreadyRerolled);
+      if (prev.selectedIds.length >= remaining) {
+        showToast?.(
+          remaining === 0
+            ? `Лимит перебросов исчерпан (${maxEmpoweredRerolls} из ${maxEmpoweredRerolls}, мод. ХАР ${formatMod(actualChaMod)}).`
+            : `Можно выбрать не более ${maxEmpoweredRerolls} ${getPluralRu(maxEmpoweredRerolls, 'кости', 'костей', 'костей')} (мод. ХАР ${formatMod(actualChaMod)}).`
+        );
+        return prev;
+      }
+      return { ...prev, selectedIds: [...prev.selectedIds, dieId] };
+    });
+  };
+
+  const handleRerollEmpowered = () => {
+    setEmpoweredState((prev) => {
+      if (!prev || prev.selectedIds.length === 0) return prev;
+      const alreadyRerolled = prev.dice.filter((d) => d.rerolled).length;
+      const remaining = Math.max(0, maxEmpoweredRerolls - alreadyRerolled);
+      if (remaining <= 0) return prev;
+      const selSet = new Set(prev.selectedIds.slice(0, remaining));
+      const nextDice = prev.dice.map((d) => {
+        if (!selSet.has(d.id) || d.rerolled) return d;
+        return {
+          ...d,
+          value: rollSingleDie(d.sides),
+          rerolled: true
+        };
+      });
+      return {
+        ...prev,
+        dice: nextDice,
+        selectedIds: []
+      };
+    });
+  };
+
+  const handleConfirmEmpowered = () => {
+    if (!empoweredState) return;
+    const rerolledParts = empoweredState.dice
+      .filter((d) => d.rerolled)
+      .map((d) => `${d.originalValue}→${d.value}`);
+    const rerollSuffix = rerolledParts.length > 0 ? `переброс: ${rerolledParts.join(', ')}` : '';
+    const fullSuffix = [empoweredState.suffix, rerollSuffix].filter(Boolean).join(' · ');
+    const ok = commitEffectRoll(
+      empoweredState.displayFormula,
+      fullSuffix,
+      empoweredState.closeAfter,
+      empoweredState
+    );
+    if (ok) {
+      setEmpoweredState(null);
+    }
   };
 
   const handleCastNoDice = () => {
@@ -667,7 +825,151 @@ export default function CastSpellModal({
           </div>
         )}
 
-        {/* Action buttons */}
+        {/* Interactive Empowered Spell reroll panel */}
+        {empoweredState ? (() => {
+          const rerolledCount = empoweredState.dice.filter((d) => d.rerolled).length;
+          const remainingRerolls = Math.max(0, maxEmpoweredRerolls - rerolledCount);
+          const currentTotal =
+            empoweredState.dice.reduce((s, d) => s + d.sign * d.value, 0) +
+            empoweredState.modifier;
+
+          return (
+          <div className="rounded-2xl border border-rose-400/50 bg-gradient-to-br from-rose-950/35 via-slate-950/90 to-[#0e0a12] p-4 space-y-3.5 shadow-[0_12px_36px_rgba(0,0,0,0.45)]">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <div className="text-sm font-bold text-rose-200 flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-rose-400 shrink-0" />
+                  <span>Усиленное заклинание — выбор костей</span>
+                </div>
+                <p className="text-[11px] text-slate-300/85 mt-0.5 leading-snug">
+                  {remainingRerolls === 0
+                    ? `Все перебросы использованы (${rerolledCount} из ${maxEmpoweredRerolls}). Проверьте результат и запишите итог в журнал.`
+                    : `Можно перебросить ещё ${remainingRerolls} из ${maxEmpoweredRerolls} ${getPluralRu(maxEmpoweredRerolls, 'кости', 'костей', 'костей')} (мод. ХАР ${formatMod(actualChaMod)}). Выбирайте сразу несколько или по одной.`}
+                </p>
+              </div>
+              <div className="text-right shrink-0">
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                  {remainingRerolls === 0 ? 'Итог' : 'Текущий итог'}
+                </div>
+                <div className="text-xl font-mono font-extrabold text-amber-300 leading-none mt-0.5">
+                  {currentTotal}
+                </div>
+              </div>
+            </div>
+
+            {/* Die grid */}
+            <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
+              {empoweredState.dice.map((die) => {
+                const isSelected = empoweredState.selectedIds.includes(die.id);
+                const isLow = !die.rerolled && die.value <= Math.max(1, Math.floor(die.sides / 3));
+                const improved = die.rerolled && die.value > die.originalValue;
+                const worsened = die.rerolled && die.value < die.originalValue;
+                const isDisabledDie = die.rerolled || (!isSelected && remainingRerolls <= 0);
+                return (
+                  <button
+                    key={die.id}
+                    type="button"
+                    disabled={isDisabledDie}
+                    onClick={() => handleToggleEmpoweredDie(die.id)}
+                    className={`relative rounded-xl border px-2 py-2.5 flex flex-col items-center justify-center transition-all ${
+                      die.rerolled
+                        ? improved
+                          ? 'bg-emerald-950/45 border-emerald-400/70 text-emerald-200 cursor-default'
+                          : worsened
+                          ? 'bg-rose-950/45 border-rose-400/55 text-rose-200 cursor-default'
+                          : 'bg-amber-950/35 border-amber-400/55 text-amber-200 cursor-default'
+                        : isSelected
+                        ? 'bg-rose-500/25 border-rose-400 ring-1 ring-rose-300/70 text-rose-100 scale-[1.03] cursor-pointer shadow-[0_0_16px_rgba(244,63,94,0.22)]'
+                        : remainingRerolls <= 0
+                        ? 'bg-slate-900/55 border-slate-800 text-slate-500 cursor-not-allowed'
+                        : isLow
+                        ? 'bg-slate-900/90 border-rose-500/45 hover:border-rose-400 text-rose-200 cursor-pointer'
+                        : 'bg-slate-900/85 border-slate-700 hover:border-amber-400/60 text-slate-100 cursor-pointer'
+                    }`}
+                  >
+                    <span className="text-[9.5px] font-mono uppercase tracking-wider text-slate-400 leading-none">
+                      {die.sign < 0 ? '−' : ''}к{die.sides}
+                    </span>
+                    <span className="text-lg font-mono font-extrabold leading-tight mt-0.5 tabular-nums">
+                      {die.value}
+                    </span>
+                    {die.rerolled && (
+                      <span className="text-[9.5px] font-mono text-slate-300/85 leading-none mt-0.5">
+                        {die.originalValue}→{die.value}
+                      </span>
+                    )}
+                    {!die.rerolled && isSelected && (
+                      <span className="text-[9px] font-bold text-rose-200 leading-none mt-0.5">
+                        ↺ перебр.
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {empoweredState.modifier !== 0 && (
+              <div className="text-[11px] text-slate-400 text-right font-mono">
+                Модификатор: {formatMod(empoweredState.modifier)}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-rose-500/20">
+              <div className="text-[11px] text-slate-300 flex items-center gap-2 flex-wrap">
+                {rerolledCount > 0 && (
+                  <span className="text-emerald-300 font-semibold">
+                    Переброшено: {rerolledCount}/{maxEmpoweredRerolls}
+                  </span>
+                )}
+                {remainingRerolls > 0 && (
+                  <span>
+                    Выбрано:{' '}
+                    <span className="font-mono font-bold text-rose-200">
+                      {empoweredState.selectedIds.length} / {remainingRerolls}
+                    </span>
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 ml-auto">
+                {remainingRerolls > 0 && (
+                  <button
+                    type="button"
+                    disabled={empoweredState.selectedIds.length === 0}
+                    onClick={handleRerollEmpowered}
+                    className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all ${
+                      empoweredState.selectedIds.length > 0
+                        ? 'bg-rose-600/35 hover:bg-rose-500/45 border-rose-400 text-rose-100 cursor-pointer'
+                        : 'bg-slate-900/60 border-slate-700 text-slate-500 cursor-not-allowed'
+                    }`}
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Перебросить ({empoweredState.selectedIds.length})</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleConfirmEmpowered}
+                  className="px-4 py-2 rounded-xl bg-amber-500/25 hover:bg-amber-500/38 border border-amber-400 text-amber-100 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Flame className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Записать в журнал ({currentTotal})</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setEmpoweredState(null)}
+                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  Назад
+                </button>
+              </div>
+            </div>
+          </div>
+          );
+        })() : (
+        /* Action buttons */
         <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
           {hasAttackRoll && (
             <button
@@ -782,6 +1084,7 @@ export default function CastSpellModal({
             {slotAlreadySpent || metamagicAlreadySpent ? 'Готово' : 'Отмена'}
           </button>
         </div>
+        )}
       </div>
     </div>,
     document.body

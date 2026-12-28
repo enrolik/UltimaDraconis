@@ -261,29 +261,29 @@ export default function CharacterSummonsSection({
     <div className="ud-summons-scope ud-tab-reveal space-y-5 font-serif">
       {/* Header panel */}
       <div className="ud-ornate bg-slate-900/5 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1">
-            <h3 className="ud-section-title text-lg sm:text-xl font-bold text-amber-300 tracking-wide flex items-center gap-2.5">
-              <SummonSigilIcon className="w-5 h-5 shrink-0" />
-              <span>Призывы и Питомцы</span>
-            </h3>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
-              <span className="tabular-nums">
-                {list.length} {list.length === 1 ? 'существо' : list.length >= 2 && list.length <= 4 ? 'существа' : 'существ'}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>Собственные фамильяры, духи, конструкты и компаньоны</span>
-              <span aria-hidden="true">·</span>
-              <span>Доступны на боевом столе с анимацией появления</span>
-            </div>
+        <div className="relative flex flex-col items-center justify-center text-center gap-1.5 px-11 sm:px-14">
+          <h3 className="ud-section-title text-lg sm:text-xl font-bold text-amber-300 tracking-wide flex items-center justify-center gap-2.5">
+            <SummonSigilIcon className="w-5 h-5 shrink-0" />
+            <span>Призывы и Питомцы</span>
+          </h3>
+          <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-slate-400">
+            <span className="tabular-nums">
+              {list.length} {list.length === 1 ? 'существо' : list.length >= 2 && list.length <= 4 ? 'существа' : 'существ'}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>Собственные фамильяры, духи, конструкты и компаньоны</span>
+            <span aria-hidden="true">·</span>
+            <span>Доступны на боевом столе с анимацией появления</span>
           </div>
 
           <button
             type="button"
             onClick={openCreate}
-            className="px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/70 text-amber-200 text-xs sm:text-sm font-bold flex items-center gap-2 transition-all hover:shadow-lg hover:shadow-amber-500/15 whitespace-nowrap shrink-0"
+            title="Добавить призыв"
+            aria-label="Добавить призыв"
+            className="absolute right-0 top-1/2 -translate-y-1/2 w-10 h-10 rounded-xl bg-amber-500/20 hover:bg-amber-500/32 border border-amber-400/70 text-amber-200 flex items-center justify-center transition-all hover:shadow-lg hover:shadow-amber-500/15 cursor-pointer"
           >
-            <Plus className="w-4 h-4" /> Добавить призыв
+            <Plus className="w-5 h-5" />
           </button>
         </div>
       </div>

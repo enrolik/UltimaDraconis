@@ -1,13 +1,13 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  collection, doc, setDoc, getDoc, updateDoc, deleteDoc, addDoc, onSnapshot
+  arrayUnion, collection, doc, setDoc, getDoc, updateDoc, deleteDoc, addDoc, onSnapshot
 } from 'firebase/firestore';
 import {
   Image as ImageIcon, X, Shield, BookOpen, Edit3, Plus, Trash2,
   Upload, Scroll, Users, Compass, Search, Eye, EyeOff,
   Link2, LayoutGrid, Network, Star, ArrowRight, Maximize2, MapPin,
-  UserPlus, Check
+  UserPlus, Check, RotateCcw
 } from 'lucide-react';
 import { db, appId } from '../firebase.js';
 import {
@@ -19,7 +19,9 @@ import {
   ATLAS_ENTRY_ICONS,
   LORE_CATEGORIES,
   getLoreCategoryMeta,
-  getAtlasEntryIconComponent
+  getAtlasEntryIconComponent,
+  getLoreImageFitClass,
+  getLoreImageStyle
 } from '../constants/atlasIcons.js';
 import {
   getModifier, formatMod, getProficiencyBonus, generateCode, getNowTimestamp
@@ -30,6 +32,7 @@ import LoreWorldMap from './LoreWorldMap.jsx';
 import DiceFormulaText from './DiceFormulaText.jsx';
 import { RichCharacterReadOnlyView } from './RichCharacterTextBlock.jsx';
 import { FantasySelect } from './FantasyControls.jsx';
+import LoreHomebrewCodex from './LoreHomebrewCodex.jsx';
 import { useI18n } from '../i18n/useI18n.js';
 
 export default function LoreChronicleTab({
@@ -126,6 +129,10 @@ export default function LoreChronicleTab({
     category: 'npc',
     name: '',
     image: '',
+    imageScale: 1,
+    imageX: 0,
+    imageY: 0,
+    imageFit: 'cover',
     origin: '',
     faction: '',
     status: 'alive',
@@ -138,6 +145,27 @@ export default function LoreChronicleTab({
     atlasIcon: '',
     links: []
   });
+  const imagePreviewRef = useRef(null);
+  const imageDragRef = useRef(null);
+  const [isDraggingLoreImage, setIsDraggingLoreImage] = useState(false);
+
+  useEffect(() => {
+    if (!isModalOpen || !formState.image) return undefined;
+    const node = imagePreviewRef.current;
+    if (!node) return undefined;
+    const handleWheel = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const factor = e.deltaY < 0 ? 0.1 : -0.1;
+      setFormState((prev) => {
+        const cur = Number.isFinite(Number(prev.imageScale)) ? Number(prev.imageScale) : 1;
+        const next = Math.min(4, Math.max(0.5, Math.round((cur + factor) * 20) / 20));
+        return { ...prev, imageScale: next };
+      });
+    };
+    node.addEventListener('wheel', handleWheel, { passive: false });
+    return () => node.removeEventListener('wheel', handleWheel);
+  }, [isModalOpen, formState.image]);
 
   const isWorldOwner = (w) => Boolean(w && actorUid && w.hostId === actorUid);
   const joinedCodes = profile.joinedWorldCodes;
@@ -196,7 +224,12 @@ export default function LoreChronicleTab({
     e.preventDefault();
     const clean = joinWorldCode.trim().toUpperCase();
     if (!clean) return;
-    const found = worldsList.find((w) => (w.code || w.id)?.toUpperCase() === clean);
+    const worldRef = doc(db, 'artifacts', appId, 'public', 'data', 'lore_worlds', clean);
+    let snap = await getDoc(worldRef);
+    let found = snap.exists() ? { id: snap.id, ...snap.data() } : null;
+    if (!found) {
+      found = worldsList.find((w) => (w.code || w.id)?.toUpperCase() === clean) || null;
+    }
     if (!found) {
       showToast(`Мир с кодом ${clean} не найден.`);
       return;
@@ -204,9 +237,8 @@ export default function LoreChronicleTab({
     const worldCodeKey = found.code || found.id;
     const prevCodes = Array.isArray(joinedCodes) ? joinedCodes : [];
     const nextJoined = Array.from(new Set([...prevCodes, worldCodeKey]));
-    const nextMembers = Array.from(new Set([...(found.memberIds || []), actorUid].filter(Boolean)));
     await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'lore_worlds', found.id), {
-      memberIds: nextMembers
+      memberIds: arrayUnion(actorUid)
     });
     setJoinWorldCode('');
     setActiveWorldId(worldCodeKey);
@@ -511,6 +543,10 @@ export default function LoreChronicleTab({
       category: categoryFilter === 'all' || categoryFilter === 'main' ? 'npc' : categoryFilter,
       name: '',
       image: '',
+      imageScale: 1,
+      imageX: 0,
+      imageY: 0,
+      imageFit: 'cover',
       origin: '',
       faction: '',
       status: 'alive',
@@ -535,6 +571,10 @@ export default function LoreChronicleTab({
       category: entry.category || 'npc',
       name: entry.name || '',
       image: entry.image || '',
+      imageScale: Number.isFinite(Number(entry.imageScale)) ? Number(entry.imageScale) : 1,
+      imageX: Number.isFinite(Number(entry.imageX)) ? Number(entry.imageX) : 0,
+      imageY: Number.isFinite(Number(entry.imageY)) ? Number(entry.imageY) : 0,
+      imageFit: entry.imageFit === 'contain' ? 'contain' : 'cover',
       origin: entry.origin || '',
       faction: entry.faction || '',
       status: entry.status || 'alive',
@@ -561,7 +601,14 @@ export default function LoreChronicleTab({
         quality: 0.82,
         maxMb: 5
       });
-      setFormState((prev) => ({ ...prev, image: url }));
+      setFormState((prev) => ({
+        ...prev,
+        image: url,
+        imageScale: 1,
+        imageX: 0,
+        imageY: 0,
+        imageFit: 'cover'
+      }));
       showToast(
         storedIn === 'storage'
           ? 'Изображение загружено в облачное хранилище!'
@@ -571,6 +618,44 @@ export default function LoreChronicleTab({
       showToast(err?.message || 'Не удалось обработать изображение.');
     }
     e.target.value = '';
+  };
+
+  const handleLorePreviewPointerDown = (e) => {
+    if (!formState.image) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    const rect = e.currentTarget.getBoundingClientRect();
+    imageDragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: Number.isFinite(Number(formState.imageX)) ? Number(formState.imageX) : 0,
+      origY: Number.isFinite(Number(formState.imageY)) ? Number(formState.imageY) : 0,
+      width: rect.width || 128,
+      height: rect.height || 128
+    };
+    setIsDraggingLoreImage(true);
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+
+  const handleLorePreviewPointerMove = (e) => {
+    const drag = imageDragRef.current;
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    const dxPct = ((e.clientX - drag.startX) / drag.width) * 100;
+    const dyPct = ((e.clientY - drag.startY) / drag.height) * 100;
+    const nextX = Math.max(-80, Math.min(80, Math.round(drag.origX + dxPct)));
+    const nextY = Math.max(-80, Math.min(80, Math.round(drag.origY + dyPct)));
+    setFormState((prev) => ({ ...prev, imageX: nextX, imageY: nextY }));
+  };
+
+  const handleLorePreviewPointerUp = (e) => {
+    const drag = imageDragRef.current;
+    if (!drag) return;
+    if (e.currentTarget.hasPointerCapture?.(drag.pointerId)) {
+      e.currentTarget.releasePointerCapture?.(drag.pointerId);
+    }
+    imageDragRef.current = null;
+    setIsDraggingLoreImage(false);
   };
 
   const handleSaveEntry = async (e) => {
@@ -1059,11 +1144,14 @@ export default function LoreChronicleTab({
                 className="relative group w-full max-h-48 rounded-xl overflow-hidden border border-slate-700/60 bg-slate-950/60 block cursor-zoom-in"
                 title="Открыть картинку на весь экран"
               >
-                <img
-                  src={selectedEntry.image}
-                  alt={selectedEntry.name}
-                  className="w-full h-full max-h-48 object-cover transition-transform duration-200 group-hover:scale-[1.03]"
-                />
+                <div className="w-full h-48 overflow-hidden transition-transform duration-200 group-hover:scale-[1.03]">
+                  <img
+                    src={selectedEntry.image}
+                    alt={selectedEntry.name}
+                    style={getLoreImageStyle(selectedEntry)}
+                    className={`w-full h-full ${getLoreImageFitClass(selectedEntry)}`}
+                  />
+                </div>
                 <span className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-slate-950/75 border border-amber-500/40 text-amber-300 opacity-0 group-hover:opacity-100 transition-opacity">
                   <Maximize2 className="w-3.5 h-3.5" />
                 </span>
@@ -1091,7 +1179,8 @@ export default function LoreChronicleTab({
                           <img
                             src={selectedEntry.image}
                             alt="Картинка архива"
-                            className="w-full h-full object-cover"
+                            style={getLoreImageStyle(selectedEntry)}
+                            className={`w-full h-full ${getLoreImageFitClass(selectedEntry)}`}
                           />
                         ) : isArchiveImageSelected ? (
                           <ImageIcon className="w-4 h-4" />
@@ -1148,7 +1237,8 @@ export default function LoreChronicleTab({
                             <img
                               src={selectedEntry.image}
                               alt="Картинка архива"
-                              className="w-full h-full object-cover"
+                              style={getLoreImageStyle(selectedEntry)}
+                              className={`w-full h-full ${getLoreImageFitClass(selectedEntry)}`}
                             />
                           ) : (
                             <ImageIcon className="w-4 h-4" />
@@ -1253,7 +1343,8 @@ export default function LoreChronicleTab({
                                 <img
                                   src={target.image}
                                   alt={target.name}
-                                  className="w-full h-full object-cover"
+                                  style={getLoreImageStyle(target)}
+                                  className={`w-full h-full ${getLoreImageFitClass(target)}`}
                                 />
                               ) : (
                                 <TargetFallbackIcon className={`w-3.5 h-3.5 ${targetMeta.textClass}`} />
@@ -1423,6 +1514,22 @@ export default function LoreChronicleTab({
               <span className="ud-compendium-tab-inner px-4 sm:px-5 py-1.5 text-xs font-bold flex items-center gap-1.5">
                 <Network className="w-3.5 h-3.5 shrink-0" />
                 <span>{t('lore.tabAtlas', 'Атлас')}</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              data-active={viewMode === 'codex' ? 'true' : 'false'}
+              onClick={() => {
+                setTileDetailOpen(false);
+                setFullscreenInspectorOpen(false);
+                setAtlasFullscreen?.(false);
+                setViewMode('codex');
+              }}
+              className="ud-compendium-tab cursor-pointer whitespace-nowrap"
+            >
+              <span className="ud-compendium-tab-inner px-4 sm:px-5 py-1.5 text-xs font-bold flex items-center gap-1.5">
+                <Scroll className="w-3.5 h-3.5 shrink-0" />
+                <span>{t('lore.tabCodex', 'Летопись')}</span>
               </span>
             </button>
           </nav>
@@ -1601,13 +1708,16 @@ export default function LoreChronicleTab({
                   }`}
                 >
                   {item.image ? (
-                    <img
-                      src={item.image}
-                      alt={item.name}
-                      className={`absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 ${
-                        isHidden && isDM ? 'grayscale-[35%]' : ''
-                      }`}
-                    />
+                    <div className="absolute inset-0 transition-transform duration-300 group-hover:scale-105">
+                      <img
+                        src={item.image}
+                        alt={item.name}
+                        style={getLoreImageStyle(item)}
+                        className={`w-full h-full ${getLoreImageFitClass(item)} ${
+                          isHidden && isDM ? 'grayscale-[35%]' : ''
+                        }`}
+                      />
+                    </div>
                   ) : (
                     <div
                       className={`absolute inset-0 flex items-center justify-center ${catMeta.cardGradClass}`}
@@ -1739,11 +1849,14 @@ export default function LoreChronicleTab({
                           className="relative group w-full max-h-80 bg-slate-950/60 border-b border-slate-800/70 overflow-hidden flex items-center justify-center cursor-zoom-in"
                           title="Открыть картинку на весь экран"
                         >
-                          <img
-                            src={selectedEntry.image}
-                            alt={selectedEntry.name}
-                            className="w-full max-h-80 object-cover transition-transform duration-200 group-hover:scale-[1.02]"
-                          />
+                          <div className="w-full h-64 sm:h-72 overflow-hidden transition-transform duration-200 group-hover:scale-[1.02]">
+                            <img
+                              src={selectedEntry.image}
+                              alt={selectedEntry.name}
+                              style={getLoreImageStyle(selectedEntry)}
+                              className={`w-full h-full ${getLoreImageFitClass(selectedEntry)}`}
+                            />
+                          </div>
                           <span className="absolute bottom-3 right-3 px-2 py-1 rounded-lg bg-slate-950/75 border border-amber-500/40 text-amber-300 text-[11px] font-semibold flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                             <Maximize2 className="w-3.5 h-3.5" /> Открыть
                           </span>
@@ -1944,7 +2057,8 @@ export default function LoreChronicleTab({
                                             <img
                                               src={target.image}
                                               alt={target.name}
-                                              className="w-full h-full object-cover"
+                                              style={getLoreImageStyle(target)}
+                                              className={`w-full h-full ${getLoreImageFitClass(target)}`}
                                             />
                                           ) : (
                                             <TargetFallbackIcon className={`w-4 h-4 ${targetMeta.textClass}`} />
@@ -2054,6 +2168,16 @@ export default function LoreChronicleTab({
             </>
           )}
         </>
+      ) : viewMode === 'codex' ? (
+        <LoreHomebrewCodex
+          user={user}
+          actorUid={actorUid}
+          profile={profile}
+          activeWorld={activeWorld}
+          isDM={isDM}
+          onRoll={onRoll}
+          showToast={showToast}
+        />
       ) : (
         <LoreAtlasCanvas
           entries={filteredEntries}
@@ -2125,40 +2249,193 @@ export default function LoreChronicleTab({
 
             <div className="ud-homm-scroll flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-5 space-y-5">
 
-            {/* Photo upload row (unboxed) */}
-            <div className="flex items-center gap-4">
-              <div className="w-20 h-20 rounded-xl bg-black/40 border border-amber-500/35 overflow-hidden flex items-center justify-center shrink-0">
-                {formState.image ? (
-                  <img src={formState.image} alt="" className="w-full h-full object-cover" />
-                ) : (
-                  <ImageIcon className="w-6 h-6 text-slate-500" />
-                )}
-              </div>
-
-              <div className="flex-1 space-y-2.5 min-w-0">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <label className="px-3 py-1.5 rounded-lg bg-amber-500/12 hover:bg-amber-500/20 border border-amber-500/35 text-xs font-semibold text-amber-200 flex items-center gap-1.5 cursor-pointer transition-colors">
-                    <Upload className="w-3.5 h-3.5" /> Загрузить фото
-                    <input type="file" accept="image/*" onChange={handleLoreImageUpload} className="hidden" />
-                  </label>
-                  {formState.image && (
-                    <button
-                      type="button"
-                      onClick={() => setFormState({ ...formState, image: '' })}
-                      className="text-xs text-slate-400 hover:text-rose-300 transition-colors cursor-pointer"
-                    >
-                      Удалить
-                    </button>
+            {/* Photo upload & interactive framing */}
+            <div className="space-y-3.5">
+              <div className="flex items-start gap-4">
+                <div
+                  ref={imagePreviewRef}
+                  onPointerDown={handleLorePreviewPointerDown}
+                  onPointerMove={handleLorePreviewPointerMove}
+                  onPointerUp={handleLorePreviewPointerUp}
+                  onPointerCancel={handleLorePreviewPointerUp}
+                  title={
+                    formState.image
+                      ? 'Перетащите фото для сдвига, колесо мыши — масштаб'
+                      : undefined
+                  }
+                  className={`relative w-24 h-24 sm:w-28 sm:h-28 rounded-xl bg-black/50 border border-amber-500/40 overflow-hidden flex items-center justify-center shrink-0 touch-none select-none ${
+                    formState.image
+                      ? isDraggingLoreImage
+                        ? 'cursor-grabbing border-amber-400/80 ring-1 ring-amber-400/40'
+                        : 'cursor-grab hover:border-amber-400/70'
+                      : ''
+                  }`}
+                >
+                  {formState.image ? (
+                    <img
+                      src={formState.image}
+                      alt=""
+                      draggable={false}
+                      style={getLoreImageStyle(formState)}
+                      className={`w-full h-full ${getLoreImageFitClass(formState)} pointer-events-none select-none`}
+                    />
+                  ) : (
+                    <ImageIcon className="w-7 h-7 text-slate-500" />
                   )}
                 </div>
-                <input
-                  type="text"
-                  placeholder="Или вставьте URL изображения..."
-                  value={formState.image?.startsWith('data:') ? '' : formState.image}
-                  onChange={(e) => setFormState({ ...formState, image: e.target.value })}
-                  className="w-full px-1 py-1 bg-transparent border-0 border-b border-amber-500/25 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-amber-400 transition-colors"
-                />
+
+                <div className="flex-1 space-y-2.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="px-3 py-1.5 rounded-lg bg-amber-500/12 hover:bg-amber-500/20 border border-amber-500/35 text-xs font-semibold text-amber-200 flex items-center gap-1.5 cursor-pointer transition-colors">
+                      <Upload className="w-3.5 h-3.5" /> Загрузить фото
+                      <input type="file" accept="image/*" onChange={handleLoreImageUpload} className="hidden" />
+                    </label>
+                    {formState.image && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFormState((prev) => ({
+                            ...prev,
+                            image: '',
+                            imageScale: 1,
+                            imageX: 0,
+                            imageY: 0,
+                            imageFit: 'cover'
+                          }))
+                        }
+                        className="text-xs text-slate-400 hover:text-rose-300 transition-colors cursor-pointer"
+                      >
+                        Удалить
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Или вставьте URL изображения..."
+                    value={formState.image?.startsWith('data:') ? '' : formState.image}
+                    onChange={(e) =>
+                      setFormState((prev) => ({ ...prev, image: e.target.value }))
+                    }
+                    className="w-full px-1 py-1 bg-transparent border-0 border-b border-amber-500/25 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-amber-400 transition-colors"
+                  />
+                  {formState.image && (
+                    <p className="text-[10px] text-slate-400/85 leading-snug">
+                      Тяните превью для сдвига · колесо мыши меняет масштаб
+                    </p>
+                  )}
+                </div>
               </div>
+
+              {formState.image && (
+                <div className="rounded-xl bg-slate-950/65 border border-amber-500/20 p-3 space-y-2.5 text-[11px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1 bg-slate-900/90 border border-slate-800 rounded-lg p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setFormState((prev) => ({ ...prev, imageFit: 'contain' }))}
+                        className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                          formState.imageFit === 'contain'
+                            ? 'bg-amber-500/22 text-amber-200 border border-amber-400/50'
+                            : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                        }`}
+                      >
+                        Вписать
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFormState((prev) => ({ ...prev, imageFit: 'cover' }))}
+                        className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                          (formState.imageFit || 'cover') === 'cover'
+                            ? 'bg-amber-500/22 text-amber-200 border border-amber-400/50'
+                            : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                        }`}
+                      >
+                        Заполнить
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFormState((prev) => ({
+                          ...prev,
+                          imageScale: 1,
+                          imageX: 0,
+                          imageY: 0,
+                          imageFit: 'cover'
+                        }))
+                      }
+                      className="px-2 py-1 rounded-lg text-slate-400 hover:text-amber-200 hover:bg-slate-800/70 flex items-center gap-1 transition-colors cursor-pointer"
+                      title="Сбросить масштаб и позицию"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Сброс</span>
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <span className="w-24 text-slate-400 shrink-0">Приближение</span>
+                    <input
+                      type="range"
+                      min={0.5}
+                      max={4}
+                      step={0.05}
+                      value={Number.isFinite(Number(formState.imageScale)) ? Number(formState.imageScale) : 1}
+                      onChange={(e) =>
+                        setFormState((prev) => ({
+                          ...prev,
+                          imageScale: parseFloat(e.target.value)
+                        }))
+                      }
+                      className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                    />
+                    <span className="w-11 text-right font-mono text-amber-300">
+                      {(Number.isFinite(Number(formState.imageScale)) ? Number(formState.imageScale) : 1).toFixed(2)}×
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <span className="w-24 text-slate-400 shrink-0">Сдвиг X</span>
+                    <input
+                      type="range"
+                      min={-80}
+                      max={80}
+                      step={1}
+                      value={Number.isFinite(Number(formState.imageX)) ? Number(formState.imageX) : 0}
+                      onChange={(e) =>
+                        setFormState((prev) => ({
+                          ...prev,
+                          imageX: parseInt(e.target.value, 10)
+                        }))
+                      }
+                      className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                    />
+                    <span className="w-11 text-right font-mono text-slate-300">
+                      {Number.isFinite(Number(formState.imageX)) ? Number(formState.imageX) : 0}%
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <span className="w-24 text-slate-400 shrink-0">Сдвиг Y</span>
+                    <input
+                      type="range"
+                      min={-80}
+                      max={80}
+                      step={1}
+                      value={Number.isFinite(Number(formState.imageY)) ? Number(formState.imageY) : 0}
+                      onChange={(e) =>
+                        setFormState((prev) => ({
+                          ...prev,
+                          imageY: parseInt(e.target.value, 10)
+                        }))
+                      }
+                      className="flex-1 h-1.5 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
+                    />
+                    <span className="w-11 text-right font-mono text-slate-300">
+                      {Number.isFinite(Number(formState.imageY)) ? Number(formState.imageY) : 0}%
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div aria-hidden="true" className="h-px w-full bg-gradient-to-r from-transparent via-amber-500/30 to-transparent" />
@@ -2395,7 +2672,8 @@ export default function LoreChronicleTab({
                     <img
                       src={formState.image}
                       alt="Картинка архива"
-                      className="w-full h-full object-cover"
+                      style={getLoreImageStyle(formState)}
+                      className={`w-full h-full ${getLoreImageFitClass(formState)}`}
                     />
                   ) : (
                     <ImageIcon className="w-4 h-4" />

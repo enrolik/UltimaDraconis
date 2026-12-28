@@ -264,6 +264,7 @@ export default function InitiativeRollOverlay({
                     <img
                       src={entry.avatar}
                       alt={entry.name || ''}
+                      style={entry.objectPosition ? { objectPosition: entry.objectPosition } : undefined}
                       className="w-full h-full object-cover"
                     />
                   ) : (

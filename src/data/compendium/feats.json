@@ -484,7 +484,7 @@
   },
   {
     "id": "feat_actor",
-    "name": "Актёр (Actor)",
+    "name": "Актёр",
     "category": "Социальные",
     "source": "PHB",
     "prerequisite": "Нет",
@@ -498,7 +498,7 @@
   },
   {
     "id": "feat_athlete",
-    "name": "Атлет (Athlete)",
+    "name": "Атлет",
     "category": "Боевые",
     "source": "PHB",
     "prerequisite": "Нет",
@@ -513,7 +513,7 @@
   },
   {
     "id": "feat_charger",
-    "name": "Натиск (Charger)",
+    "name": "Натиск",
     "category": "Боевые",
     "source": "PHB",
     "prerequisite": "Нет",
@@ -526,7 +526,7 @@
   },
   {
     "id": "feat_dungeon_delver",
-    "name": "Исследователь подземелий (Dungeon Delver)",
+    "name": "Исследователь подземелий",
     "category": "Исследование",
     "source": "PHB",
     "prerequisite": "Нет",
@@ -540,7 +540,7 @@
   },
   {
     "id": "feat_durable",
-    "name": "Выносливый (Durable)",
+    "name": "Выносливый",
     "category": "Защитные",
     "source": "PHB",
     "prerequisite": "Нет",
@@ -553,7 +553,7 @@
   },
   {
     "id": "feat_elemental_adept",
-    "name": "Стихийный адепт (Elemental Adept)",
+    "name": "Стихийный адепт",
     "category": "Магические",
     "source": "PHB",
     "prerequisite": "Способность накладывать хотя бы 1 заклинание",
@@ -567,7 +567,7 @@
   },
   {
     "id": "feat_grappler",
-    "name": "Борец (Grappler)",
+    "name": "Борец",
     "category": "Боевые",
     "source": "PHB",
     "prerequisite": "Сила 13+",
@@ -580,7 +580,7 @@
   },
   {
     "id": "feat_healer",
-    "name": "Лекарь (Healer)",
+    "name": "Лекарь",
     "category": "Поддержка",
     "source": "PHB",
     "prerequisite": "Нет",
@@ -593,7 +593,7 @@
   },
   {
     "id": "feat_heavily_armored",
-    "name": "Тяжёлые доспехи (Heavily Armored)",
+    "name": "Тяжёлые доспехи",
     "category": "Боевые",
     "source": "PHB",
     "prerequisite": "Владение средними доспехами",
@@ -606,7 +606,7 @@
   },
   {
     "id": "feat_heavy_armor_master",
-    "name": "Мастер тяжёлых доспехов (Heavy Armor Master)",
+    "name": "Мастер тяжёлых доспехов",
     "category": "Защитные",
     "source": "PHB",
     "prerequisite": "Владение тяжёлыми доспехами",
@@ -619,7 +619,7 @@
   },
   {
     "id": "feat_keen_mind",
-    "name": "Пытливый ум (Keen Mind)",
+    "name": "Пытливый ум",
     "category": "Умственные",
     "source": "PHB",
     "prerequisite": "Нет",
@@ -633,7 +633,7 @@
   },
   {
     "id": "feat_lightly_armored",
-    "name": "Лёгкие доспехи (Lightly Armored)",
+    "name": "Лёгкие доспехи",
     "category": "Боевые",
     "source": "PHB",
     "prerequisite": "Нет",
@@ -646,7 +646,7 @@
   },
   {
     "id": "feat_linguist",
-    "name": "Лингвист (Linguist)",
+    "name": "Лингвист",
     "category": "Социальные",
     "source": "PHB",
     "prerequisite": "Нет",
@@ -660,7 +660,7 @@
   },
   {
     "id": "feat_martial_adept",
-    "name": "Боевой адепт (Martial Adept)",
+    "name": "Боевой адепт",
     "category": "Боевые",
     "source": "PHB",
     "prerequisite": "Нет",
@@ -673,7 +673,7 @@
   },
   {
     "id": "feat_medium_armor_master",
-    "name": "Мастер средних доспехов (Medium Armor Master)",
+    "name": "Мастер средних доспехов",
     "category": "Защитные",
     "source": "PHB",
     "prerequisite": "Владение средними доспехами",
@@ -686,7 +686,7 @@
   },
   {
     "id": "feat_moderately_armored",
-    "name": "Средние доспехи (Moderately Armored)",
+    "name": "Средние доспехи",
     "category": "Боевые",
     "source": "PHB",
     "prerequisite": "Владение лёгкими доспехами",
@@ -699,7 +699,7 @@
   },
   {
     "id": "feat_mounted_combatant",
-    "name": "Всадник (Mounted Combatant)",
+    "name": "Всадник",
     "category": "Боевые",
     "source": "PHB",
     "prerequisite": "Нет",
@@ -713,7 +713,7 @@
   },
   {
     "id": "feat_ritual_caster",
-    "name": "Ритуальный заклинатель (Ritual Caster)",
+    "name": "Ритуальный заклинатель",
     "category": "Магические",
     "source": "PHB",
     "prerequisite": "Интеллект или Мудрость 13+",
@@ -727,7 +727,7 @@
   },
   {
     "id": "feat_savage_attacker",
-    "name": "Дикий атакующий (Savage Attacker)",
+    "name": "Дикий атакующий",
     "category": "Боевые",
     "source": "PHB",
     "prerequisite": "Нет",
@@ -739,7 +739,7 @@
   },
   {
     "id": "feat_skilled",
-    "name": "Умелец (Skilled)",
+    "name": "Умелец",
     "category": "Универсальные",
     "source": "PHB",
     "prerequisite": "Нет",
@@ -751,7 +751,7 @@
   },
   {
     "id": "feat_skulker",
-    "name": "Ловкий проныра (Skulker)",
+    "name": "Ловкий проныра",
     "category": "Скрытность",
     "source": "PHB",
     "prerequisite": "Ловкость 13+",
@@ -765,7 +765,7 @@
   },
   {
     "id": "feat_tavern_brawler",
-    "name": "Трактирный забияка (Tavern Brawler)",
+    "name": "Трактирный забияка",
     "category": "Боевые",
     "source": "PHB",
     "prerequisite": "Нет",
@@ -780,7 +780,7 @@
   },
   {
     "id": "feat_weapon_master",
-    "name": "Мастер оружия (Weapon Master)",
+    "name": "Мастер оружия",
     "category": "Боевые",
     "source": "PHB",
     "prerequisite": "Нет",
@@ -793,7 +793,7 @@
   },
   {
     "id": "feat_dragon_fear",
-    "name": "Драконий страх (Dragon Fear)",
+    "name": "Драконий страх",
     "category": "Расовые",
     "source": "XGtE",
     "prerequisite": "Драконорождённый",
@@ -806,7 +806,7 @@
   },
   {
     "id": "feat_dragon_hide",
-    "name": "Драконья шкура (Dragon Hide)",
+    "name": "Драконья шкура",
     "category": "Расовые",
     "source": "XGtE",
     "prerequisite": "Драконорождённый",
@@ -820,7 +820,7 @@
   },
   {
     "id": "feat_drow_high_magic",
-    "name": "Высшая магия дроу (Drow High Magic)",
+    "name": "Высшая магия дроу",
     "category": "Расовые",
     "source": "XGtE",
     "prerequisite": "Эльф (дроу)",
@@ -833,7 +833,7 @@
   },
   {
     "id": "feat_dwarven_fortitude",
-    "name": "Дварфийская стойкость (Dwarven Fortitude)",
+    "name": "Дварфийская стойкость",
     "category": "Расовые",
     "source": "XGtE",
     "prerequisite": "Дварф",
@@ -846,7 +846,7 @@
   },
   {
     "id": "feat_fade_away",
-    "name": "Исчезновение (Fade Away)",
+    "name": "Исчезновение",
     "category": "Расовые",
     "source": "XGtE",
     "prerequisite": "Гном",
@@ -859,7 +859,7 @@
   },
   {
     "id": "feat_fey_teleportation",
-    "name": "Фейская телепортация (Fey Teleportation)",
+    "name": "Фейская телепортация",
     "category": "Расовые",
     "source": "XGtE",
     "prerequisite": "Высокий эльф",
@@ -873,7 +873,7 @@
   },
   {
     "id": "feat_flames_of_phlegethos",
-    "name": "Пламя Флегетоса (Flames of Phlegethos)",
+    "name": "Пламя Флегетоса",
     "category": "Расовые",
     "source": "XGtE",
     "prerequisite": "Тифлинг",
@@ -887,7 +887,7 @@
   },
   {
     "id": "feat_infernal_constitution",
-    "name": "Адское телосложение (Infernal Constitution)",
+    "name": "Адское телосложение",
     "category": "Расовые",
     "source": "XGtE",
     "prerequisite": "Тифлинг",
@@ -901,7 +901,7 @@
   },
   {
     "id": "feat_orcish_fury",
-    "name": "Орочья ярость (Orcish Fury)",
+    "name": "Орочья ярость",
     "category": "Расовые",
     "source": "XGtE",
     "prerequisite": "Полуорк",
@@ -915,7 +915,7 @@
   },
   {
     "id": "feat_prodigy",
-    "name": "Вундеркинд (Prodigy)",
+    "name": "Вундеркинд",
     "category": "Расовые",
     "source": "XGtE",
     "prerequisite": "Человек, полуэльф или полуорк",
@@ -928,7 +928,7 @@
   },
   {
     "id": "feat_second_chance",
-    "name": "Второй шанс (Second Chance)",
+    "name": "Второй шанс",
     "category": "Расовые",
     "source": "XGtE",
     "prerequisite": "Полурослик",
@@ -941,7 +941,7 @@
   },
   {
     "id": "feat_squat_nimbleness",
-    "name": "Приземистая ловкость (Squat Nimbleness)",
+    "name": "Приземистая ловкость",
     "category": "Расовые",
     "source": "XGtE",
     "prerequisite": "Дварф или Маленькая раса",
@@ -955,7 +955,7 @@
   },
   {
     "id": "feat_wood_elf_magic",
-    "name": "Магия лесных эльфов (Wood Elf Magic)",
+    "name": "Магия лесных эльфов",
     "category": "Расовые",
     "source": "XGtE",
     "prerequisite": "Лесной эльф",
@@ -968,7 +968,7 @@
   },
   {
     "id": "feat_artificer_initiate",
-    "name": "Посвящённый в изобретатели (Artificer Initiate)",
+    "name": "Посвящённый в изобретатели",
     "category": "Магические",
     "source": "TCoE",
     "prerequisite": "Нет",
@@ -981,7 +981,7 @@
   },
   {
     "id": "feat_chef",
-    "name": "Шеф-повар (Chef)",
+    "name": "Шеф-повар",
     "category": "Поддержка",
     "source": "TCoE",
     "prerequisite": "Нет",
@@ -995,7 +995,7 @@
   },
   {
     "id": "feat_fighting_initiate",
-    "name": "Знаток боевых стилей (Fighting Initiate)",
+    "name": "Знаток боевых стилей",
     "category": "Боевые",
     "source": "TCoE",
     "prerequisite": "Владение воинским оружием",
@@ -1008,7 +1008,7 @@
   },
   {
     "id": "feat_gunner",
-    "name": "Стрелок-пистольер (Gunner)",
+    "name": "Стрелок-пистольер",
     "category": "Боевые",
     "source": "TCoE",
     "prerequisite": "Нет",
@@ -1022,7 +1022,7 @@
   },
   {
     "id": "feat_poisoner",
-    "name": "Отравитель (Poisoner)",
+    "name": "Отравитель",
     "category": "Боевые",
     "source": "TCoE",
     "prerequisite": "Нет",
@@ -1036,7 +1036,7 @@
   },
   {
     "id": "feat_skill_expert",
-    "name": "Знаток навыков (Skill Expert)",
+    "name": "Знаток навыков",
     "category": "Универсальные",
     "source": "TCoE",
     "prerequisite": "Нет",
@@ -1050,7 +1050,7 @@
   },
   {
     "id": "feat_gift_gem_dragon",
-    "name": "Дар дракона самоцветов (Gift of the Gem Dragon)",
+    "name": "Дар дракона самоцветов",
     "category": "Драконьи",
     "source": "FTD",
     "prerequisite": "Нет",
@@ -1063,7 +1063,7 @@
   },
   {
     "id": "feat_strike_of_giants",
-    "name": "Удар великанов (Strike of the Giants)",
+    "name": "Удар великанов",
     "category": "Боевые",
     "source": "BGG",
     "prerequisite": "Воинское оружие или Варвар",
@@ -1077,7 +1077,7 @@
   },
   {
     "id": "feat_ember_of_fire_giant",
-    "name": "Жар огненного великана (Ember of the Fire Giant)",
+    "name": "Жар огненного великана",
     "category": "Боевые",
     "source": "BGG",
     "prerequisite": "4+ ур., Удар великанов (огненный)",
@@ -1091,7 +1091,7 @@
   },
   {
     "id": "feat_fury_of_frost_giant",
-    "name": "Ярость морозного великана (Fury of the Frost Giant)",
+    "name": "Ярость морозного великана",
     "category": "Боевые",
     "source": "BGG",
     "prerequisite": "4+ ур., Удар великанов (морозный)",
@@ -1105,7 +1105,7 @@
   },
   {
     "id": "feat_guile_of_cloud_giant",
-    "name": "Коварство облачного великана (Guile of the Cloud Giant)",
+    "name": "Коварство облачного великана",
     "category": "Боевые",
     "source": "BGG",
     "prerequisite": "4+ ур., Удар великанов (облачный)",
@@ -1118,7 +1118,7 @@
   },
   {
     "id": "feat_keenness_of_stone_giant",
-    "name": "Острота каменного великана (Keenness of the Stone Giant)",
+    "name": "Острота каменного великана",
     "category": "Боевые",
     "source": "BGG",
     "prerequisite": "4+ ур., Удар великанов (каменный)",
@@ -1132,7 +1132,7 @@
   },
   {
     "id": "feat_soul_of_storm_giant",
-    "name": "Душа штормового великана (Soul of the Storm Giant)",
+    "name": "Душа штормового великана",
     "category": "Боевые",
     "source": "BGG",
     "prerequisite": "4+ ур., Удар великанов (штормовой)",
@@ -1146,7 +1146,7 @@
   },
   {
     "id": "feat_vigor_of_hill_giant",
-    "name": "Мощь холмового великана (Vigor of the Hill Giant)",
+    "name": "Мощь холмового великана",
     "category": "Защитные",
     "source": "BGG",
     "prerequisite": "4+ ур., Удар великанов (холмовой)",
@@ -1160,7 +1160,7 @@
   },
   {
     "id": "feat_rune_shaper",
-    "name": "Творец рун (Rune Shaper)",
+    "name": "Творец рун",
     "category": "Магические",
     "source": "BGG",
     "prerequisite": "Умение накладывать заклинания или предыстория Ремесленник рун",
@@ -1173,7 +1173,7 @@
   },
   {
     "id": "feat_strixhaven_initiate",
-    "name": "Адепт Стриксхейвена (Strixhaven Initiate)",
+    "name": "Адепт Стриксхейвена",
     "category": "Магические",
     "source": "SCC",
     "prerequisite": "Нет",
@@ -1186,7 +1186,7 @@
   },
   {
     "id": "feat_strixhaven_mascot",
-    "name": "Талисман Стриксхейвена (Strixhaven Mascot)",
+    "name": "Талисман Стриксхейвена",
     "category": "Магические",
     "source": "SCC",
     "prerequisite": "4+ ур., Адепт Стриксхейвена",
@@ -1199,7 +1199,7 @@
   },
   {
     "id": "feat_squire_of_solamnia",
-    "name": "Оруженосец Соламнии (Squire of Solamnia)",
+    "name": "Оруженосец Соламнии",
     "category": "Боевые",
     "source": "DSotDQ",
     "prerequisite": "Кампания Dragonlance или одобрение Мастера",
@@ -1212,7 +1212,7 @@
   },
   {
     "id": "feat_knight_of_crown",
-    "name": "Рыцарь Короны (Knight of the Crown)",
+    "name": "Рыцарь Короны",
     "category": "Боевые",
     "source": "DSotDQ",
     "prerequisite": "4+ ур., Оруженосец Соламнии",
@@ -1225,7 +1225,7 @@
   },
   {
     "id": "feat_knight_of_rose",
-    "name": "Рыцарь Розы (Knight of the Rose)",
+    "name": "Рыцарь Розы",
     "category": "Поддержка",
     "source": "DSotDQ",
     "prerequisite": "4+ ур., Оруженосец Соламнии",
@@ -1238,7 +1238,7 @@
   },
   {
     "id": "feat_knight_of_sword",
-    "name": "Рыцарь Меча (Knight of the Sword)",
+    "name": "Рыцарь Меча",
     "category": "Боевые",
     "source": "DSotDQ",
     "prerequisite": "4+ ур., Оруженосец Соламнии",
@@ -1252,7 +1252,7 @@
   },
   {
     "id": "feat_mage_high_sorcery",
-    "name": "Маг Высшего Чародейства (Mage of High Sorcery)",
+    "name": "Маг Высшего Чародейства",
     "category": "Магические",
     "source": "DSotDQ",
     "prerequisite": "Умение накладывать заклинания",
@@ -1265,7 +1265,7 @@
   },
   {
     "id": "feat_scion_outer_planes",
-    "name": "Отпрыск Внешних Планов (Scion of the Outer Planes)",
+    "name": "Отпрыск Внешних Планов",
     "category": "Планарные",
     "source": "SatO",
     "prerequisite": "Нет",
@@ -1278,7 +1278,7 @@
   },
   {
     "id": "feat_agent_of_order",
-    "name": "Агент Порядка (Agent of Order)",
+    "name": "Агент Порядка",
     "category": "Планарные",
     "source": "SatO",
     "prerequisite": "4+ ур., Отпрыск Внешних Планов (Порядок)",
@@ -1291,7 +1291,7 @@
   },
   {
     "id": "feat_baleful_scion",
-    "name": "Зловещий отпрыск (Baleful Scion)",
+    "name": "Зловещий отпрыск",
     "category": "Планарные",
     "source": "SatO",
     "prerequisite": "4+ ур., Отпрыск Внешних Планов (Зло)",
@@ -1304,7 +1304,7 @@
   },
   {
     "id": "feat_cohort_of_chaos",
-    "name": "Сподвижник Хаоса (Cohort of Chaos)",
+    "name": "Сподвижник Хаоса",
     "category": "Планарные",
     "source": "SatO",
     "prerequisite": "4+ ур., Отпрыск Внешних Планов (Хаос)",
@@ -1317,7 +1317,7 @@
   },
   {
     "id": "feat_righteous_heritor",
-    "name": "Праведный наследник (Righteous Heritor)",
+    "name": "Праведный наследник",
     "category": "Планарные",
     "source": "SatO",
     "prerequisite": "4+ ур., Отпрыск Внешних Планов (Добро)",
@@ -1330,7 +1330,7 @@
   },
   {
     "id": "feat_planar_wanderer",
-    "name": "Планарный странник (Planar Wanderer)",
+    "name": "Планарный странник",
     "category": "Планарные",
     "source": "SatO",
     "prerequisite": "4+ ур., Отпрыск Внешних Планов",
@@ -1344,7 +1344,7 @@
   },
   {
     "id": "feat_cartomancer",
-    "name": "Картомант (Cartomancer)",
+    "name": "Картомант",
     "category": "Магические",
     "source": "BMT",
     "prerequisite": "4+ ур., Способность накладывать заклинания",
@@ -1385,7 +1385,7 @@
   },
   {
     "id": "feat_bountiful_luck_alt",
-    "name": "Клинковый виртуоз (Blade Mastery — UA)",
+    "name": "Клинковый виртуоз",
     "category": "Боевые",
     "source": "Unearthed Arcana (UA)",
     "prerequisite": "Нет",
@@ -1399,7 +1399,7 @@
   },
   {
     "id": "feat_spear_mastery_ua",
-    "name": "Мастер копья (Spear Mastery — UA)",
+    "name": "Мастер копья",
     "category": "Боевые",
     "source": "Unearthed Arcana (UA)",
     "prerequisite": "Нет",
@@ -1413,7 +1413,7 @@
   },
   {
     "id": "feat_metamagic_ua",
-    "name": "Осквернённая кровь (Homebrew)",
+    "name": "Осквернённая кровь",
     "category": "Магические",
     "source": "Homebrew",
     "prerequisite": "Нет",

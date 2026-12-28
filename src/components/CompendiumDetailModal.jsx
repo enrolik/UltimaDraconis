@@ -30,6 +30,7 @@ import { useI18n } from '../i18n/useI18n.js';
 import ClassArtworkBackdrop from './ClassArtworkBackdrop.jsx';
 import { getClassArtwork } from '../constants/classArt.js';
 import { getRaceArtwork } from '../constants/raceArt.js';
+import ClassRichText from './ClassRichText.jsx';
 
 const RARITY_TIER_MAP = {
   Обычный: 'common',
@@ -553,9 +554,7 @@ export default function CompendiumDetailModal({
                             <Compass className="w-4 h-4 shrink-0" />
                             <span>Создание класса</span>
                           </h3>
-                          <p className="text-sm text-slate-300 leading-relaxed whitespace-pre-line">
-                            {item.creation}
-                          </p>
+                          <ClassRichText text={item.creation} compact />
                         </section>
                       )}
                       {item.quickBuild && (
@@ -564,9 +563,7 @@ export default function CompendiumDetailModal({
                             <Zap className="w-4 h-4 shrink-0" />
                             <span>Совет быстрого создания</span>
                           </h3>
-                          <p className="text-sm text-slate-300 leading-relaxed whitespace-pre-line">
-                            {item.quickBuild}
-                          </p>
+                          <ClassRichText text={item.quickBuild} compact />
                         </section>
                       )}
                       {item.multiclassing && (
@@ -598,14 +595,14 @@ export default function CompendiumDetailModal({
 
                   {/* Deep Lore */}
                   {item.deepLore && (
-                    <section className="space-y-3 pt-4 border-t border-amber-500/20">
+                    <section className="space-y-4 pt-4 border-t border-amber-500/20">
                       <h3 className="text-lg font-bold text-amber-300 flex items-center gap-2">
                         <ScrollText className="w-4 h-4 shrink-0" />
                         <span>Углублённая предыстория</span>
                       </h3>
-                      <p className="text-sm sm:text-base text-slate-200 leading-relaxed whitespace-pre-line max-w-4xl">
-                        {item.deepLore}
-                      </p>
+                      <div className="max-w-4xl">
+                        <ClassRichText text={item.deepLore} highlightLore />
+                      </div>
                     </section>
                   )}
 
@@ -683,9 +680,9 @@ export default function CompendiumDetailModal({
                                 {feat.name}
                               </h4>
                             </div>
-                            <p className="text-sm sm:text-[15px] text-slate-300 leading-relaxed whitespace-pre-line max-w-4xl">
-                              {feat.desc}
-                            </p>
+                            <div className="max-w-4xl">
+                              <ClassRichText text={feat.desc} />
+                            </div>
                           </div>
                         </article>
                       );
@@ -1134,9 +1131,9 @@ export default function CompendiumDetailModal({
                             {isExpanded && (
                               <div className="pb-6 pt-1 pl-1 sm:pl-4 space-y-4">
                                 {sc.description && (
-                                  <p className="text-sm sm:text-[15px] text-slate-200 leading-relaxed whitespace-pre-line max-w-4xl">
-                                    {sc.description}
-                                  </p>
+                                  <div className="max-w-4xl">
+                                    <ClassRichText text={sc.description} />
+                                  </div>
                                 )}
                                 {featureCount > 0 && (
                                   <div className="max-w-4xl pt-1">
@@ -1160,14 +1157,14 @@ export default function CompendiumDetailModal({
                                               className="h-px w-full bg-gradient-to-r from-amber-500/20 via-amber-500/15 to-transparent"
                                             />
                                           )}
-                                          <div className="py-3 text-sm leading-relaxed space-y-1">
+                                          <div className="py-3 text-sm leading-relaxed space-y-1.5">
                                             <div className="flex flex-wrap items-baseline gap-2">
                                               <span className="font-mono text-xs text-amber-400 font-bold tabular-nums">
                                                 {sf.level} ур.
                                               </span>
                                               <span className="font-bold text-slate-100">{sf.name}</span>
                                             </div>
-                                            <p className="text-slate-300 whitespace-pre-line">{sf.desc}</p>
+                                            <ClassRichText text={sf.desc} />
                                           </div>
                                         </div>
                                       );

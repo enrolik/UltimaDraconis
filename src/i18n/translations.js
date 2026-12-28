@@ -191,6 +191,7 @@ export const TRANSLATIONS = {
     'lore.tabMap': 'Карта',
     'lore.tabAllEntries': 'Все записи',
     'lore.tabAtlas': 'Атлас',
+    'lore.tabCodex': 'Летопись',
     'lore.playerSheets': 'Листы игроков',
     'lore.addEntry': 'Добавить запись',
     'lore.invite': 'Пригласить',
@@ -251,6 +252,14 @@ export const TRANSLATIONS = {
     'settings.abilitiesDoubleDesc': 'Две сбалансированные колонки',
     'settings.abilitiesToastSingle': 'Отображение: 1 колонка (классическое)',
     'settings.abilitiesToastDouble': 'Отображение: 2 столбца (компактное)',
+    'settings.levelUpTitle': 'Повышение уровня',
+    'settings.levelUpHint': 'Выберите, открывать ли пошаговый мастер при повышении уровня или менять его сразу вручную',
+    'settings.levelUpWizard': 'Мастер повышения',
+    'settings.levelUpWizardDesc': 'Хиты, ячейки, подкласс и умения',
+    'settings.levelUpManual': 'Вручную',
+    'settings.levelUpManualDesc': 'Мгновенное +1 к уровню без шагов',
+    'settings.levelUpToastWizard': 'Повышение уровня: Мастер',
+    'settings.levelUpToastManual': 'Повышение уровня: Вручную',
     // Compendium Detail Modal
     'compendium.classSections': 'Разделы класса',
     'compendium.classOverview': 'Обзор и лор',
@@ -399,7 +408,17 @@ export const TRANSLATIONS = {
     'common.done': 'Готово',
     'common.add': 'Добавить',
     'common.search': 'Поиск...',
-    'common.clearSearch': 'Очистить поиск'
+    'common.clearSearch': 'Очистить поиск',
+    // Support project
+    'support.footerLink': 'Поддержать проект',
+    'support.title': 'Поддержать проект',
+    'support.subtitle': 'Если вам нравится Ultima Draconis, вы можете поддержать развитие проекта через банку Monobank — отсканируйте QR-код или перейдите по ссылке.',
+    'support.qrAlt': 'QR-код банки Monobank для поддержки проекта',
+    'support.openJar': 'Открыть банку Monobank',
+    'support.copyLink': 'Копировать',
+    'support.copied': 'Скопировано',
+    'support.copiedToast': 'Ссылка на банку Monobank скопирована!',
+    'support.copyError': 'Не удалось скопировать ссылку.'
   },
   uk: {
     // Navigation & header
@@ -539,6 +558,7 @@ export const TRANSLATIONS = {
     'lore.tabMap': 'Карта',
     'lore.tabAllEntries': 'Усі записи',
     'lore.tabAtlas': 'Атлас',
+    'lore.tabCodex': 'Літопис',
     'lore.playerSheets': 'Листи гравців',
     'lore.addEntry': 'Додати запис',
     'lore.invite': 'Запросити',
@@ -599,6 +619,14 @@ export const TRANSLATIONS = {
     'settings.abilitiesDoubleDesc': 'Дві збалансовані колонки',
     'settings.abilitiesToastSingle': 'Відображення: 1 колонка (класичне)',
     'settings.abilitiesToastDouble': 'Відображення: 2 стовпці (компактне)',
+    'settings.levelUpTitle': 'Підвищення рівня',
+    'settings.levelUpHint': 'Оберіть, чи відкривати покроковий майстер під час підвищення рівня, чи змінювати його одразу вручну',
+    'settings.levelUpWizard': 'Майстер підвищення',
+    'settings.levelUpWizardDesc': 'Хіти, комірки, підклас і вміння',
+    'settings.levelUpManual': 'Вручну',
+    'settings.levelUpManualDesc': 'Миттєве +1 до рівня без кроків',
+    'settings.levelUpToastWizard': 'Підвищення рівня: Майстер',
+    'settings.levelUpToastManual': 'Підвищення рівня: Вручну',
     // Compendium Detail Modal
     'compendium.classSections': 'Розділи класу',
     'compendium.classOverview': 'Огляд і лор',
@@ -747,7 +775,17 @@ export const TRANSLATIONS = {
     'common.done': 'Готово',
     'common.add': 'Додати',
     'common.search': 'Пошук...',
-    'common.clearSearch': 'Очистити пошук'
+    'common.clearSearch': 'Очистити пошук',
+    // Support project
+    'support.footerLink': 'Підтримати проєкт',
+    'support.title': 'Підтримати проєкт',
+    'support.subtitle': 'Якщо вам подобається Ultima Draconis, ви можете підтримати розвиток проєкту через банку Monobank — відскануйте QR-код або перейдіть за посиланням.',
+    'support.qrAlt': 'QR-код банки Monobank для підтримки проєкту',
+    'support.openJar': 'Відкрити банку Monobank',
+    'support.copyLink': 'Копіювати',
+    'support.copied': 'Скопійовано',
+    'support.copiedToast': 'Посилання на банку Monobank скопійовано!',
+    'support.copyError': 'Не вдалося скопіювати посилання.'
   },
   en: {
     // Navigation & header
@@ -887,6 +925,7 @@ export const TRANSLATIONS = {
     'lore.tabMap': 'Map',
     'lore.tabAllEntries': 'All Entries',
     'lore.tabAtlas': 'Atlas',
+    'lore.tabCodex': 'Codex',
     'lore.playerSheets': 'Player Sheets',
     'lore.addEntry': 'Add Entry',
     'lore.invite': 'Invite',
@@ -947,6 +986,14 @@ export const TRANSLATIONS = {
     'settings.abilitiesDoubleDesc': 'Two balanced columns',
     'settings.abilitiesToastSingle': 'Layout: 1 column (classic)',
     'settings.abilitiesToastDouble': 'Layout: 2 columns (compact)',
+    'settings.levelUpTitle': 'Level Up Mode',
+    'settings.levelUpHint': 'Choose whether to open the step-by-step wizard on level up or change level manually',
+    'settings.levelUpWizard': 'Level-Up Wizard',
+    'settings.levelUpWizardDesc': 'HP, spell slots, subclass & features',
+    'settings.levelUpManual': 'Manual',
+    'settings.levelUpManualDesc': 'Instant +1 level without steps',
+    'settings.levelUpToastWizard': 'Level up mode: Wizard',
+    'settings.levelUpToastManual': 'Level up mode: Manual',
     // Compendium Detail Modal
     'compendium.classSections': 'Class sections',
     'compendium.classOverview': 'Overview & Lore',
@@ -1095,7 +1142,17 @@ export const TRANSLATIONS = {
     'common.done': 'Done',
     'common.add': 'Add',
     'common.search': 'Search...',
-    'common.clearSearch': 'Clear search'
+    'common.clearSearch': 'Clear search',
+    // Support project
+    'support.footerLink': 'Support the project',
+    'support.title': 'Support the project',
+    'support.subtitle': 'If you enjoy Ultima Draconis, you can support the project via Monobank Jar — scan the QR code or open the link below.',
+    'support.qrAlt': 'Monobank Jar QR code to support the project',
+    'support.openJar': 'Open Monobank Jar',
+    'support.copyLink': 'Copy link',
+    'support.copied': 'Copied',
+    'support.copiedToast': 'Monobank Jar link copied!',
+    'support.copyError': 'Failed to copy link.'
   }
 };
 

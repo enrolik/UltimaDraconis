@@ -16,7 +16,8 @@ import {
   ScrollText,
   Rows3,
   Columns2,
-  Feather
+  Feather,
+  Sparkles
 } from 'lucide-react';
 import {
   SITE_LANGUAGES,
@@ -380,6 +381,74 @@ export default function ProfileSettingsModal({
                       <div className="text-[11px] text-slate-400">{t('settings.abilitiesDoubleDesc', 'Две сбалансированные колонки')}</div>
                     </div>
                     {profile?.abilitiesLayout === 'double' && (
+                      <Check className="w-4 h-4 text-teal-300 shrink-0" />
+                    )}
+                  </button>
+                </div>
+              </section>
+
+              {/* Level-Up Mode selector */}
+              <section className="space-y-2.5 pt-4 border-t border-amber-500/15">
+                <div>
+                  <h3 className="text-sm font-bold text-amber-200">
+                    {t('settings.levelUpTitle', 'Повышение уровня')}
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    {t(
+                      'settings.levelUpHint',
+                      'Выберите, открывать ли пошаговый мастер при повышении уровня или менять его сразу вручную'
+                    )}
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUpdateProfile?.({ levelUpMode: 'wizard' });
+                      showToast?.(t('settings.levelUpToastWizard', 'Повышение уровня: Мастер'));
+                    }}
+                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
+                      (profile?.levelUpMode || 'wizard') !== 'manual'
+                        ? 'bg-amber-500/15 border-amber-400/75 text-amber-100 shadow-[0_0_20px_rgba(245,158,11,0.14)]'
+                        : 'bg-slate-950/65 border-amber-500/20 text-slate-300 hover:border-amber-400/45'
+                    }`}
+                  >
+                    <Sparkles className="w-5 h-5 text-amber-300 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-bold">
+                        {t('settings.levelUpWizard', 'Мастер повышения')}
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        {t('settings.levelUpWizardDesc', 'Хиты, ячейки, подкласс и умения')}
+                      </div>
+                    </div>
+                    {(profile?.levelUpMode || 'wizard') !== 'manual' && (
+                      <Check className="w-4 h-4 text-amber-300 shrink-0" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUpdateProfile?.({ levelUpMode: 'manual' });
+                      showToast?.(t('settings.levelUpToastManual', 'Повышение уровня: Вручную'));
+                    }}
+                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
+                      profile?.levelUpMode === 'manual'
+                        ? 'bg-teal-500/15 border-teal-400/70 text-teal-100 shadow-[0_0_20px_rgba(45,212,191,0.14)]'
+                        : 'bg-slate-950/65 border-amber-500/20 text-slate-300 hover:border-amber-400/45'
+                    }`}
+                  >
+                    <SlidersHorizontal className="w-5 h-5 text-teal-300 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-bold">
+                        {t('settings.levelUpManual', 'Вручную')}
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        {t('settings.levelUpManualDesc', 'Мгновенное +1 к уровню без шагов')}
+                      </div>
+                    </div>
+                    {profile?.levelUpMode === 'manual' && (
                       <Check className="w-4 h-4 text-teal-300 shrink-0" />
                     )}
                   </button>

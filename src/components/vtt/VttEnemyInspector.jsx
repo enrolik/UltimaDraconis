@@ -27,6 +27,7 @@ import {
   resolveBossEntranceConfig,
   shouldUseBossEntrance
 } from '../../utils/bossEntrance.js';
+import { getBestiaryArtwork, getBestiaryCardImage } from '../../constants/bestiaryArt.js';
 
 export function TokenConditionIcon({ id, className = 'w-3 h-3' }) {
   switch (id) {
@@ -87,17 +88,27 @@ export default function VttEnemyInspector({
         {/* Шапка существа */}
         <div className="flex items-start gap-3 p-3 border-b border-slate-800/90 bg-slate-900/70 shrink-0">
           <div className="w-14 h-14 rounded-xl bg-slate-950 border border-rose-500/50 overflow-hidden flex items-center justify-center shrink-0">
-            {et.avatar ? (
-              <img
-                src={et.avatar}
-                alt={et.name}
-                loading="lazy"
-                decoding="async"
-                className="w-full h-full object-contain"
-              />
-            ) : (
-              <Skull className="w-7 h-7 text-rose-400/60" />
-            )}
+            {(() => {
+              const artMeta = et.monsterId ? getBestiaryArtwork(et.monsterId) : null;
+              const imgUrl = et.avatar || (et.monsterId ? getBestiaryCardImage({ id: et.monsterId }) : '');
+              const isBestiaryArt = Boolean(
+                artMeta && (!et.avatar || et.avatar === artMeta.thumbUrl || et.avatar === artMeta.url)
+              );
+              return imgUrl ? (
+                <img
+                  src={imgUrl}
+                  alt={et.name}
+                  loading="lazy"
+                  decoding="async"
+                  style={isBestiaryArt ? { objectPosition: artMeta.objectPosition || '50% 22%' } : undefined}
+                  className={`w-full h-full ${
+                    isBestiaryArt || et.tokenImageFit === 'cover' ? 'object-cover' : 'object-contain'
+                  }`}
+                />
+              ) : (
+                <Skull className="w-7 h-7 text-rose-400/60" />
+              );
+            })()}
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 flex-wrap">
@@ -858,9 +869,13 @@ export default function VttEnemyInspector({
                     if (!monsterId) return;
                     const monster = (bestiaryEntries || []).find((m) => m.id === monsterId);
                     if (!monster) return;
+                    const monsterArtUrl = getBestiaryCardImage(monster) || '';
                     updateToken(et.id, {
                       monsterId: monster.id,
-                      statblock: buildMonsterStatblockSnapshot(monster)
+                      statblock: buildMonsterStatblockSnapshot(monster),
+                      ...(!et.avatar && monsterArtUrl
+                        ? { avatar: monsterArtUrl, tokenImageFit: 'cover' }
+                        : {})
                     });
                     showToast(`Привязан шаблон «${monster.name}»`);
                   }}

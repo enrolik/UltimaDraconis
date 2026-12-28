@@ -27,7 +27,9 @@ import {
   ATLAS_ENTRY_ICONS,
   LORE_CATEGORIES,
   getLoreCategoryMeta,
-  getAtlasEntryIconComponent
+  getAtlasEntryIconComponent,
+  getLoreImageFitClass,
+  getLoreImageStyle
 } from '../constants/atlasIcons.js';
 import { uploadMediaImage } from '../utils/mediaStorage.js';
 
@@ -1203,7 +1205,8 @@ export default function LoreAtlasCanvas({
                                   <img
                                     src={item.image}
                                     alt="Картинка архива"
-                                    className="w-full h-full object-cover"
+                                    style={getLoreImageStyle(item)}
+                                    className={`w-full h-full ${getLoreImageFitClass(item)}`}
                                   />
                                 ) : (
                                   <ImageIcon className="w-4 h-4" />
@@ -1339,7 +1342,8 @@ export default function LoreAtlasCanvas({
                                 src={item.image}
                                 alt={item.name}
                                 draggable={false}
-                                className="w-full h-full object-cover select-none"
+                                style={getLoreImageStyle(item)}
+                                className={`w-full h-full ${getLoreImageFitClass(item)} select-none`}
                               />
                             ) : (
                               <NodeFallbackIcon
@@ -1383,7 +1387,8 @@ export default function LoreAtlasCanvas({
                               src={item.image}
                               alt={item.name}
                               draggable={false}
-                              className="w-full h-full object-cover select-none"
+                              style={getLoreImageStyle(item)}
+                              className={`w-full h-full ${getLoreImageFitClass(item)} select-none`}
                             />
                           ) : (
                             <NodeFallbackIcon

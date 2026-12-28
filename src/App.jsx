@@ -3,7 +3,7 @@ import {
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
   onAuthStateChanged,
-  signInAnonymously,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -16,12 +16,15 @@ import {
   doc,
   getDoc,
   onSnapshot,
+  query,
   setDoc,
-  updateDoc
+  updateDoc,
+  where
 } from 'firebase/firestore';
 import {
   BookOpen,
   Crown,
+  Heart,
   Library,
   ScrollText,
   Shield,
@@ -46,7 +49,10 @@ import AuthGate, { AuthLoadingScreen } from './components/AuthGate.jsx';
 import DiceDrawer from './components/DiceDrawer.jsx';
 import ProfileSettingsModal from './components/ProfileSettingsModal.jsx';
 import ChangelogModal from './components/ChangelogModal.jsx';
+import SupportProjectModal from './components/SupportProjectModal.jsx';
 import RavenChronicler from './components/RavenChronicler.jsx';
+
+const CURRENT_YEAR = new Date().getFullYear();
 
 function lazyWithRetry(importer) {
   return lazy(async () => {
@@ -131,19 +137,14 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [authChecking, setAuthChecking] = useState(true);
   const [gateAuthenticated, setGateAuthenticated] = useState(false);
-  const [virtualAccountId, setVirtualAccountId] = useState('');
   const [authTab, setAuthTab] = useState('login');
-  const [googleFallbackOpen, setGoogleFallbackOpen] = useState(false);
-  const [googleFallbackForm, setGoogleFallbackForm] = useState({
-    email: '',
-    displayName: ''
-  });
   const [authForm, setAuthForm] = useState({
     displayName: '',
     email: '',
     password: ''
   });
   const [authError, setAuthError] = useState('');
+  const [authNotice, setAuthNotice] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
 
   const [profile, setProfile] = useState({
@@ -160,6 +161,7 @@ export default function App() {
   });
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [changelogOpen, setChangelogOpen] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
   const [hasUnreadChangelog, setHasUnreadChangelog] = useState(() => {
     try {
       return window.localStorage?.getItem(CHANGELOG_STORAGE_KEY) !== LATEST_CHANGELOG_VERSION;
@@ -176,7 +178,7 @@ export default function App() {
     } catch {}
   }, []);
 
-  const effectiveUid = virtualAccountId || user?.uid || '';
+  const effectiveUid = user && !user.isAnonymous ? user.uid : '';
 
   const [activeTab, setActiveTab] = useState('character');
   const [characters, setCharacters] = useState([]);
@@ -335,30 +337,15 @@ export default function App() {
     activeCharRef.current = activeChar;
   }, [activeChar]);
 
-  // 1. Инициализация Firebase Auth и проверка сохранённой сессии входа
+  // 1. Инициализация Firebase Auth (только проверенные аккаунты без небезопасных обходов)
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (u) => {
-      setUser(u);
-      let savedSession = null;
-      try {
-        const raw = window.localStorage?.getItem(`arcane_auth_gate_${appId}`);
-        if (raw) savedSession = JSON.parse(raw);
-      } catch {}
-
-      if (savedSession?.authenticated) {
-        if (savedSession.virtualAccountId) {
-          setVirtualAccountId(savedSession.virtualAccountId);
-          setGateAuthenticated(true);
-          if (!u) {
-            try {
-              await signInAnonymously(auth);
-            } catch {}
-          }
-        } else if (u && !u.isAnonymous) {
-          setGateAuthenticated(true);
-        }
-      } else if (u && !u.isAnonymous) {
+    const unsub = onAuthStateChanged(auth, (u) => {
+      if (u && !u.isAnonymous) {
+        setUser(u);
         setGateAuthenticated(true);
+      } else {
+        setUser(null);
+        setGateAuthenticated(false);
       }
       setAuthChecking(false);
     });
@@ -367,6 +354,7 @@ export default function App() {
 
   const handleGoogleSignIn = async () => {
     setAuthError('');
+    setAuthNotice('');
     setAuthLoading(true);
     try {
       const provider = new GoogleAuthProvider();
@@ -375,15 +363,7 @@ export default function App() {
       const gUser = cred.user;
       const gName = gUser.displayName || gUser.email?.split('@')[0] || 'Герой';
 
-      setVirtualAccountId('');
       setGateAuthenticated(true);
-      try {
-        window.localStorage?.setItem(
-          `arcane_auth_gate_${appId}`,
-          JSON.stringify({ authenticated: true, method: 'google', uid: gUser.uid })
-        );
-      } catch {}
-
       const profileRef = doc(db, 'artifacts', appId, 'users', gUser.uid, 'settings', 'profile');
       const snap = await getDoc(profileRef);
       if (!snap.exists()) {
@@ -397,13 +377,12 @@ export default function App() {
     } catch (err) {
       if (err?.code === 'auth/popup-closed-by-user') {
         setAuthError('Окно входа через Google было закрыто.');
-      } else if (
-        err?.code === 'auth/unauthorized-domain' ||
-        err?.code === 'auth/operation-not-allowed' ||
-        err?.code === 'auth/popup-blocked'
-      ) {
-        setAuthError('');
-        setGoogleFallbackOpen(true);
+      } else if (err?.code === 'auth/popup-blocked') {
+        setAuthError('Браузер заблокировал окно входа. Разрешите всплывающие окна для этого сайта и повторите.');
+      } else if (err?.code === 'auth/unauthorized-domain') {
+        setAuthError('Этот домен ещё не добавлен в Authorized Domains в консоли Firebase.');
+      } else if (err?.code === 'auth/operation-not-allowed') {
+        setAuthError('Вход через Google временно отключён в настройках Firebase Authentication.');
       } else {
         setAuthError(err?.message || 'Не удалось выполнить вход через Google.');
       }
@@ -412,70 +391,26 @@ export default function App() {
     }
   };
 
-  const handleGoogleFallbackSubmit = async (e) => {
-    e.preventDefault();
+  const handlePasswordReset = async () => {
     setAuthError('');
-    const emailClean = googleFallbackForm.email.trim().toLowerCase();
+    setAuthNotice('');
+    const emailClean = authForm.email.trim().toLowerCase();
     if (!emailClean || !emailClean.includes('@')) {
-      setAuthError('Укажите корректный адрес Google-почты.');
+      setAuthError('Сначала введите свой Email, чтобы получить ссылку для сброса пароля.');
       return;
     }
-    const nameClean =
-      googleFallbackForm.displayName.trim() || emailClean.split('@')[0] || 'Герой';
-
     setAuthLoading(true);
     try {
-      if (!auth.currentUser) {
-        await signInAnonymously(auth);
-      }
-
-      const safeKey = encodeURIComponent(emailClean).replace(/\./g, '%2E');
-      const generatedVirtualUid = `google_${safeKey}`;
-      const accRef = doc(db, 'artifacts', appId, 'public', 'data', 'manual_accounts', `g_${safeKey}`);
-      await setDoc(
-        accRef,
-        {
-          email: emailClean,
-          displayName: nameClean,
-          provider: 'google',
-          virtualUid: generatedVirtualUid,
-          updatedAt: Date.now()
-        },
-        { merge: true }
-      );
-
-      const profileRef = doc(db, 'artifacts', appId, 'users', generatedVirtualUid, 'settings', 'profile');
-      const snap = await getDoc(profileRef);
-      if (!snap.exists()) {
-        await setDoc(
-          profileRef,
-          {
-            displayName: nameClean,
-            email: emailClean,
-            role: 'player',
-            activeRoomId: '',
-            savedRooms: []
-          },
-          { merge: true }
-        );
-      }
-
-      setVirtualAccountId(generatedVirtualUid);
-      setGateAuthenticated(true);
-      setGoogleFallbackOpen(false);
-      try {
-        window.localStorage?.setItem(
-          `arcane_auth_gate_${appId}`,
-          JSON.stringify({
-            authenticated: true,
-            method: 'google-sandbox',
-            virtualAccountId: generatedVirtualUid
-          })
-        );
-      } catch {}
-      showToast(`Добро пожаловать, ${snap.data()?.displayName || nameClean}!`);
+      await sendPasswordResetEmail(auth, emailClean);
+      setAuthNotice(`Письмо для сброса пароля отправлено на ${emailClean}. Проверьте почту (и папку «Спам»).`);
     } catch (err) {
-      setAuthError(err?.message || 'Не удалось завершить вход через Google.');
+      if (err?.code === 'auth/user-not-found' || err?.code === 'auth/invalid-email') {
+        setAuthError('Проверьте правильность указанного Email.');
+      } else if (err?.code === 'auth/too-many-requests') {
+        setAuthError('Слишком много попыток. Попробуйте чуть позже.');
+      } else {
+        setAuthError(err?.message || 'Не удалось отправить письмо для сброса пароля.');
+      }
     } finally {
       setAuthLoading(false);
     }
@@ -484,6 +419,7 @@ export default function App() {
   const handleManualAuthSubmit = async (e) => {
     e.preventDefault();
     setAuthError('');
+    setAuthNotice('');
     const emailClean = authForm.email.trim().toLowerCase();
     const passwordClean = authForm.password;
     const nameClean = authForm.displayName.trim() || emailClean.split('@')[0] || 'Странник';
@@ -500,64 +436,13 @@ export default function App() {
     setAuthLoading(true);
     try {
       let targetUid = '';
-      try {
-        if (authTab === 'register') {
-          const cred = await createUserWithEmailAndPassword(auth, emailClean, passwordClean);
-          await updateFirebaseProfile(cred.user, { displayName: nameClean });
-          targetUid = cred.user.uid;
-        } else {
-          const cred = await signInWithEmailAndPassword(auth, emailClean, passwordClean);
-          targetUid = cred.user.uid;
-        }
-        setVirtualAccountId('');
-      } catch (fbErr) {
-        if (
-          fbErr?.code === 'auth/operation-not-allowed' ||
-          fbErr?.code === 'auth/admin-restricted-operation'
-        ) {
-          if (!auth.currentUser) {
-            await signInAnonymously(auth);
-          }
-          const safeKey = encodeURIComponent(emailClean).replace(/\./g, '%2E');
-          const accRef = doc(db, 'artifacts', appId, 'public', 'data', 'manual_accounts', safeKey);
-          const accSnap = await getDoc(accRef);
-
-          if (authTab === 'register') {
-            if (accSnap.exists()) {
-              throw new Error('Аккаунт с таким Email уже зарегистрирован. Переключитесь на вкладку «Вход».');
-            }
-            const generatedVirtualUid = `acc_${safeKey}`;
-            await setDoc(accRef, {
-              email: emailClean,
-              password: passwordClean,
-              displayName: nameClean,
-              role: 'player',
-              virtualUid: generatedVirtualUid,
-              createdAt: Date.now()
-            });
-            targetUid = generatedVirtualUid;
-          } else {
-            if (!accSnap.exists()) {
-              throw new Error('Аккаунт с таким Email не найден. Пожалуйста, зарегистрируйтесь.');
-            }
-            const accData = accSnap.data();
-            if (accData.password !== passwordClean) {
-              throw new Error('Неверный пароль.');
-            }
-            targetUid = accData.virtualUid;
-          }
-          setVirtualAccountId(targetUid);
-        } else if (fbErr?.code === 'auth/email-already-in-use') {
-          throw new Error('Этот Email уже зарегистрирован. Переключитесь на вкладку «Вход».');
-        } else if (
-          fbErr?.code === 'auth/invalid-credential' ||
-          fbErr?.code === 'auth/wrong-password' ||
-          fbErr?.code === 'auth/user-not-found'
-        ) {
-          throw new Error('Неверный Email или пароль.');
-        } else {
-          throw fbErr;
-        }
+      if (authTab === 'register') {
+        const cred = await createUserWithEmailAndPassword(auth, emailClean, passwordClean);
+        await updateFirebaseProfile(cred.user, { displayName: nameClean });
+        targetUid = cred.user.uid;
+      } else {
+        const cred = await signInWithEmailAndPassword(auth, emailClean, passwordClean);
+        targetUid = cred.user.uid;
       }
 
       const profileRef = doc(db, 'artifacts', appId, 'users', targetUid, 'settings', 'profile');
@@ -577,23 +462,32 @@ export default function App() {
       }
 
       setGateAuthenticated(true);
-      try {
-        window.localStorage?.setItem(
-          `arcane_auth_gate_${appId}`,
-          JSON.stringify({
-            authenticated: true,
-            method: 'manual',
-            virtualAccountId: targetUid.startsWith('acc_') ? targetUid : ''
-          })
-        );
-      } catch {}
       showToast(
         authTab === 'register'
           ? `Аккаунт создан! Добро пожаловать, ${nameClean}!`
           : `С возвращением, ${snap.data()?.displayName || nameClean}!`
       );
-    } catch (err) {
-      setAuthError(err?.message || 'Ошибка авторизации.');
+    } catch (fbErr) {
+      if (fbErr?.code === 'auth/email-already-in-use') {
+        setAuthError('Этот Email уже зарегистрирован. Переключитесь на вкладку «Вход».');
+      } else if (
+        fbErr?.code === 'auth/invalid-credential' ||
+        fbErr?.code === 'auth/wrong-password' ||
+        fbErr?.code === 'auth/user-not-found'
+      ) {
+        setAuthError('Неверный Email или пароль.');
+      } else if (fbErr?.code === 'auth/weak-password') {
+        setAuthError('Пароль слишком простой. Используйте минимум 6 символов.');
+      } else if (
+        fbErr?.code === 'auth/operation-not-allowed' ||
+        fbErr?.code === 'auth/admin-restricted-operation'
+      ) {
+        setAuthError('Вход по Email/паролю отключён в настройках Firebase Authentication.');
+      } else if (fbErr?.code === 'auth/too-many-requests') {
+        setAuthError('Слишком много неудачных попыток. Попробуйте чуть позже.');
+      } else {
+        setAuthError(fbErr?.message || 'Ошибка авторизации.');
+      }
     } finally {
       setAuthLoading(false);
     }
@@ -608,12 +502,13 @@ export default function App() {
       }
     } catch {}
     setGateAuthenticated(false);
-    setVirtualAccountId('');
     setRoomCode('');
     setRoomData(null);
     setTokens([]);
     setRoomLogs([]);
     setCharacters([]);
+    setAllRoomsList([]);
+    setWorldsList([]);
     setIsEditingProfile(false);
     autoReconnectedRef.current = false;
     creatingDefaultCharForUidRef.current = '';
@@ -666,12 +561,29 @@ export default function App() {
     );
 
     const allRoomsCol = collection(db, 'artifacts', appId, 'public', 'data', 'vtt_rooms');
-    const unsubAllRooms = onSnapshot(
-      allRoomsCol,
+    let hostRooms = [];
+    let memberRooms = [];
+    const mergeUserRooms = () => {
+      const byId = new Map();
+      hostRooms.forEach((r) => byId.set(r.id, r));
+      memberRooms.forEach((r) => byId.set(r.id, r));
+      setAllRoomsList(Array.from(byId.values()));
+    };
+    const unsubHostRooms = onSnapshot(
+      query(allRoomsCol, where('hostId', '==', effectiveUid)),
       (snap) => {
-        setAllRoomsList(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+        hostRooms = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        mergeUserRooms();
       },
-      (err) => console.error('Ошибка списка комнат:', err)
+      (err) => console.error('Ошибка списка комнат (host):', err)
+    );
+    const unsubMemberRooms = onSnapshot(
+      query(allRoomsCol, where('memberIds', 'array-contains', effectiveUid)),
+      (snap) => {
+        memberRooms = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        mergeUserRooms();
+      },
+      (err) => console.error('Ошибка списка комнат (member):', err)
     );
 
     const charsCol = collection(db, 'artifacts', appId, 'users', effectiveUid, 'characters');
@@ -720,27 +632,48 @@ export default function App() {
 
     return () => {
       unsubProfile();
-      unsubAllRooms();
+      unsubHostRooms();
+      unsubMemberRooms();
       unsubChars();
       unsubBestiary();
     };
   }, [user, gateAuthenticated, effectiveUid, setLanguage]);
 
-  // Подписка на список миров Хроники
+  // Подписка только на миры Хроники, где пользователь — создатель или участник
   useEffect(() => {
-    if (!user || !gateAuthenticated) return;
+    if (!user || !gateAuthenticated || !effectiveUid) return;
     const worldsCol = collection(db, 'artifacts', appId, 'public', 'data', 'lore_worlds');
-    const unsubWorlds = onSnapshot(
-      worldsCol,
+    let hostWorlds = [];
+    let memberWorlds = [];
+    const mergeUserWorlds = () => {
+      const byId = new Map();
+      hostWorlds.forEach((w) => byId.set(w.id, w));
+      memberWorlds.forEach((w) => byId.set(w.id, w));
+      const merged = Array.from(byId.values());
+      merged.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      setWorldsList(merged);
+    };
+    const unsubHostWorlds = onSnapshot(
+      query(worldsCol, where('hostId', '==', effectiveUid)),
       (snap) => {
-        const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-        setWorldsList(items);
+        hostWorlds = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        mergeUserWorlds();
       },
-      (err) => console.error('Ошибка чтения миров:', err)
+      (err) => console.error('Ошибка чтения миров (host):', err)
     );
-    return () => unsubWorlds();
-  }, [user, gateAuthenticated]);
+    const unsubMemberWorlds = onSnapshot(
+      query(worldsCol, where('memberIds', 'array-contains', effectiveUid)),
+      (snap) => {
+        memberWorlds = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        mergeUserWorlds();
+      },
+      (err) => console.error('Ошибка чтения миров (member):', err)
+    );
+    return () => {
+      unsubHostWorlds();
+      unsubMemberWorlds();
+    };
+  }, [user, gateAuthenticated, effectiveUid]);
 
   // 3. Подписка на Хронологию и Бестиарий кампании
   useEffect(() => {
@@ -1559,20 +1492,18 @@ export default function App() {
   if (!gateAuthenticated) {
     return (
       <AuthGate
-        googleFallbackOpen={googleFallbackOpen}
-        setGoogleFallbackOpen={setGoogleFallbackOpen}
-        googleFallbackForm={googleFallbackForm}
-        setGoogleFallbackForm={setGoogleFallbackForm}
         authTab={authTab}
         setAuthTab={setAuthTab}
         authForm={authForm}
         setAuthForm={setAuthForm}
         authError={authError}
         setAuthError={setAuthError}
+        authNotice={authNotice}
+        setAuthNotice={setAuthNotice}
         authLoading={authLoading}
         onGoogleSignIn={handleGoogleSignIn}
-        onGoogleFallbackSubmit={handleGoogleFallbackSubmit}
         onManualAuthSubmit={handleManualAuthSubmit}
+        onPasswordReset={handlePasswordReset}
       />
     );
   }
@@ -1737,6 +1668,7 @@ export default function App() {
                   onRoll={triggerRoll}
                   inspirationMode={profile?.inspirationMode || 'standard'}
                   abilitiesLayout={profile?.abilitiesLayout || 'single'}
+                  levelUpMode={profile?.levelUpMode || 'wizard'}
                   showToast={showToast}
                 />
               )}
@@ -1814,6 +1746,24 @@ export default function App() {
         </TabErrorBoundary>
       </main>
 
+      {!isFullHeightWorkspace && (
+        <footer className="relative z-[1] shrink-0 w-full border-t border-amber-500/15 bg-slate-950/45 backdrop-blur-sm mt-auto">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-400/90 font-serif">
+            <span className="tracking-wide text-slate-400/75">
+              © {CURRENT_YEAR} Ultima Draconis
+            </span>
+            <button
+              type="button"
+              onClick={() => setSupportOpen(true)}
+              className="group inline-flex items-center gap-1.5 text-amber-300/85 hover:text-amber-200 underline decoration-amber-500/35 hover:decoration-amber-300/80 underline-offset-4 transition-colors cursor-pointer"
+            >
+              <Heart className="w-3.5 h-3.5 text-amber-400/80 group-hover:text-amber-300 transition-colors shrink-0" />
+              <span>{t('support.footerLink', 'Поддержать проект')}</span>
+            </button>
+          </div>
+        </footer>
+      )}
+
       <DiceDrawer
         localRolls={localRolls}
         rollFeedOpen={rollFeedOpen}
@@ -1845,6 +1795,12 @@ export default function App() {
       <ChangelogModal
         isOpen={changelogOpen}
         onClose={() => setChangelogOpen(false)}
+      />
+
+      <SupportProjectModal
+        isOpen={supportOpen}
+        onClose={() => setSupportOpen(false)}
+        showToast={showToast}
       />
 
       {rollPulse && (

@@ -19,7 +19,7 @@ export default function ClassArtworkBackdrop({ artwork }) {
 
   return (
     <div
-      className="pointer-events-none select-none absolute inset-y-0 right-0 z-0 w-[76vw] sm:w-[62vw] lg:w-[56vw] max-w-[860px] overflow-hidden opacity-45 sm:opacity-70 lg:opacity-100 translate-x-[10%]"
+      className="pointer-events-none select-none absolute inset-y-0 right-0 z-0 w-[76vw] sm:w-[62vw] lg:w-[56vw] max-w-[860px] overflow-hidden opacity-45 sm:opacity-70 lg:opacity-100 translate-x-[20%]"
       aria-hidden="true"
     >
       {/* Horizontal organic mist dissolve — strictly alpha, no dark color paint */}

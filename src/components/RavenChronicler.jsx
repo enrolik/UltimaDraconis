@@ -82,6 +82,11 @@ export default function RavenChronicler({
     setVisit({ id: Date.now() + Math.random(), text, kind });
     setPhase('enter');
 
+    const effectiveDurationMs =
+      kind === 'joke'
+        ? Math.max(durationMs, Math.min(18_000, 5_500 + text.length * 65))
+        : durationMs;
+
     hideTimerRef.current = setTimeout(() => {
       hideTimerRef.current = null;
       setPhase('exit');
@@ -89,7 +94,7 @@ export default function RavenChronicler({
         setPhase('hidden');
         setVisit(null);
       }, EXIT_TRANSITION_MS);
-    }, durationMs);
+    }, effectiveDurationMs);
   };
 
   // Autonomous rare random visits (never on battle table or when disabled)
@@ -184,7 +189,7 @@ export default function RavenChronicler({
         <div className={`text-[9.5px] font-bold uppercase tracking-[0.18em] pr-5 mb-1 ${tagClass}`}>
           {tagLabel}
         </div>
-        <p className="text-xs sm:text-[13px] leading-snug pr-2">
+        <p className="text-xs sm:text-[13px] leading-snug pr-2 whitespace-pre-line">
           {visit.text}
         </p>
 

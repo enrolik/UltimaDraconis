@@ -281,3 +281,18 @@ export function getAtlasEntryIconComponent(iconId, category) {
   return Compass;
 }
 
+export function getLoreImageFitClass(entry) {
+  return entry?.imageFit === 'contain' ? 'object-contain' : 'object-cover';
+}
+
+export function getLoreImageStyle(entry) {
+  const x = Number.isFinite(Number(entry?.imageX)) ? Number(entry.imageX) : 0;
+  const y = Number.isFinite(Number(entry?.imageY)) ? Number(entry.imageY) : 0;
+  const scale = Number.isFinite(Number(entry?.imageScale)) ? Number(entry.imageScale) : 1;
+  if (x === 0 && y === 0 && scale === 1) return undefined;
+  return {
+    transform: `translate(${x}%, ${y}%) scale(${scale})`,
+    transformOrigin: 'center center'
+  };
+}
+

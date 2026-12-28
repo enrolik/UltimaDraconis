@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import { createUniqueId } from '../utils/dndHelpers.js';
 import { uploadMediaImage } from '../utils/mediaStorage.js';
+import { getLoreImageFitClass, getLoreImageStyle } from '../constants/atlasIcons.js';
 
 const MAP_PIN_ICONS = [
   { id: 'pin', label: 'Метка', Icon: MapPin },
@@ -639,7 +640,8 @@ export default function LoreWorldMap({
                               <img
                                 src={activeLinkedEntry.image}
                                 alt={activeLinkedEntry.name}
-                                className="w-full h-full object-cover"
+                                style={getLoreImageStyle(activeLinkedEntry)}
+                                className={`w-full h-full ${getLoreImageFitClass(activeLinkedEntry)}`}
                               />
                             </div>
                           )}

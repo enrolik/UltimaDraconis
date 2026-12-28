@@ -133,11 +133,11 @@ export default function ChangelogModal({ isOpen, onClose }) {
         </div>
 
         {/* Scrollable Releases Feed */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-5 space-y-5">
           {filteredReleases.map((release, idx) => (
             <article
               key={release.version}
-              className="relative overflow-hidden rounded-2xl border border-amber-500/35 bg-[#0c0a0d] shadow-2xl"
+              className="relative overflow-hidden rounded-2xl border border-amber-500/35 bg-[#0c0a0d] shadow-2xl transform-gpu [contain:layout_paint]"
             >
               {/* Release artwork pinned as background of this news entry */}
               {release.image && (
@@ -147,7 +147,7 @@ export default function ChangelogModal({ isOpen, onClose }) {
                     alt={release.imageAlt || release.title}
                     loading={idx < 2 ? 'eager' : 'lazy'}
                     aria-hidden="true"
-                    className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none opacity-45"
+                    className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none opacity-45 transform-gpu"
                     style={{ objectPosition: release.imagePosition || '50% 50%' }}
                   />
                   <div
@@ -165,7 +165,7 @@ export default function ChangelogModal({ isOpen, onClose }) {
                 {/* Centered release header */}
                 <div className="text-center flex flex-col items-center gap-2 max-w-3xl mx-auto">
                   <div className="flex items-center justify-center gap-2 flex-wrap">
-                    <span className="px-2.5 py-0.5 border border-amber-400/60 bg-amber-500/20 text-[10px] font-mono font-bold text-amber-200 uppercase tracking-wider backdrop-blur-sm">
+                    <span className="px-2.5 py-0.5 border border-amber-400/60 bg-[#1a130b]/88 text-[10px] font-mono font-bold text-amber-200 uppercase tracking-wider">
                       v{release.version}
                     </span>
                     <span className="text-[11px] text-amber-100/85 tracking-wide">
@@ -201,14 +201,14 @@ export default function ChangelogModal({ isOpen, onClose }) {
                     return (
                       <li
                         key={`${release.version}_${cIdx}`}
-                        className="flex flex-col sm:flex-row sm:items-baseline gap-1.5 sm:gap-3.5 py-2.5 px-3 rounded-xl bg-black/30 backdrop-blur-[2px] border border-amber-500/15"
+                        className="flex flex-col sm:flex-row sm:items-baseline gap-1.5 sm:gap-3.5 py-2.5 px-3 rounded-xl bg-[#09080c]/74 border border-amber-500/20"
                       >
                         <span
                           className={`inline-flex items-center justify-center self-start shrink-0 min-w-[96px] px-2 py-0.5 border text-[10px] font-bold uppercase tracking-wider ${meta.className}`}
                         >
                           {t(meta.labelKey, meta.label)}
                         </span>
-                        <span className="text-xs sm:text-sm text-slate-100 leading-relaxed drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]">
+                        <span className="text-xs sm:text-sm text-slate-100 leading-relaxed">
                           {item.text}
                         </span>
                       </li>

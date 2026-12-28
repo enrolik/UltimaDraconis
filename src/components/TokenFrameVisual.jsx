@@ -398,6 +398,7 @@ function TokenFrameVisual({
   imageX = 0,
   imageY = 0,
   imageFit = 'contain',
+  imagePosition = '50% 50%',
   disableImageTransition = false,
   allowBorderOnNone = false,
   isActiveTurn = false,
@@ -452,6 +453,7 @@ function TokenFrameVisual({
             decoding="async"
             draggable={false}
             style={{
+              objectPosition: imagePosition,
               transform: `translate(${Number(imageX) || 0}%, ${Number(imageY) || 0}%) scale(${
                 Number(imageScale) || 1
               })`
