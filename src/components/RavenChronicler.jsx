@@ -1,11 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import {
-  RAVEN_JOKES,
-  RAVEN_NAT1_LINES,
-  RAVEN_NAT20_LINES,
-  pickRandomLine
-} from '../constants/ravenPhrases.js';
+import { getRavenPools, pickRandomIndex } from '../constants/ravenPhrases.js';
 import { useI18n } from '../i18n/useI18n.js';
 
 const FIRST_APPEAR_MIN_MS = 420_000;
@@ -25,13 +20,17 @@ export default function RavenChronicler({
   suppressed = false,
   rollReaction = null
 }) {
-  const { t } = useI18n();
-  const [visit, setVisit] = useState(null); // { id, text, kind: 'joke' | 'crit' | 'fumble' }
+  const { language, t } = useI18n();
+  const [visit, setVisit] = useState(null); // { id, index, kind: 'joke' | 'crit' | 'fumble' }
   const [phase, setPhase] = useState('hidden'); // 'hidden' | 'enter' | 'exit'
 
-  const lastJokeRef = useRef('');
-  const lastCritRef = useRef('');
-  const lastFumbleRef = useRef('');
+  const lastJokeIdxRef = useRef(-1);
+  const lastCritIdxRef = useRef(-1);
+  const lastFumbleIdxRef = useRef(-1);
+  const languageRef = useRef(language);
+  useEffect(() => {
+    languageRef.current = language;
+  }, [language]);
   const lastReactionIdRef = useRef(null);
   const ambientTimerRef = useRef(null);
   const hideTimerRef = useRef(null);
@@ -66,22 +65,27 @@ export default function RavenChronicler({
   };
 
   const showVisit = (kind, durationMs = VISIBLE_DURATION_MS) => {
+    const pools = getRavenPools(languageRef.current);
+    let index = 0;
     let text = '';
     if (kind === 'crit') {
-      text = pickRandomLine(RAVEN_NAT20_LINES, lastCritRef.current);
-      lastCritRef.current = text;
+      index = pickRandomIndex(pools.nat20.length, lastCritIdxRef.current);
+      lastCritIdxRef.current = index;
+      text = pools.nat20[index] || '';
     } else if (kind === 'fumble') {
-      text = pickRandomLine(RAVEN_NAT1_LINES, lastFumbleRef.current);
-      lastFumbleRef.current = text;
+      index = pickRandomIndex(pools.nat1.length, lastFumbleIdxRef.current);
+      lastFumbleIdxRef.current = index;
+      text = pools.nat1[index] || '';
     } else {
-      text = pickRandomLine(RAVEN_JOKES, lastJokeRef.current);
-      lastJokeRef.current = text;
+      index = pickRandomIndex(pools.jokes.length, lastJokeIdxRef.current);
+      lastJokeIdxRef.current = index;
+      text = pools.jokes[index] || '';
     }
 
     if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
     if (unmountTimerRef.current) clearTimeout(unmountTimerRef.current);
 
-    setVisit({ id: Date.now() + Math.random(), text, kind });
+    setVisit({ id: Date.now() + Math.random(), index, kind });
     setPhase('enter');
 
     const effectiveDurationMs =
@@ -192,7 +196,11 @@ export default function RavenChronicler({
           {tagLabel}
         </div>
         <p className="text-xs sm:text-[13px] leading-snug pr-2 whitespace-pre-line">
-          {visit.text}
+          {(() => {
+            const pools = getRavenPools(language);
+            const activePool = isCrit ? pools.nat20 : isFumble ? pools.nat1 : pools.jokes;
+            return activePool[visit.index] || activePool[0] || '';
+          })()}
         </p>
 
         {/* Pointer tail toward the raven */}

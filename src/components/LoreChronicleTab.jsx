@@ -14,6 +14,7 @@ import {
   ABILITIES,
   ATLAS_NODE_SHAPES
 } from '../constants/dnd.js';
+import { localizeClassResourceName } from '../utils/levelUpHelpers.js';
 import {
   ATLAS_ARCHIVE_IMAGE_ICON_ID,
   ATLAS_ENTRY_ICONS,
@@ -59,7 +60,7 @@ export default function LoreChronicleTab({
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [viewMode, setViewMode] = useState('map');
+  const [viewMode, setViewMode] = useState('list');
   const [selectedEntryId, setSelectedEntryId] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState(null);
@@ -1464,6 +1465,21 @@ export default function LoreChronicleTab({
           >
             <button
               type="button"
+              data-active={viewMode === 'list' ? 'true' : 'false'}
+              onClick={() => {
+                setAtlasFullscreen?.(false);
+                setFullscreenInspectorOpen(false);
+                setViewMode('list');
+              }}
+              className="ud-compendium-tab cursor-pointer whitespace-nowrap"
+            >
+              <span className="ud-compendium-tab-inner px-4 sm:px-5 py-1.5 text-xs font-bold flex items-center gap-1.5">
+                <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                <span>{t('lore.tabAllEntries', 'Все записи')}</span>
+              </span>
+            </button>
+            <button
+              type="button"
               data-active={viewMode === 'map' ? 'true' : 'false'}
               onClick={() => {
                 setAtlasFullscreen?.(false);
@@ -1476,21 +1492,6 @@ export default function LoreChronicleTab({
               <span className="ud-compendium-tab-inner px-4 sm:px-5 py-1.5 text-xs font-bold flex items-center gap-1.5">
                 <MapPin className="w-3.5 h-3.5 shrink-0" />
                 <span>{t('lore.tabMap', 'Карта')}</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              data-active={viewMode === 'list' ? 'true' : 'false'}
-              onClick={() => {
-                setAtlasFullscreen?.(false);
-                setFullscreenInspectorOpen(false);
-                setViewMode('list');
-              }}
-              className="ud-compendium-tab cursor-pointer whitespace-nowrap"
-            >
-              <span className="ud-compendium-tab-inner px-4 sm:px-5 py-1.5 text-xs font-bold flex items-center gap-1.5">
-                <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                <span>{t('lore.tabAllEntries', 'Все записи')}</span>
               </span>
             </button>
             <button
@@ -3074,7 +3075,7 @@ export default function LoreChronicleTab({
                                   className="flex items-center justify-between text-xs bg-slate-900/80 border border-slate-800 rounded-lg px-3 py-2"
                                 >
                                   <span className="font-semibold text-slate-200 truncate">
-                                    {res.name}
+                                    {localizeClassResourceName(res.name, t)}
                                   </span>
                                   <span className="font-mono font-bold text-amber-300 shrink-0 ml-2">
                                     {res.current ?? 0}/{res.max ?? 1}

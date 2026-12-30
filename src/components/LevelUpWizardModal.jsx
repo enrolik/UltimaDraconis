@@ -23,6 +23,7 @@ import {
   findSubclassEntry,
   getClassDefaultSpellAbility,
   getClassResourceUpdates,
+  localizeClassResourceName,
   normalizeClassText
 } from '../utils/levelUpHelpers.js';
 import { formatMod, getModifier, DND_XP_THRESHOLDS, rollSingleDie } from '../utils/dndHelpers.js';
@@ -30,12 +31,20 @@ import { DEFAULT_SPELL_SLOTS } from '../constants/dnd.js';
 import { FantasyCheckbox, FantasySelect } from './FantasyControls.jsx';
 import ClassRichText from './ClassRichText.jsx';
 import { useI18n } from '../i18n/useI18n.js';
+import {
+  localizeClassName,
+  localizeExtraColumnLabel,
+  localizeSubclassName,
+  localizeSubclassDescription,
+  localizeFeatureName,
+  getLocalizedScaledFeatureDesc
+} from '../data/compendium/classesLevelUpI18n.js';
 
 const STEPS = [
-  { id: 'hp', label: 'Здоровье' },
-  { id: 'magic', label: 'Магия и бонусы' },
-  { id: 'features', label: 'Умения' },
-  { id: 'summary', label: 'Итог' }
+  { id: 'hp', labelKey: 'lvlup.stepHp', fallback: 'Здоровье' },
+  { id: 'magic', labelKey: 'lvlup.stepMagic', fallback: 'Магия и бонусы' },
+  { id: 'features', labelKey: 'lvlup.stepFeatures', fallback: 'Умения' },
+  { id: 'summary', labelKey: 'lvlup.stepSummary', fallback: 'Итог' }
 ];
 
 export default function LevelUpWizardModal(props) {
@@ -68,7 +77,7 @@ function LevelUpWizardContent({
   onQuickManual,
   onRoll
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const classEntry = useMemo(
     () => findClassEntry(classesCatalog, activeChar?.classId, activeChar?.className),
     [classesCatalog, activeChar?.classId, activeChar?.className]
@@ -167,21 +176,35 @@ function LevelUpWizardContent({
     const formula = `1d${preview.hitDieSides}${formatMod(conModAfter)}`;
     setHpMode('roll');
     setRolledDie(val);
-    onRoll?.(`Кость хитов (Ур. ${toLevel})`, formula, null, {
+    onRoll?.(
+      t('lvlup.rollHitDieLabel', 'Кость хитов (Ур. {level})').replace('{level}', String(toLevel)),
       formula,
-      rolls: [val],
-      dieType: preview.hitDieSides,
-      modifier: conModAfter,
-      total
-    });
+      null,
+      {
+        formula,
+        rolls: [val],
+        dieType: preview.hitDieSides,
+        modifier: conModAfter,
+        total
+      }
+    );
   };
 
   const filteredSubclasses = (classEntry?.subclasses || []).filter((sub) => {
     const q = normalizeClassText(subclassSearch);
     if (!q) return true;
+    const locName = localizeSubclassName(sub.name, language);
+    const locDesc = localizeSubclassDescription(
+      sub.name,
+      sub.description,
+      language,
+      classEntry?.id
+    );
     return (
       normalizeClassText(sub.name).includes(q) ||
-      normalizeClassText(sub.description).includes(q)
+      normalizeClassText(sub.description).includes(q) ||
+      normalizeClassText(locName).includes(q) ||
+      normalizeClassText(locDesc).includes(q)
     );
   });
 
@@ -327,7 +350,7 @@ function LevelUpWizardContent({
       className="fixed inset-0 z-[9990] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 font-serif"
       role="dialog"
       aria-modal="true"
-      aria-label="Мастер повышения уровня"
+      aria-label={t('lvlup.dialogLabel', 'Мастер повышения уровня')}
       onClick={onClose}
     >
       <div
@@ -340,14 +363,21 @@ function LevelUpWizardContent({
             <div className="flex items-center gap-2 text-amber-300">
               <Sparkles className="w-4 h-4 shrink-0" />
               <h3 className="text-base sm:text-lg font-extrabold tracking-wide uppercase">
-                Повышение уровня
+                {t('lvlup.title', 'Повышение уровня')}
               </h3>
             </div>
             <p className="text-xs text-slate-400 mt-0.5 truncate">
-              {activeChar.name || 'Герой'} · {classEntry?.name || activeChar.className || 'Без класса'}
-              {selectedSubclassName ? ` (${selectedSubclassName})` : ''} ·{' '}
+              {activeChar.name || t('lvlup.heroFallback', 'Герой')} ·{' '}
+              {localizeClassName(classEntry?.name || activeChar.className, language) ||
+                t('lvlup.noClassFallback', 'Без класса')}
+              {selectedSubclassName
+                ? ` (${localizeSubclassName(selectedSubclassName, language)})`
+                : ''}{' '}
+              ·{' '}
               <span className="text-amber-200 font-mono font-bold">
-                Ур. {fromLevel} → {toLevel}
+                {t('lvlup.levelRange', 'Ур. {from} → {to}')
+                  .replace('{from}', String(fromLevel))
+                  .replace('{to}', String(toLevel))}
               </span>
             </p>
           </div>
@@ -355,7 +385,7 @@ function LevelUpWizardContent({
             type="button"
             onClick={onClose}
             className="ud-modal-close p-1.5 shrink-0"
-            aria-label="Закрыть"
+            aria-label={t('common.close', 'Закрыть')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -390,7 +420,7 @@ function LevelUpWizardContent({
                 >
                   {isDone ? <Check className="w-2.5 h-2.5" /> : idx + 1}
                 </span>
-                <span>{s.label}</span>
+                <span>{t(s.labelKey, s.fallback)}</span>
               </button>
             );
           })}
@@ -400,9 +430,10 @@ function LevelUpWizardContent({
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
           {!classEntry && (
             <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 px-3.5 py-2.5 text-xs text-amber-200/90 leading-relaxed">
-              Класс «{activeChar.className || '—'}» не найден в компендиуме — вы всё равно можете
-              повысить уровень и хиты, а чтобы подтягивались умения, ячейки и подклассы, выберите класс
-              из выпадающего списка в шапке персонажа.
+              {t(
+                'lvlup.classNotFound',
+                'Класс «{name}» не найден в компендиуме — вы всё равно можете повысить уровень и хиты, а чтобы подтягивались умения, ячейки и подклассы, выберите класс из выпадающего списка в шапке персонажа.'
+              ).replace('{name}', activeChar.className || '—')}
             </div>
           )}
 
@@ -420,14 +451,22 @@ function LevelUpWizardContent({
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-amber-100">Среднее значение</span>
+                    <span className="text-sm font-bold text-amber-100">
+                      {t('lvlup.hpAvgTitle', 'Среднее значение')}
+                    </span>
                     {hpMode === 'avg' && <Check className="w-4 h-4 text-amber-300 shrink-0" />}
                   </div>
                   <p className="text-[11px] text-slate-400 leading-snug">
-                    Надёжный стандарт D&amp;D 5e: {preview.avgDie} + ТЕЛ ({formatMod(conModAfter)})
+                    {t('lvlup.hpAvgDesc', 'Надёжный стандарт D&D 5e: {avg} + {con} ({mod})')
+                      .replace('{avg}', String(preview.avgDie))
+                      .replace('{con}', t('abilityShort.con', 'ТЕЛ'))
+                      .replace('{mod}', formatMod(conModAfter))}
                   </p>
                   <div className="text-base font-mono font-extrabold text-emerald-300 pt-1">
-                    +{Math.max(1, preview.avgDie + conModAfter)} хитов
+                    {t('lvlup.hpGain', '+{val} хитов').replace(
+                      '{val}',
+                      String(Math.max(1, preview.avgDie + conModAfter))
+                    )}
                   </div>
                 </button>
 
@@ -440,18 +479,25 @@ function LevelUpWizardContent({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-bold text-amber-100">
-                      Бросить кубик (1к{preview.hitDieSides})
+                      {t('lvlup.hpRollTitle', 'Бросить кубик (1{die}{sides})')
+                        .replace('{die}', t('lvlup.dieLetter', 'к'))
+                        .replace('{sides}', String(preview.hitDieSides))}
                     </span>
                     {hpMode === 'roll' && <Check className="w-4 h-4 text-amber-300 shrink-0" />}
                   </div>
                   <p className="text-[11px] text-slate-400 leading-snug">
-                    Выпадает от 1 до {preview.hitDieSides} + ТЕЛ ({formatMod(conModAfter)})
+                    {t('lvlup.hpRollDesc', 'Выпадает от 1 до {sides} + {con} ({mod})')
+                      .replace('{sides}', String(preview.hitDieSides))
+                      .replace('{con}', t('abilityShort.con', 'ТЕЛ'))
+                      .replace('{mod}', formatMod(conModAfter))}
                   </p>
                   <div className="flex items-center justify-between gap-2 pt-1">
                     <span className="text-base font-mono font-extrabold text-emerald-300">
                       {rolledDie !== null
-                        ? `${rolledDie} → +${Math.max(1, rolledDie + conModAfter)} хитов`
-                        : 'Не брошено'}
+                        ? t('lvlup.hpRollResult', '{rolled} → +{gain} хитов')
+                            .replace('{rolled}', String(rolledDie))
+                            .replace('{gain}', String(Math.max(1, rolledDie + conModAfter)))
+                        : t('lvlup.hpNotRolled', 'Не брошено')}
                     </span>
                     <button
                       type="button"
@@ -459,7 +505,9 @@ function LevelUpWizardContent({
                       className="px-3 py-1.5 rounded-lg bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400/70 text-amber-100 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
                     >
                       <Dices className="w-3.5 h-3.5" />
-                      {rolledDie !== null ? 'Перебросить' : 'Бросить'}
+                      {rolledDie !== null
+                        ? t('lvlup.rerollBtn', 'Перебросить')
+                        : t('lvlup.rollBtn', 'Бросить')}
                     </button>
                   </div>
                 </div>
@@ -469,7 +517,10 @@ function LevelUpWizardContent({
               {hpMode === 'roll' && (
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/55 px-3.5 py-2.5">
                   <span className="text-xs text-slate-300">
-                    Значение на кубике (можно ввести свой бросок со стола):
+                    {t(
+                      'lvlup.manualDieLabel',
+                      'Значение на кубике (можно ввести свой бросок со стола):'
+                    )}
                   </span>
                   <input
                     type="number"
@@ -492,7 +543,7 @@ function LevelUpWizardContent({
                   <Heart className="w-5 h-5 text-emerald-400 shrink-0" />
                   <div>
                     <div className="text-[11px] uppercase tracking-wider text-slate-400">
-                      Максимум хитов
+                      {t('lvlup.maxHpLabel', 'Максимум хитов')}
                     </div>
                     <div className="text-lg font-mono font-extrabold text-slate-100 flex items-center gap-2">
                       <span>{currentHpMax}</span>
@@ -506,10 +557,14 @@ function LevelUpWizardContent({
                 </div>
                 <div className="text-right">
                   <div className="text-[11px] uppercase tracking-wider text-slate-400">
-                    Кости хитов
+                    {t('sheet.hitDice', 'Кости хитов')}
                   </div>
                   <div className="text-sm font-mono font-bold text-amber-200">
-                    {fromLevel}к{preview.hitDieSides} → {toLevel}к{preview.hitDieSides}
+                    {fromLevel}
+                    {t('lvlup.dieLetter', 'к')}
+                    {preview.hitDieSides} → {toLevel}
+                    {t('lvlup.dieLetter', 'к')}
+                    {preview.hitDieSides}
                   </div>
                 </div>
               </div>
@@ -524,11 +579,13 @@ function LevelUpWizardContent({
                 <div className="flex items-center gap-2.5">
                   <Shield className="w-5 h-5 text-amber-400 shrink-0" />
                   <div>
-                    <div className="text-sm font-bold text-amber-100">Бонус мастерства</div>
+                    <div className="text-sm font-bold text-amber-100">
+                      {t('lvlup.profBonusTitle', 'Бонус мастерства')}
+                    </div>
                     <div className="text-[11px] text-slate-400">
                       {preview.profChanged
-                        ? 'Автоматически растёт на этом уровне!'
-                        : 'Остаётся прежним (растёт на 5, 9, 13 и 17 ур.)'}
+                        ? t('lvlup.profChangedDesc', 'Автоматически растёт на этом уровне!')
+                        : t('lvlup.profSameDesc', 'Остаётся прежним (растёт на 5, 9, 13 и 17 ур.)')}
                     </div>
                   </div>
                 </div>
@@ -550,12 +607,14 @@ function LevelUpWizardContent({
                     <div className="flex items-center gap-2">
                       <BookOpen className="w-4 h-4 text-purple-300 shrink-0" />
                       <span className="text-sm font-bold text-purple-100">
-                        {preview.spellDiff.isPact ? 'Ячейки договора' : 'Ячейки заклинаний'}
+                        {preview.spellDiff.isPact
+                          ? t('lvlup.pactSlots', 'Ячейки договора')
+                          : t('lvlup.spellSlots', 'Ячейки заклинаний')}
                       </span>
                     </div>
                     <span className="text-[11px] font-semibold text-purple-300/90 flex items-center gap-1">
                       <Check className="w-3.5 h-3.5" />
-                      Обновятся автоматически
+                      {t('lvlup.autoUpdate', 'Обновятся автоматически')}
                     </span>
                   </div>
                   <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
@@ -569,7 +628,10 @@ function LevelUpWizardContent({
                         }`}
                       >
                         <div className="text-[10px] uppercase tracking-wider text-slate-400">
-                          {c.circle} круг
+                          {t('lvlup.circleLabel', '{circle} круг').replace(
+                            '{circle}',
+                            String(c.circle)
+                          )}
                         </div>
                         <div className="text-sm font-mono font-bold mt-0.5 flex items-center justify-center gap-1">
                           <span className={c.changed ? 'text-slate-400' : 'text-slate-200'}>
@@ -592,7 +654,10 @@ function LevelUpWizardContent({
               {preview.extrasDiff.length > 0 && (
                 <div className="rounded-xl border border-amber-500/20 bg-slate-950/60 p-3.5 space-y-2.5">
                   <div className="text-xs font-bold uppercase tracking-wider text-amber-300/90">
-                    Параметры класса ({classEntry?.name})
+                    {t('lvlup.classParams', 'Параметры класса ({name})').replace(
+                      '{name}',
+                      localizeClassName(classEntry?.name || '', language)
+                    )}
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {preview.extrasDiff.map((item) => (
@@ -604,7 +669,9 @@ function LevelUpWizardContent({
                             : 'border-slate-800 bg-slate-950/60'
                         }`}
                       >
-                        <div className="text-[10.5px] text-slate-400 truncate">{item.label}</div>
+                        <div className="text-[10.5px] text-slate-400 truncate">
+                          {localizeExtraColumnLabel(item.label, language)}
+                        </div>
                         <div className="text-sm font-mono font-bold mt-0.5 flex items-center gap-1.5">
                           <span className={item.changed ? 'text-slate-400' : 'text-slate-200'}>
                             {item.before}
@@ -629,14 +696,14 @@ function LevelUpWizardContent({
                     <div className="flex items-center gap-2">
                       <Flame className="w-4 h-4 text-amber-400 shrink-0" />
                       <span className="text-sm font-bold text-amber-100">
-                        Ресурсы класса
+                        {t('sheet.classResources', 'Ресурсы Класса')}
                       </span>
                     </div>
                     <FantasyCheckbox
                       checked={applyClassResources}
                       onChange={setApplyClassResources}
                       accent="gold"
-                      label="Добавить / обновить автоматически"
+                      label={t('lvlup.resourcesAutoLabel', 'Добавить / обновить автоматически')}
                     />
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -647,16 +714,20 @@ function LevelUpWizardContent({
                       >
                         <div className="min-w-0">
                           <div className="text-xs font-bold text-amber-100 truncate">
-                            {res.name}
+                            {localizeClassResourceName(res.name, t)}
                           </div>
                           <div className="text-[10.5px] text-slate-400">
-                            {res.action === 'add' ? 'Новый ресурс · ' : 'Обновление · '}
-                            {res.resetOn === 'short' ? 'короткий отдых' : 'долгий отдых'}
+                            {res.action === 'add'
+                              ? t('lvlup.resourceNew', 'Новый ресурс · ')
+                              : t('lvlup.resourceUpdate', 'Обновление · ')}
+                            {res.resetOn === 'short'
+                              ? t('lvlup.restShortLower', 'короткий отдых')
+                              : t('lvlup.restLongLower', 'долгий отдых')}
                           </div>
                         </div>
                         <div className="font-mono text-xs font-extrabold text-amber-300 shrink-0 whitespace-nowrap">
                           {res.action === 'add'
-                            ? `${res.afterMax} шт.`
+                            ? t('lvlup.pcs', '{count} шт.').replace('{count}', String(res.afterMax))
                             : `${res.beforeMax} → ${res.afterMax}`}
                         </div>
                       </div>
@@ -669,7 +740,10 @@ function LevelUpWizardContent({
                 preview.extrasDiff.length === 0 &&
                 resourcePlan.updates.length === 0 && (
                 <div className="text-xs text-slate-400 text-center py-4">
-                  На этом уровне нет изменений ячеек заклинаний или особых счётчиков класса.
+                  {t(
+                    'lvlup.noMagicChanges',
+                    'На этом уровне нет изменений ячеек заклинаний или особых счётчиков класса.'
+                  )}
                 </div>
               )}
             </div>
@@ -694,7 +768,13 @@ function LevelUpWizardContent({
                         {(() => {
                           const allPicked = [selectedSubclassName, ...(isSpecial ? selectedExtraSubclasses : [])].filter(Boolean);
                           if (allPicked.length > 0) {
-                            return t('special.wizardPickedLabel', 'Выбрано: {list}').replace('{list}', allPicked.join(', '));
+                            const localizedPicked = allPicked.map((s) =>
+                              localizeSubclassName(s, language)
+                            );
+                            return t('special.wizardPickedLabel', 'Выбрано: {list}').replace(
+                              '{list}',
+                              localizedPicked.join(', ')
+                            );
                           }
                           if (isSpecial) return t('special.wizardMultiHint', 'Можно выбрать сразу несколько подклассов');
                           return toLevel >= (preview.subclassUnlockLevel ?? 3)
@@ -772,12 +852,19 @@ function LevelUpWizardContent({
                               }`}
                             >
                               <div className="flex items-center justify-between gap-2">
-                                <span className="text-xs font-bold leading-snug">{sub.name}</span>
+                                <span className="text-xs font-bold leading-snug">
+                                  {localizeSubclassName(sub.name, language)}
+                                </span>
                                 {isPicked && <Check className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
                               </div>
                               {sub.description && (
                                 <p className="text-[11px] text-slate-400 line-clamp-2 leading-snug">
-                                  {sub.description}
+                                  {localizeSubclassDescription(
+                                    sub.name,
+                                    sub.description,
+                                    language,
+                                    classEntry?.id
+                                  )}
                                 </p>
                               )}
                             </button>
@@ -795,19 +882,24 @@ function LevelUpWizardContent({
                   <div>
                     <div className="text-sm font-bold text-sky-200 flex items-center gap-1.5">
                       <Award className="w-4 h-4 text-sky-300" />
-                      Увеличение характеристик (Ур. {toLevel})
+                      {t('lvlup.asiTitle', 'Увеличение характеристик (Ур. {level})').replace(
+                        '{level}',
+                        String(toLevel)
+                      )}
                     </div>
                     <p className="text-[11px] text-slate-400 mt-0.5">
-                      Можно повысить характеристики прямо здесь или пропустить, чтобы добавить черту
-                      из Компендиума.
+                      {t(
+                        'lvlup.asiDesc',
+                        'Можно повысить характеристики прямо здесь или пропустить, чтобы добавить черту из Компендиума.'
+                      )}
                     </p>
                   </div>
 
                   <div className="flex flex-wrap gap-1.5">
                     {[
-                      { id: 'plus2', label: '+2 к одной' },
-                      { id: 'plus1_1', label: '+1 и +1 к двум' },
-                      { id: 'skip', label: 'Пропустить (черта)' }
+                      { id: 'plus2', label: t('lvlup.asiPlus2', '+2 к одной') },
+                      { id: 'plus1_1', label: t('lvlup.asiPlus1_1', '+1 и +1 к двум') },
+                      { id: 'skip', label: t('lvlup.asiSkip', 'Пропустить (черта)') }
                     ].map((opt) => (
                       <button
                         key={opt.id}
@@ -828,7 +920,9 @@ function LevelUpWizardContent({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div className="space-y-1">
                         <label className="text-[11px] text-slate-300/85 block">
-                          {asiMode === 'plus2' ? 'Характеристика (+2)' : 'Первая характеристика (+1)'}
+                          {asiMode === 'plus2'
+                            ? t('lvlup.asiStatPlus2', 'Характеристика (+2)')
+                            : t('lvlup.asiStatFirst', 'Первая характеристика (+1)')}
                         </label>
                         <FantasySelect
                           value={asiStatA}
@@ -838,7 +932,7 @@ function LevelUpWizardContent({
                             const next = Math.min(statCap, cur + (asiMode === 'plus2' ? 2 : 1));
                             return {
                               value: a.key,
-                              label: a.label,
+                              label: t(`ability.${a.key}`, a.label),
                               hint: `${cur} → ${next}`
                             };
                           })}
@@ -856,7 +950,7 @@ function LevelUpWizardContent({
                       {asiMode === 'plus1_1' && (
                         <div className="space-y-1">
                           <label className="text-[11px] text-slate-300/85 block">
-                            Вторая характеристика (+1)
+                            {t('lvlup.asiStatSecond', 'Вторая характеристика (+1)')}
                           </label>
                           <FantasySelect
                             value={asiStatB}
@@ -866,7 +960,7 @@ function LevelUpWizardContent({
                               const next = Math.min(statCap, cur + 1);
                               return {
                                 value: a.key,
-                                label: a.label,
+                                label: t(`ability.${a.key}`, a.label),
                                 hint: `${cur} → ${next}`
                               };
                             })}
@@ -884,7 +978,7 @@ function LevelUpWizardContent({
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold uppercase tracking-wider text-amber-300">
-                    Новые умения в «Способности и Умения»
+                    {t('lvlup.newFeaturesTitle', 'Новые умения в «Способности и Умения»')}
                   </span>
                   <span className="text-[11px] font-mono text-slate-400">
                     {selectedFeaturesToAdd.length} / {preview.featureCandidates.length}
@@ -893,13 +987,30 @@ function LevelUpWizardContent({
 
                 {preview.featureCandidates.length === 0 ? (
                   <div className="rounded-xl border border-slate-800 bg-slate-950/50 px-3.5 py-4 text-xs text-slate-400 text-center">
-                    На {toLevel} уровне отдельных новых умений в таблице класса нет.
+                    {t(
+                      'lvlup.noNewFeatures',
+                      'На {level} уровне отдельных новых умений в таблице класса нет.'
+                    ).replace('{level}', String(toLevel))}
                   </div>
                 ) : (
                   <div className="space-y-2">
                     {preview.featureCandidates.map((feat) => {
                       const checked = isFeatureChecked(feat);
                       const expanded = expandedFeatureId === feat.id;
+                      const localizedName = localizeFeatureName(feat.name, language);
+                      const locSubSource = localizeSubclassName(feat.source, language);
+                      const localizedSource =
+                        locSubSource !== feat.source
+                          ? locSubSource
+                          : localizeClassName(feat.source, language);
+                      const localizedDesc = getLocalizedScaledFeatureDesc(
+                        feat.classId || classEntry?.id,
+                        feat.name,
+                        feat.level,
+                        language
+                      );
+                      const displayDescription = localizedDesc || feat.description;
+                      const displaySummary = localizedDesc || feat.summary;
                       return (
                         <div
                           key={feat.id}
@@ -929,19 +1040,23 @@ function LevelUpWizardContent({
                             >
                               <div className="flex items-center gap-2 flex-wrap">
                                 <span className="text-sm font-bold text-amber-200 leading-snug">
-                                  {feat.name}
+                                  {localizedName}
                                 </span>
                                 <span className="text-[10.5px] text-slate-400">
-                                  Ур. {feat.level} · {feat.source}
+                                  {t('lvlup.levelShort', 'Ур. {level}').replace(
+                                    '{level}',
+                                    String(feat.level)
+                                  )}{' '}
+                                  · {localizedSource}
                                 </span>
                               </div>
                               {expanded ? (
                                 <div className="pt-1">
-                                  <ClassRichText text={feat.description} compact />
+                                  <ClassRichText text={displayDescription} compact />
                                 </div>
                               ) : (
                                 <p className="text-xs text-slate-300/85 leading-relaxed line-clamp-2">
-                                  {feat.summary}
+                                  {displaySummary}
                                 </p>
                               )}
                             </button>
@@ -968,20 +1083,27 @@ function LevelUpWizardContent({
                     </div>
                     <div className="min-w-0">
                       <div className="text-base font-extrabold text-amber-100 truncate">
-                        {activeChar.name || 'Герой'}
+                        {activeChar.name || t('lvlup.heroFallback', 'Герой')}
                       </div>
                       <div className="text-xs text-slate-400 truncate">
-                        {classEntry?.name || activeChar.className || 'Без класса'}
+                        {localizeClassName(classEntry?.name || activeChar.className, language) ||
+                          t('lvlup.noClassFallback', 'Без класса')}
                         {(selectedSubEntry?.name || selectedSubclassName) && (
                           <span className="text-amber-300/85">
-                            {' '}· {selectedSubEntry?.name || selectedSubclassName}
+                            {' '}·{' '}
+                            {localizeSubclassName(
+                              selectedSubEntry?.name || selectedSubclassName,
+                              language
+                            )}
                           </span>
                         )}
                       </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 rounded-xl border border-amber-400/45 bg-amber-500/12 px-3 py-1.5 font-mono text-sm font-extrabold">
-                    <span className="text-slate-300">Ур. {fromLevel}</span>
+                    <span className="text-slate-300">
+                      {t('lvlup.levelShort', 'Ур. {level}').replace('{level}', String(fromLevel))}
+                    </span>
                     <ArrowRight className="w-3.5 h-3.5 text-amber-400" />
                     <span className="text-amber-200">{toLevel}</span>
                   </div>
@@ -993,53 +1115,68 @@ function LevelUpWizardContent({
                 <SummaryTile
                   icon={Heart}
                   tone="emerald"
-                  label="Максимум хитов"
+                  label={t('lvlup.maxHpLabel', 'Максимум хитов')}
                   value={`${currentHpMax} → ${nextHpMax}`}
                   badge={`+${totalHpGain}`}
                 />
                 <SummaryTile
                   icon={Dices}
                   tone="amber"
-                  label="Кости хитов"
-                  value={`${fromLevel}к${preview.hitDieSides} → ${toLevel}к${preview.hitDieSides}`}
-                  badge={`+1к${preview.hitDieSides}`}
+                  label={t('sheet.hitDice', 'Кости хитов')}
+                  value={`${fromLevel}${t('lvlup.dieLetter', 'к')}${preview.hitDieSides} → ${toLevel}${t('lvlup.dieLetter', 'к')}${preview.hitDieSides}`}
+                  badge={`+1${t('lvlup.dieLetter', 'к')}${preview.hitDieSides}`}
                 />
                 <SummaryTile
                   icon={Shield}
                   tone={preview.profChanged ? 'amber' : 'slate'}
-                  label="Бонус мастерства"
+                  label={t('lvlup.profBonusTitle', 'Бонус мастерства')}
                   value={
                     preview.profChanged
                       ? `+${preview.profBefore} → +${preview.profAfter}`
                       : `+${preview.profAfter}`
                   }
-                  badge={preview.profChanged ? 'вырос!' : 'без изм.'}
+                  badge={
+                    preview.profChanged
+                      ? t('lvlup.profGrewBadge', 'вырос!')
+                      : t('lvlup.profSameBadge', 'без изм.')
+                  }
                 />
                 <SummaryTile
                   icon={Sparkles}
                   tone={selectedSubEntry?.name || selectedSubclassName ? 'amber' : 'slate'}
-                  label="Подкласс"
-                  value={selectedSubEntry?.name || selectedSubclassName || 'Не выбран'}
+                  label={t('lvlup.subclassLabel', 'Подкласс')}
+                  value={
+                    selectedSubEntry?.name || selectedSubclassName
+                      ? localizeSubclassName(
+                          selectedSubEntry?.name || selectedSubclassName,
+                          language
+                        )
+                      : t('lvlup.subclassNone', 'Не выбран')
+                  }
                 />
                 {preview.spellDiff.hasAny && (
                   <SummaryTile
                     icon={BookOpen}
                     tone="purple"
-                    label={preview.spellDiff.isPact ? 'Ячейки договора' : 'Ячейки заклинаний'}
-                    value="Обновятся"
+                    label={
+                      preview.spellDiff.isPact
+                        ? t('lvlup.pactSlots', 'Ячейки договора')
+                        : t('lvlup.spellSlots', 'Ячейки заклинаний')
+                    }
+                    value={t('lvlup.slotsWillUpdate', 'Обновятся')}
                   />
                 )}
                 {preview.isAsiLevel && (
                   <SummaryTile
                     icon={Award}
                     tone={asiMode !== 'skip' ? 'sky' : 'slate'}
-                    label="Характеристики"
+                    label={t('lvlup.abilitiesLabel', 'Характеристики')}
                     value={
                       asiMode === 'skip'
-                        ? 'Под черту'
+                        ? t('lvlup.forFeat', 'Под черту')
                         : asiMode === 'plus2'
-                        ? `${abilityLabel(asiStatA)} +2`
-                        : `${abilityLabel(asiStatA)} +1, ${abilityLabel(asiStatB)} +1`
+                        ? `${t(`ability.${asiStatA}`, abilityLabel(asiStatA))} +2`
+                        : `${t(`ability.${asiStatA}`, abilityLabel(asiStatA))} +1, ${t(`ability.${asiStatB}`, abilityLabel(asiStatB))} +1`
                     }
                   />
                 )}
@@ -1048,7 +1185,7 @@ function LevelUpWizardContent({
               {applyClassResources && resourcePlan.updates.length > 0 && (
                 <div className="rounded-xl border border-amber-400/30 bg-gradient-to-br from-amber-950/18 to-slate-950/75 p-3.5 space-y-2">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300/90 flex items-center gap-1.5">
-                    <Flame className="w-3.5 h-3.5" /> Ресурсы класса ({resourcePlan.updates.length})
+                    <Flame className="w-3.5 h-3.5" /> {t('sheet.classResources', 'Ресурсы Класса')} ({resourcePlan.updates.length})
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {resourcePlan.updates.map((res) => (
@@ -1056,7 +1193,9 @@ function LevelUpWizardContent({
                         key={res.name}
                         className="rounded-lg border border-amber-400/35 bg-amber-500/10 px-2.5 py-1 text-xs flex items-center gap-1.5"
                       >
-                        <span className="text-amber-100 font-semibold">{res.name}</span>
+                        <span className="text-amber-100 font-semibold">
+                          {localizeClassResourceName(res.name, t)}
+                        </span>
                         <span className="font-mono text-amber-300 text-[11px]">
                           {res.action === 'add'
                             ? `+${res.afterMax}`
@@ -1071,7 +1210,10 @@ function LevelUpWizardContent({
               {selectedFeaturesToAdd.length > 0 && (
                 <div className="rounded-xl border border-amber-400/25 bg-slate-950/65 p-3.5 space-y-2">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-amber-200/85">
-                    Добавятся в «Способности и Умения» ({selectedFeaturesToAdd.length})
+                    {t(
+                      'lvlup.summaryFeaturesTitle',
+                      'Добавятся в «Способности и Умения» ({count})'
+                    ).replace('{count}', String(selectedFeaturesToAdd.length))}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {selectedFeaturesToAdd.map((f) => (
@@ -1079,7 +1221,7 @@ function LevelUpWizardContent({
                         key={f.id}
                         className="px-2.5 py-1 rounded-lg border border-amber-400/30 bg-amber-500/10 text-xs text-amber-100"
                       >
-                        {f.name}
+                        {localizeFeatureName(f.name, language)}
                       </span>
                     ))}
                   </div>
@@ -1098,7 +1240,7 @@ function LevelUpWizardContent({
                 onClick={() => setStep((s) => Math.max(0, s - 1))}
                 className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1 cursor-pointer"
               >
-                <ChevronLeft className="w-3.5 h-3.5" /> Назад
+                <ChevronLeft className="w-3.5 h-3.5" /> {t('lvlup.backBtn', 'Назад')}
               </button>
             ) : (
               onQuickManual && (
@@ -1107,7 +1249,7 @@ function LevelUpWizardContent({
                   onClick={onQuickManual}
                   className="text-[11px] text-slate-400 hover:text-amber-200 underline underline-offset-2 cursor-pointer"
                 >
-                  Просто +1 вручную
+                  {t('lvlup.quickManualBtn', 'Просто +1 вручную')}
                 </button>
               )
             )}
@@ -1119,7 +1261,7 @@ function LevelUpWizardContent({
               onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}
               className="px-4 py-2 rounded-xl bg-amber-500/22 hover:bg-amber-500/34 border border-amber-400/75 text-amber-100 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
             >
-              Далее <ChevronRight className="w-3.5 h-3.5" />
+              {t('lvlup.nextBtn', 'Далее')} <ChevronRight className="w-3.5 h-3.5" />
             </button>
           ) : (
             <button
@@ -1127,7 +1269,7 @@ function LevelUpWizardContent({
               onClick={handleConfirm}
               className="px-5 py-2 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/38 border border-emerald-400/80 text-emerald-100 text-xs font-bold flex items-center gap-1.5 shadow-[0_0_20px_rgba(16,185,129,0.2)] transition-colors cursor-pointer"
             >
-              <Sparkles className="w-3.5 h-3.5" /> Завершить повышение
+              <Sparkles className="w-3.5 h-3.5" /> {t('lvlup.finishBtn', 'Завершить повышение')}
             </button>
           )}
         </div>

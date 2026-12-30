@@ -772,7 +772,9 @@ export function getClassResourceUpdates(classEntry, toLevel, existingResources =
   const updates = [];
 
   specs.forEach((spec) => {
+    const specKey = getClassResourcePresetKey(spec.name);
     const idx = nextResources.findIndex((r) => {
+      if (specKey && getClassResourcePresetKey(r?.name) === specKey) return true;
       const norm = normalizeClassText(r?.name);
       return spec.aliases.some((alias) => norm === alias || norm.includes(alias));
     });
@@ -822,3 +824,110 @@ export function getClassResourceUpdates(classEntry, toLevel, existingResources =
 
   return { updates, nextResources };
 }
+
+const CLASS_RESOURCE_I18N_MAP = [
+  {
+    key: 'resPreset.secondWind',
+    exact: ['второе дыхание', 'друге дихання', 'second wind'],
+    includes: ['второе дыхание', 'друге дихання', 'second wind']
+  },
+  {
+    key: 'resPreset.actionSurge',
+    exact: ['всплеск действий', 'сплеск дій', 'action surge'],
+    includes: ['всплеск действий', 'сплеск дій', 'action surge']
+  },
+  {
+    key: 'resPreset.indomitable',
+    exact: ['несгибаемый', 'упорный', 'незламний', 'indomitable'],
+    includes: ['несгибаемый', 'незламний', 'indomitable']
+  },
+  {
+    key: 'resPreset.rage',
+    exact: ['ярость', 'лють', 'rage'],
+    includes: ['ярость', 'лють']
+  },
+  {
+    key: 'resPreset.kiPoints',
+    exact: ['очки ки', 'очки ци', 'ки', 'ци', 'очки кі', 'кі', 'ki points', 'ki'],
+    includes: ['очки ки', 'очки ци', 'очки кі', 'ki points']
+  },
+  {
+    key: 'resPreset.bardicInsp',
+    exact: ['вдохновение барда', 'бардовское вдохновение', 'натхнення барда', 'бардівське натхнення', 'bardic inspiration'],
+    includes: ['вдохновение барда', 'бардовское вдохновение', 'натхнення барда', 'бардівське натхнення', 'bardic inspiration']
+  },
+  {
+    key: 'resPreset.channelDivinity',
+    exact: ['божественный канал', 'божественний канал', 'channel divinity'],
+    includes: ['божественный канал', 'божественний канал', 'channel divinity']
+  },
+  {
+    key: 'resPreset.wildShape',
+    exact: ['дикий облик', 'дика подоба', 'дикий вигляд', 'wild shape'],
+    includes: ['дикий облик', 'дика подоба', 'дикий вигляд', 'wild shape']
+  },
+  {
+    key: 'resPreset.layOnHands',
+    exact: ['наложение рук (хиты)', 'наложение рук', 'накладання рук (хіти)', 'накладання рук', 'lay on hands (hp)', 'lay on hands'],
+    includes: ['наложение рук', 'накладання рук', 'lay on hands']
+  },
+  {
+    key: 'resPreset.divineSense',
+    exact: ['божественное чувство', 'божественне чуття', 'божественне відчуття', 'divine sense'],
+    includes: ['божественное чувство', 'божественне чуття', 'божественне відчуття', 'divine sense']
+  },
+  {
+    key: 'resPreset.moxie',
+    exact: ['мокси', 'моксі', 'moxie'],
+    includes: ['мокси', 'моксі']
+  },
+  {
+    key: 'resPreset.psiPoints',
+    exact: ['очки псионики', 'пси-очки', 'очки псіоніки', 'псі-очки', 'psi points'],
+    includes: ['очки псионики', 'пси-очки', 'очки псіоніки', 'псі-очки', 'psi points']
+  },
+  {
+    key: 'resPreset.bloodMaledict',
+    exact: ['кровавый маледикт', 'кривавий маледикт', 'blood maledict'],
+    includes: ['кровавый маледикт', 'кривавий маледикт', 'blood maledict']
+  },
+  {
+    key: 'resPreset.leadershipDice',
+    exact: ['кости лидерства', 'кістки лідерства', 'leadership dice'],
+    includes: ['кости лидерства', 'кістки лідерства', 'leadership dice']
+  },
+  {
+    key: 'resPreset.focus',
+    exact: ['фокус', 'focus'],
+    includes: []
+  },
+  {
+    key: 'resPreset.reagentDice',
+    exact: ['кости реагентов', 'кістки реагентів', 'reagent dice'],
+    includes: ['кости реагентов', 'кістки реагентів', 'reagent dice']
+  }
+];
+
+export function getClassResourcePresetKey(resourceName) {
+  const norm = String(resourceName || '')
+    .trim()
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/[’ʼ]/g, "'");
+  if (!norm) return null;
+  for (const entry of CLASS_RESOURCE_I18N_MAP) {
+    if (entry.exact.includes(norm)) return entry.key;
+  }
+  for (const entry of CLASS_RESOURCE_I18N_MAP) {
+    if (entry.includes.some((kw) => norm.includes(kw))) return entry.key;
+  }
+  return null;
+}
+
+export function localizeClassResourceName(resourceName, t) {
+  const raw = String(resourceName ?? '');
+  if (!raw || typeof t !== 'function') return raw;
+  const key = getClassResourcePresetKey(raw);
+  return key ? t(key, raw) : raw;
+}
+

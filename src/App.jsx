@@ -26,6 +26,7 @@ import {
   Crown,
   Heart,
   Library,
+  Music,
   ScrollText,
   Shield,
   Sparkles,
@@ -51,6 +52,8 @@ import ProfileSettingsModal from './components/ProfileSettingsModal.jsx';
 import ChangelogModal from './components/ChangelogModal.jsx';
 import SupportProjectModal from './components/SupportProjectModal.jsx';
 import RavenChronicler from './components/RavenChronicler.jsx';
+import MusicPlayer from './components/MusicPlayer.jsx';
+import { MiniEqualizer } from './components/MusicEqualizer.jsx';
 
 const CURRENT_YEAR = new Date().getFullYear();
 
@@ -162,6 +165,14 @@ export default function App() {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
+  const [musicOpen, setMusicOpen] = useState(false);
+  const [musicPlaying, setMusicPlaying] = useState(false);
+  const [musicEqState, setMusicEqState] = useState({
+    isPlaying: false,
+    isAudioActive: false,
+    category: 'tavern'
+  });
+  const musicBtnRef = useRef(null);
   const [hasUnreadChangelog, setHasUnreadChangelog] = useState(() => {
     try {
       return window.localStorage?.getItem(CHANGELOG_STORAGE_KEY) !== LATEST_CHANGELOG_VERSION;
@@ -1688,19 +1699,23 @@ export default function App() {
           {/* Right: Borderless, background-free icon-only utility buttons */}
           <div className="relative order-2 md:order-3 shrink-0 flex items-center justify-end gap-2 sm:gap-3 lg:justify-self-end">
             <button
+              ref={musicBtnRef}
               type="button"
-              onClick={handleOpenChangelog}
-              className="ud-header-icon-btn relative flex items-center justify-center p-1.5 text-amber-200/80 hover:text-amber-200 transition-all cursor-pointer"
-              title={`${t('header.changelogTooltip', 'Список изменений')} (v${LATEST_CHANGELOG_VERSION})`}
-              aria-label={t('header.changelogTooltip', 'Список изменений')}
+              onClick={() => setMusicOpen((prev) => !prev)}
+              className="ud-header-icon-btn relative flex items-center justify-center gap-1.5 p-1.5 text-amber-200/80 hover:text-amber-200 transition-all cursor-pointer"
+              title={t('music.title', 'Музыкальный плеер')}
+              aria-label={t('music.title', 'Музыкальный плеер')}
+              aria-expanded={musicOpen}
             >
-              <ScrollText className="w-5 h-5" />
-              {hasUnreadChangelog && (
-                <span
-                  aria-hidden="true"
-                  className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)]"
+              {musicPlaying && (
+                <MiniEqualizer
+                  active={musicEqState.isAudioActive}
+                  category={musicEqState.category}
+                  tone="gold"
+                  className="h-3.5"
                 />
               )}
+              <Music className={`w-5 h-5 shrink-0 ${musicOpen || musicPlaying ? 'text-amber-300' : ''}`} />
             </button>
 
             <button
@@ -1834,19 +1849,42 @@ export default function App() {
       </main>
 
       {!isFullHeightWorkspace && (
-        <footer className="relative z-[1] shrink-0 w-full border-t border-amber-500/15 bg-slate-950/45 backdrop-blur-sm mt-auto">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-400/90 font-serif">
+        <footer
+          id="ud-site-footer"
+          className="relative z-[1] shrink-0 w-full border-t border-amber-500/15 bg-slate-950/45 backdrop-blur-sm mt-auto"
+        >
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs text-slate-400/90 font-serif">
             <span className="tracking-wide text-slate-400/75">
               © {CURRENT_YEAR} Ultima Draconis
             </span>
-            <button
-              type="button"
-              onClick={() => setSupportOpen(true)}
-              className="group inline-flex items-center gap-1.5 text-amber-300/85 hover:text-amber-200 underline decoration-amber-500/35 hover:decoration-amber-300/80 underline-offset-4 transition-colors cursor-pointer"
-            >
-              <Heart className="w-3.5 h-3.5 text-amber-400/80 group-hover:text-amber-300 transition-colors shrink-0" />
-              <span>{t('support.footerLink', 'Поддержать проект')}</span>
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-5">
+              <button
+                type="button"
+                onClick={handleOpenChangelog}
+                title={`${t('header.changelogTooltip', 'Список изменений')} (v${LATEST_CHANGELOG_VERSION})`}
+                className="group relative inline-flex items-center gap-1.5 text-slate-300/85 hover:text-amber-200 underline decoration-slate-500/35 hover:decoration-amber-300/70 underline-offset-4 transition-colors cursor-pointer"
+              >
+                <ScrollText className="w-3.5 h-3.5 text-amber-400/75 group-hover:text-amber-300 transition-colors shrink-0" />
+                <span>{t('header.changelogTooltip', 'Список изменений')}</span>
+                <span className="text-[10px] font-mono text-amber-300/70 no-underline">
+                  v{LATEST_CHANGELOG_VERSION}
+                </span>
+                {hasUnreadChangelog && (
+                  <span
+                    aria-hidden="true"
+                    className="w-1.5 h-1.5 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.9)] shrink-0"
+                  />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSupportOpen(true)}
+                className="group inline-flex items-center gap-1.5 text-amber-300/85 hover:text-amber-200 underline decoration-amber-500/35 hover:decoration-amber-300/80 underline-offset-4 transition-colors cursor-pointer"
+              >
+                <Heart className="w-3.5 h-3.5 text-amber-400/80 group-hover:text-amber-300 transition-colors shrink-0" />
+                <span>{t('support.footerLink', 'Поддержать проект')}</span>
+              </button>
+            </div>
           </div>
         </footer>
       )}
@@ -1865,6 +1903,7 @@ export default function App() {
         setQuickDiceCounts={setQuickDiceCounts}
         onRollQuickPool={rollQuickDicePool}
         battleActive={isBattleTableActive}
+        hasFooter={!isFullHeightWorkspace}
       />
 
       <ProfileSettingsModal
@@ -1899,6 +1938,18 @@ export default function App() {
           }`}
         />
       )}
+
+      <MusicPlayer
+        isOpen={musicOpen}
+        onClose={() => setMusicOpen(false)}
+        onPlayingChange={setMusicPlaying}
+        onEqStateChange={setMusicEqState}
+        anchorRef={musicBtnRef}
+        roomCode={roomCode}
+        roomData={roomData}
+        effectiveUid={effectiveUid}
+        showToast={showToast}
+      />
 
       <RavenChronicler
         enabled={profile?.ravenEnabled !== false}

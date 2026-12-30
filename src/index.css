@@ -7618,6 +7618,243 @@ html[data-ui-theme="fantasy"] .ud-settings-frames::-webkit-scrollbar {
   }
 }
 
+@keyframes ud-music-popover-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.ud-music-popover-in {
+  transform-origin: top right;
+  animation: ud-music-popover-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Music Equalizer — shared scene mood tokens */
+[data-eq-mood="tavern"] {
+  --ud-eq-c1: #f7cf73;
+  --ud-eq-c2: #d9822b;
+  --ud-eq-glow: rgba(245, 178, 66, 0.24);
+  --ud-eq-speed: 1.02s;
+  --ud-eq-wave-dur: 11s;
+}
+
+[data-eq-mood="travel"] {
+  --ud-eq-c1: #f2d47e;
+  --ud-eq-c2: #4ab58a;
+  --ud-eq-glow: rgba(94, 198, 152, 0.22);
+  --ud-eq-speed: 0.9s;
+  --ud-eq-wave-dur: 9.2s;
+}
+
+[data-eq-mood="mystery"] {
+  --ud-eq-c1: #e5c6ff;
+  --ud-eq-c2: #8f62da;
+  --ud-eq-glow: rgba(154, 108, 232, 0.24);
+  --ud-eq-speed: 1.28s;
+  --ud-eq-wave-dur: 13.5s;
+}
+
+[data-eq-mood="combat"] {
+  --ud-eq-c1: #ffd188;
+  --ud-eq-c2: #e05252;
+  --ud-eq-glow: rgba(235, 86, 86, 0.24);
+  --ud-eq-speed: 0.56s;
+  --ud-eq-wave-dur: 6s;
+}
+
+[data-eq-mood="boss"] {
+  --ud-eq-c1: #ffb48a;
+  --ud-eq-c2: #cf2e3e;
+  --ud-eq-glow: rgba(220, 48, 68, 0.3);
+  --ud-eq-speed: 0.44s;
+  --ud-eq-wave-dur: 4.8s;
+}
+
+/* Fixed hammered-gold override matching site palette (e.g. header button) */
+[data-eq-tone="gold"] {
+  --ud-eq-c1: #f7df9c;
+  --ud-eq-c2: #c88f32;
+  --ud-eq-glow: rgba(212, 162, 74, 0.4);
+}
+
+/* 5-bar mini equalizer (header button & player title) */
+@keyframes ud-eq-bar-bounce {
+  0%,
+  100% {
+    transform: scaleY(0.24);
+  }
+  35% {
+    transform: scaleY(var(--ud-eq-peak, 0.95));
+  }
+  65% {
+    transform: scaleY(0.45);
+  }
+  82% {
+    transform: scaleY(0.8);
+  }
+}
+
+.ud-eq-mini {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.ud-eq-mini-bar {
+  width: 2.5px;
+  height: 100%;
+  border-radius: 9999px;
+  transform-origin: bottom center;
+  transform: scaleY(var(--ud-eq-idle, 0.3));
+  background: linear-gradient(180deg, var(--ud-eq-c1, #f7cf73) 0%, var(--ud-eq-c2, #d9822b) 100%);
+  box-shadow: 0 0 6px var(--ud-eq-glow, rgba(245, 178, 66, 0.35));
+  transition: transform 0.28s ease, opacity 0.28s ease;
+  will-change: transform;
+}
+
+.ud-eq-mini[data-eq-state="playing"] .ud-eq-mini-bar {
+  opacity: 1;
+  animation: ud-eq-bar-bounce calc(var(--ud-eq-speed, 1s) * var(--ud-eq-mul, 1)) ease-in-out infinite;
+  animation-delay: var(--ud-eq-delay, 0ms);
+}
+
+.ud-eq-mini[data-eq-state="paused"] .ud-eq-mini-bar {
+  opacity: 0.45;
+  transform: scaleY(0.22);
+}
+
+/* Ambient equalizer backdrop inside the Music Player popover */
+@keyframes ud-eq-aura-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: translate(-50%, 0) scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1.08);
+  }
+}
+
+@keyframes ud-eq-wave-drift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes ud-eq-bg-bar-rise {
+  0%,
+  100% {
+    transform: scaleY(0.18);
+  }
+  42% {
+    transform: scaleY(0.92);
+  }
+  70% {
+    transform: scaleY(0.42);
+  }
+}
+
+.ud-eq-backdrop {
+  transition: opacity 0.4s ease;
+}
+
+.ud-eq-backdrop[data-eq-state="playing"] {
+  opacity: 1;
+}
+
+.ud-eq-backdrop[data-eq-state="paused"] {
+  opacity: 0.32;
+}
+
+.ud-eq-bg-aura {
+  position: absolute;
+  top: 40px;
+  left: 50%;
+  width: 135%;
+  height: 240px;
+  transform: translate(-50%, 0);
+  background: radial-gradient(ellipse at 50% 35%, var(--ud-eq-glow) 0%, transparent 68%);
+  filter: blur(8px);
+  will-change: transform, opacity;
+}
+
+.ud-eq-backdrop[data-eq-state="playing"] .ud-eq-bg-aura {
+  animation: ud-eq-aura-breathe calc(var(--ud-eq-wave-dur, 11s) * 0.45) ease-in-out infinite;
+}
+
+.ud-eq-wave-layer {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 200%;
+  height: 54%;
+  will-change: transform;
+}
+
+.ud-eq-wave-layer-1 {
+  opacity: 0.72;
+  animation: ud-eq-wave-drift var(--ud-eq-wave-dur, 11s) linear infinite;
+}
+
+.ud-eq-wave-layer-2 {
+  opacity: 0.62;
+  height: 46%;
+  animation: ud-eq-wave-drift calc(var(--ud-eq-wave-dur, 11s) * 1.45) linear infinite reverse;
+}
+
+.ud-eq-wave-layer-3 {
+  opacity: 0.5;
+  height: 38%;
+  animation: ud-eq-wave-drift calc(var(--ud-eq-wave-dur, 11s) * 1.85) linear infinite;
+}
+
+.ud-eq-backdrop[data-eq-state="paused"] .ud-eq-wave-layer {
+  animation-play-state: paused;
+}
+
+.ud-eq-bg-bars {
+  position: absolute;
+  inset-inline: 12px;
+  bottom: 0;
+  height: 52px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 5px;
+  opacity: 0.34;
+  transition: opacity 0.4s ease;
+}
+
+.ud-eq-backdrop[data-eq-state="paused"] .ud-eq-bg-bars {
+  opacity: 0.14;
+}
+
+.ud-eq-bg-bar {
+  flex: 1 1 0;
+  height: 100%;
+  border-radius: 9999px 9999px 0 0;
+  transform-origin: bottom center;
+  transform: scaleY(var(--ud-eq-idle, 0.2));
+  background: linear-gradient(180deg, var(--ud-eq-c1) 0%, var(--ud-eq-c2) 55%, transparent 100%);
+  will-change: transform;
+}
+
+.ud-eq-backdrop[data-eq-state="playing"] .ud-eq-bg-bar {
+  animation: ud-eq-bg-bar-rise calc(var(--ud-eq-speed, 1s) * var(--ud-eq-mul, 1) * 1.45) ease-in-out infinite;
+  animation-delay: var(--ud-eq-delay, 0ms);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ud-roll-pulse-crit,
   .ud-roll-pulse-fumble,
@@ -7627,7 +7864,12 @@ html[data-ui-theme="fantasy"] .ud-settings-frames::-webkit-scrollbar {
   .ud-raven-beak,
   .ud-raven-eye,
   .ud-raven-bubble-in,
-  .ud-mimic-bite {
+  .ud-mimic-bite,
+  .ud-music-popover-in,
+  .ud-eq-mini-bar,
+  .ud-eq-bg-aura,
+  .ud-eq-wave-layer,
+  .ud-eq-bg-bar {
     animation: none !important;
   }
 }

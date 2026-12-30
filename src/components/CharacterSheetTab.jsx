@@ -35,7 +35,9 @@ import ClassRichText from './ClassRichText.jsx';
 import {
   loadClassesCatalog,
   findClassEntry,
-  parseHitDieSides
+  parseHitDieSides,
+  getClassResourcePresetKey,
+  localizeClassResourceName
 } from '../utils/levelUpHelpers.js';
 import {
   isSorcererClass,
@@ -44,6 +46,10 @@ import {
   inferSpellDamageType
 } from '../utils/spellCasting.js';
 import { useI18n } from '../i18n/useI18n.js';
+import {
+  localizeClassName,
+  localizeSubclassName
+} from '../data/compendium/classesLevelUpI18n.js';
 
 const CLASS_RESOURCE_BACKGROUNDS = [
   {
@@ -91,7 +97,22 @@ const PRESET_LABEL_KEYS = {
   'Дикий облик': 'resPreset.wildShape'
 };
 
+const PRESET_KEY_TO_BG_SRC = {
+  'resPreset.secondWind': '/assets/aistudio/_______________d3a54926.webp',
+  'resPreset.rage': '/assets/aistudio/_______4cdf84b1.webp',
+  'resPreset.kiPoints': '/assets/aistudio/________5cb1646c.webp',
+  'resPreset.actionSurge': '/assets/aistudio/_________________5638b3b1.webp',
+  'resPreset.bardicInsp': '/assets/aistudio/_______________________f0cbf926.webp',
+  'resPreset.wildShape': '/assets/aistudio/____________7e350271.webp',
+  'resPreset.channelDivinity': '/assets/aistudio/___________________fe20553e.webp',
+  'resPreset.layOnHands': '/assets/aistudio/Gemini_Generated_Image_f3be6b11.webp'
+};
+
 const getClassResourceBgImage = (resourceName) => {
+  const presetKey = getClassResourcePresetKey(resourceName);
+  if (presetKey && PRESET_KEY_TO_BG_SRC[presetKey]) {
+    return PRESET_KEY_TO_BG_SRC[presetKey];
+  }
   const normalized = String(resourceName || '').trim().toLowerCase().replace(/ё/g, 'е');
   if (!normalized) return null;
   for (const entry of CLASS_RESOURCE_BACKGROUNDS) {
@@ -109,8 +130,9 @@ const getClassResourceBgImage = (resourceName) => {
 
 const getClassResourceLevelCap = (resourceName, level, charObj) => {
   const lvl = Math.max(1, Math.min(20, Number(level) || 1));
+  const presetKey = getClassResourcePresetKey(resourceName);
   const normalized = String(resourceName || '').trim().toLowerCase().replace(/ё/g, 'е');
-  if (normalized.includes('ярость')) {
+  if (presetKey === 'resPreset.rage' || normalized.includes('ярость')) {
     if (lvl >= 20) return 10;
     if (lvl >= 17) return 6;
     if (lvl >= 12) return 5;
@@ -118,31 +140,41 @@ const getClassResourceLevelCap = (resourceName, level, charObj) => {
     if (lvl >= 3) return 3;
     return 2;
   }
-  if (normalized.includes('второе дыхание')) {
+  if (presetKey === 'resPreset.secondWind' || normalized.includes('второе дыхание')) {
     if (lvl >= 10) return 4;
     if (lvl >= 4) return 3;
     return 2;
   }
-  if (normalized.includes('всплеск действий')) {
+  if (presetKey === 'resPreset.actionSurge' || normalized.includes('всплеск действий')) {
     return lvl >= 17 ? 2 : 1;
   }
-  if (normalized.includes('очки ки') || normalized.includes('очки ци') || normalized === 'ки' || normalized === 'ци') {
+  if (
+    presetKey === 'resPreset.kiPoints' ||
+    normalized.includes('очки ки') ||
+    normalized.includes('очки ци') ||
+    normalized === 'ки' ||
+    normalized === 'ци'
+  ) {
     return lvl;
   }
-  if (normalized.includes('божественный канал')) {
+  if (presetKey === 'resPreset.channelDivinity' || normalized.includes('божественный канал')) {
     if (lvl >= 18) return 3;
     if (lvl >= 6) return 2;
     return 1;
   }
-  if (normalized.includes('дикий облик')) {
+  if (presetKey === 'resPreset.wildShape' || normalized.includes('дикий облик')) {
     if (lvl >= 20) return 10;
     if (lvl >= 17) return 4;
     return 2;
   }
-  if (normalized.includes('наложение рук')) {
+  if (presetKey === 'resPreset.layOnHands' || normalized.includes('наложение рук')) {
     return lvl * 5;
   }
-  if (normalized.includes('вдохновение барда') || normalized.includes('бардовское вдохновение')) {
+  if (
+    presetKey === 'resPreset.bardicInsp' ||
+    normalized.includes('вдохновение барда') ||
+    normalized.includes('бардовское вдохновение')
+  ) {
     const chaMod = getModifier(charObj?.stats?.cha ?? 10);
     const levelProgressionMax = lvl >= 20 ? 6 : lvl >= 4 ? 5 : 3;
     return Math.max(1, Math.min(6, Math.max(chaMod, levelProgressionMax)));
@@ -425,7 +457,8 @@ export default function CharacterSheetTab({
   isDM = false,
   showToast
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const numberLocale = language === 'uk' ? 'uk-UA' : language === 'en' ? 'en-US' : 'ru-RU';
   const [sheetSubTab, setSheetSubTab] = useState('main');
   const [heroSelectorOpen, setHeroSelectorOpen] = useState(false);
   const [charToDelete, setCharToDelete] = useState(null);
@@ -1053,16 +1086,30 @@ export default function CharacterSheetTab({
         setXpModalOpen(false);
         setLevelUpWizardTargetXp(nextXp);
         setLevelUpWizardOpen(true);
-        showToast(`+${delta} опыта! Доступно повышение уровня.`);
+        showToast(
+          t('xp.toastLevelUpAvailable', '+{delta} опыта! Доступно повышение уровня.').replace(
+            '{delta}',
+            String(delta)
+          )
+        );
       } else {
         applyCharacterLevelChange(xpLevel, nextXp);
         triggerLevelUpAnimation();
-        showToast(`+${delta} опыта! Уровень повышен до ${xpLevel}!`);
+        showToast(
+          t('xp.toastXpAndLevelUp', '+{delta} опыта! Уровень повышен до {level}!')
+            .replace('{delta}', String(delta))
+            .replace('{level}', String(xpLevel))
+        );
       }
     } else {
       onUpdateChar({ xp: nextXp });
       showToast(
-        delta > 0 ? `Добавлено +${delta} опыта` : `Опыт уменьшен на ${Math.abs(delta)}`
+        delta > 0
+          ? t('xp.toastXpAdded', 'Добавлено +{delta} опыта').replace('{delta}', String(delta))
+          : t('xp.toastXpSubtracted', 'Опыт уменьшен на {delta}').replace(
+              '{delta}',
+              String(Math.abs(delta))
+            )
       );
     }
   };
@@ -1078,7 +1125,11 @@ export default function CharacterSheetTab({
     if (delta > 0) {
       triggerLevelUpAnimation();
     }
-    showToast(delta > 0 ? `Уровень повышен до ${nextLevel}!` : `Уровень снижен до ${nextLevel}`);
+    showToast(
+      delta > 0
+        ? t('xp.toastLevelUp', 'Уровень повышен до {level}!').replace('{level}', String(nextLevel))
+        : t('xp.toastLevelDown', 'Уровень снижен до {level}').replace('{level}', String(nextLevel))
+    );
   };
 
   const creatureSize = activeChar.size || 'Средний';
@@ -1509,7 +1560,7 @@ export default function CharacterSheetTab({
     );
     const restoredShortNames = classResourcesList
       .filter((r) => r.resetOn === 'short' && r.current < r.max)
-      .map((r) => r.name);
+      .map((r) => localizeClassResourceName(r.name, t));
 
     const patch = {
       classResources: restoredShortResources,
@@ -3033,7 +3084,9 @@ export default function CharacterSheetTab({
               {shortRestSpendableResources.length > 0 && (
                 <div className="bg-emerald-950/30 border border-emerald-500/30 text-emerald-200 rounded-xl px-3 py-2 text-[11px]">
                   Восстановятся ресурсы:{' '}
-                  <strong>{shortRestSpendableResources.map((r) => r.name).join(', ')}</strong>
+                  <strong>
+                    {shortRestSpendableResources.map((r) => localizeClassResourceName(r.name, t)).join(', ')}
+                  </strong>
                 </div>
               )}
 
@@ -3224,7 +3277,11 @@ export default function CharacterSheetTab({
                     activeChar.className
                   );
                   const displayClass =
-                    matchedClass?.name || activeChar.className || 'Класс';
+                    localizeClassName(matchedClass?.name || activeChar.className, language) ||
+                    t('sheet.classLabel', 'Класс');
+                  const displaySubclasses = allSubclasses.map((subName) =>
+                    localizeSubclassName(subName, language)
+                  );
                   return (
                     <>
                       <button
@@ -3233,11 +3290,11 @@ export default function CharacterSheetTab({
                           setCustomClassMode(false);
                           setClassDropdownOpen((prev) => !prev);
                         }}
-                        aria-label="Класс"
+                        aria-label={t('sheet.classLabel', 'Класс')}
                         title={
-                          allSubclasses.length > 0
-                            ? `${displayClass} · ${allSubclasses.join(', ')}`
-                            : 'Выбрать класс'
+                          displaySubclasses.length > 0
+                            ? `${displayClass} · ${displaySubclasses.join(', ')}`
+                            : t('sheet.selectClass', 'Выбрать класс')
                         }
                         className="w-full px-2 py-1 rounded-lg bg-transparent hover:bg-slate-950/25 border-0 text-sm text-slate-100 drop-shadow focus:outline-none focus:bg-slate-950/25 transition-colors flex items-center justify-between gap-1 text-left cursor-pointer"
                       >
@@ -3245,9 +3302,9 @@ export default function CharacterSheetTab({
                           <span className={activeChar.className ? '' : 'text-slate-100/85'}>
                             {displayClass}
                           </span>
-                          {allSubclasses.length > 0 && (
+                          {displaySubclasses.length > 0 && (
                             <span className="text-[11px] text-amber-200/85 ml-1">
-                              · {allSubclasses.join(' · ')}
+                              · {displaySubclasses.join(' · ')}
                             </span>
                           )}
                         </span>
@@ -3266,7 +3323,7 @@ export default function CharacterSheetTab({
                             {customClassMode ? (
                               <div className="p-3 space-y-2.5">
                                 <div className="text-[11px] text-slate-300/85">
-                                  Своё название класса:
+                                  {t('sheet.customClassLabel', 'Своё название класса:')}
                                 </div>
                                 <input
                                   type="text"
@@ -3284,7 +3341,7 @@ export default function CharacterSheetTab({
                                       setCustomClassMode(false);
                                     }
                                   }}
-                                  placeholder="Например, Ведьмак"
+                                  placeholder={t('sheet.customClassPlaceholder', 'Например, Ведьмак')}
                                   className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-amber-500/40 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
                                 />
                                 <div className="flex items-center justify-between gap-2">
@@ -3293,7 +3350,7 @@ export default function CharacterSheetTab({
                                     onClick={() => setCustomClassMode(false)}
                                     className="text-[11px] text-slate-400 hover:text-amber-200 cursor-pointer"
                                   >
-                                    ← К списку
+                                    {t('sheet.backToList', '← К списку')}
                                   </button>
                                   <button
                                     type="button"
@@ -3303,7 +3360,7 @@ export default function CharacterSheetTab({
                                     }}
                                     className="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/65 text-[11px] font-bold text-amber-200 cursor-pointer"
                                   >
-                                    Готово
+                                    {t('sheet.doneBtn', 'Готово')}
                                   </button>
                                 </div>
                               </div>
@@ -3312,6 +3369,10 @@ export default function CharacterSheetTab({
                                 <div className="flex-1 min-h-0 overflow-y-auto py-1 ud-homm-scroll">
                                   {classesCatalog.map((cls) => {
                                     const isSelected = matchedClass?.id === cls.id;
+                                    const localizedHitDie =
+                                      language === 'en'
+                                        ? String(cls.hitDie || '').replace(/к/gi, 'd')
+                                        : cls.hitDie;
                                     return (
                                       <button
                                         key={cls.id}
@@ -3339,9 +3400,11 @@ export default function CharacterSheetTab({
                                             : 'text-slate-200 hover:bg-amber-500/10 hover:text-amber-100'
                                         }`}
                                       >
-                                        <span className="truncate">{cls.name}</span>
+                                        <span className="truncate">
+                                          {localizeClassName(cls.name, language)}
+                                        </span>
                                         <span className="text-[10px] font-mono text-amber-300/80 shrink-0">
-                                          {cls.hitDie}
+                                          {localizedHitDie}
                                         </span>
                                       </button>
                                     );
@@ -3352,7 +3415,8 @@ export default function CharacterSheetTab({
                                   onClick={() => setCustomClassMode(true)}
                                   className="shrink-0 w-full px-3 py-2 border-t border-amber-500/25 bg-slate-950/75 text-left text-[11px] text-amber-300/90 hover:bg-amber-500/15 flex items-center gap-1.5 cursor-pointer"
                                 >
-                                  <Edit3 className="w-3 h-3" /> Свой класс (вручную)...
+                                  <Edit3 className="w-3 h-3" />{' '}
+                                  {t('sheet.customClassBtn', 'Свой класс (вручную)...')}
                                 </button>
                               </>
                             )}
@@ -3403,7 +3467,7 @@ export default function CharacterSheetTab({
                     key={`hdr_sub_${subName}`}
                     className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-500/12 border border-amber-400/35 text-[10.5px] font-semibold text-amber-200"
                   >
-                    {subName}
+                    {localizeSubclassName(subName, language)}
                   </span>
                 ))}
               </div>
@@ -3611,13 +3675,13 @@ export default function CharacterSheetTab({
               <div className="relative z-10 flex items-center justify-center pb-3 border-b border-amber-500/20">
                 <h4 className="ud-modal-title w-full text-sm font-bold uppercase text-amber-300 px-7">
                   <Award className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span>Уровень и опыт</span>
+                  <span>{t('xp.modalTitle', 'Уровень и опыт')}</span>
                 </h4>
                 <button
                   type="button"
                   onClick={() => setXpModalOpen(false)}
                   className="ud-modal-close absolute right-0 top-0 p-1.5"
-                  aria-label="Закрыть"
+                  aria-label={t('common.close', 'Закрыть')}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -3632,26 +3696,29 @@ export default function CharacterSheetTab({
                         {charLevel}
                       </span>
                       <span className="text-[8.5px] uppercase tracking-wider text-amber-300/75 leading-none mt-0.5">
-                        ур.
+                        {t('xp.lvlShort', 'ур.')}
                       </span>
                     </div>
                     <div>
                       <span className="text-[10px] uppercase tracking-[0.16em] text-amber-300/75 block">
-                        Текущий уровень
+                        {t('xp.currentLevel', 'Текущий уровень')}
                       </span>
                       <span className="text-sm font-bold text-amber-100">
-                        {charLevel} <span className="text-xs font-normal text-slate-400">из 20</span>
+                        {charLevel}{' '}
+                        <span className="text-xs font-normal text-slate-400">
+                          {t('xp.ofMax', 'из {max}').replace('{max}', '20')}
+                        </span>
                       </span>
                     </div>
                   </div>
                   <div className="text-right">
                     <span className="text-[10px] uppercase tracking-[0.16em] text-slate-400 block">
-                      Опыт
+                      {t('xp.label', 'Опыт')}
                     </span>
                     <span className="text-sm font-extrabold font-mono text-amber-100">
                       {xpInfo.isMaxLevel
-                        ? `${xpInfo.xp.toLocaleString('ru-RU')} XP`
-                        : `${xpInfo.xp.toLocaleString('ru-RU')} / ${xpInfo.nextThreshold.toLocaleString('ru-RU')}`}
+                        ? `${xpInfo.xp.toLocaleString(numberLocale)} XP`
+                        : `${xpInfo.xp.toLocaleString(numberLocale)} / ${xpInfo.nextThreshold.toLocaleString(numberLocale)}`}
                     </span>
                   </div>
                 </div>
@@ -3666,8 +3733,10 @@ export default function CharacterSheetTab({
                 <div className="relative flex items-center justify-between text-[11px]">
                   <span className="text-slate-300/85">
                     {xpInfo.isMaxLevel
-                      ? 'Достигнут максимальный уровень (20)'
-                      : `До ${charLevel + 1} уровня: ${xpInfo.remaining.toLocaleString('ru-RU')} XP`}
+                      ? t('xp.maxReached', 'Достигнут максимальный уровень (20)')
+                      : t('xp.toNextLevel', 'До {level} уровня: {remaining} XP')
+                          .replace('{level}', String(charLevel + 1))
+                          .replace('{remaining}', xpInfo.remaining.toLocaleString(numberLocale))}
                   </span>
                   <span className="font-mono font-bold text-amber-300">
                     {Math.round(xpInfo.pct)}%
@@ -3686,9 +3755,11 @@ export default function CharacterSheetTab({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-amber-300/90 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5" /> Добавить опыт
+                    <Sparkles className="w-3.5 h-3.5" /> {t('xp.addXpTitle', 'Добавить опыт')}
                   </span>
-                  <span className="text-[10.5px] text-slate-500">быстрый выбор</span>
+                  <span className="text-[10.5px] text-slate-500">
+                    {t('xp.quickPick', 'быстрый выбор')}
+                  </span>
                 </div>
                 <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
                   {[25, 50, 100, 250, 500, 1000].map((amt) => (
@@ -3706,7 +3777,7 @@ export default function CharacterSheetTab({
                   <input
                     type="text"
                     inputMode="numeric"
-                    placeholder="Своё число XP"
+                    placeholder={t('xp.customPlaceholder', 'Своё число XP')}
                     value={xpAddInput}
                     onChange={(e) => {
                       const cleaned = e.target.value.replace(/(?!^)-|[^0-9-]/g, '');
@@ -3718,7 +3789,7 @@ export default function CharacterSheetTab({
                     type="submit"
                     className="px-4 py-2 rounded-xl bg-gradient-to-b from-amber-500/28 to-amber-700/25 hover:from-amber-400/38 hover:to-amber-600/35 border border-amber-400/75 text-amber-100 font-bold text-xs flex items-center gap-1.5 shrink-0 shadow-[0_0_16px_rgba(245,158,11,0.14)] transition-all cursor-pointer"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Начислить
+                    <Plus className="w-3.5 h-3.5" /> {t('xp.grantBtn', 'Начислить')}
                   </button>
                 </div>
               </form>
@@ -3730,7 +3801,7 @@ export default function CharacterSheetTab({
                   disabled={charLevel <= 1}
                   className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-xs font-semibold text-slate-300 cursor-pointer"
                 >
-                  −1 уровень
+                  {t('xp.minusLevelBtn', '−1 уровень')}
                 </button>
                 {levelUpMode !== 'manual' ? (
                   <button
@@ -3746,8 +3817,10 @@ export default function CharacterSheetTab({
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     {!isSpecial && charLevel >= 20
-                      ? 'Максимальный уровень'
-                      : `Мастер повышения (${charLevel} → ${charLevel + 1})`}
+                      ? t('xp.maxLevelBtn', 'Максимальный уровень')
+                      : t('xp.wizardBtn', 'Мастер повышения ({from} → {to})')
+                          .replace('{from}', String(charLevel))
+                          .replace('{to}', String(charLevel + 1))}
                   </button>
                 ) : (
                   <div className="flex-1 flex items-center gap-1.5">
@@ -3759,8 +3832,10 @@ export default function CharacterSheetTab({
                     >
                       <Sparkles className="w-3.5 h-3.5" />
                       {!isSpecial && charLevel >= 20
-                        ? 'Макс. уровень'
-                        : `+1 вручную (${charLevel} → ${charLevel + 1})`}
+                        ? t('xp.maxLevelShortBtn', 'Макс. уровень')
+                        : t('xp.manualBtn', '+1 вручную ({from} → {to})')
+                            .replace('{from}', String(charLevel))
+                            .replace('{to}', String(charLevel + 1))}
                     </button>
                     {charLevel < 20 && (
                       <button
@@ -3770,10 +3845,10 @@ export default function CharacterSheetTab({
                           setLevelUpWizardTargetXp(null);
                           setLevelUpWizardOpen(true);
                         }}
-                        title="Открыть пошаговый мастер повышения уровня"
+                        title={t('xp.openWizardTitle', 'Открыть пошаговый мастер повышения уровня')}
                         className="px-2.5 py-2 rounded-xl bg-amber-500/18 hover:bg-amber-500/28 border border-amber-400/60 text-amber-200 font-bold text-xs shrink-0 cursor-pointer"
                       >
-                        Мастер
+                        {t('xp.wizardShortBtn', 'Мастер')}
                       </button>
                     )}
                   </div>
@@ -5991,7 +6066,7 @@ export default function CharacterSheetTab({
 
                       <div className="ud-hp-temp-wrap pl-3 border-l border-slate-800">
                         <span className="text-[11px] uppercase tracking-wider text-sky-400 block">
-                          Врем. хиты
+                          {t('sheet.tempHpShort', 'Врем. хиты')}
                         </span>
                         <input
                           type="text"
@@ -6006,7 +6081,7 @@ export default function CharacterSheetTab({
                             if (activeChar.hpTemp === '') onUpdateChar({ hpTemp: 0 });
                           }}
                           className="ud-hp-temp-input w-16 mt-0.5 px-2 py-0.5 rounded-lg bg-slate-950 border border-sky-500/40 text-base font-extrabold text-sky-300 font-mono text-center focus:outline-none focus:border-sky-400"
-                          title="Временные хиты (снимаются первыми при получении урона)"
+                          title={t('sheet.tempHpTooltip', 'Временные хиты (снимаются первыми при получении урона)')}
                         />
                       </div>
                     </div>
@@ -6241,7 +6316,7 @@ export default function CharacterSheetTab({
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <div className="ud-resource-title font-semibold text-sm text-slate-100 truncate drop-shadow">
-                                {res.name}
+                                {localizeClassResourceName(res.name, t)}
                               </div>
                               <button
                                 type="button"
@@ -6839,12 +6914,27 @@ export default function CharacterSheetTab({
           setLevelUpWizardTargetXp(null);
           triggerLevelUpAnimation();
           const extras = [];
-          if (meta.addedFeaturesCount > 0) extras.push(`+${meta.addedFeaturesCount} умений`);
-          if (meta.updatedResourcesCount > 0) extras.push(`${meta.updatedResourcesCount} рес. класса`);
+          if (meta.addedFeaturesCount > 0) {
+            extras.push(
+              t('xp.toastExtraFeatures', '+{count} умений').replace(
+                '{count}',
+                String(meta.addedFeaturesCount)
+              )
+            );
+          }
+          if (meta.updatedResourcesCount > 0) {
+            extras.push(
+              t('xp.toastExtraResources', '{count} рес. класса').replace(
+                '{count}',
+                String(meta.updatedResourcesCount)
+              )
+            );
+          }
           showToast(
-            `Уровень повышен до ${meta.toLevel}! (+${meta.hpGain} хитов${
-              extras.length > 0 ? `, ${extras.join(', ')}` : ''
-            })`
+            t('xp.toastWizardApplied', 'Уровень повышен до {level}! (+{hp} хитов{extras})')
+              .replace('{level}', String(meta.toLevel))
+              .replace('{hp}', String(meta.hpGain))
+              .replace('{extras}', extras.length > 0 ? `, ${extras.join(', ')}` : '')
           );
         }}
       />
@@ -7124,7 +7214,9 @@ export default function CharacterSheetTab({
                                 : 'bg-[#0d0b0d]/70 border-slate-800/90 hover:border-amber-500/35 text-slate-300 hover:text-amber-100'
                             }`}
                           >
-                            <span className="truncate">{sub.name}</span>
+                            <span className="truncate">
+                              {localizeSubclassName(sub.name, language)}
+                            </span>
                             {isPicked && <Check className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
                           </button>
                         );

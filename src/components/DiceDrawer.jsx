@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronsDown, ChevronsUp, Minus, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { formatMod, getBreakdownSegmentStyle } from '../utils/dndHelpers.js';
 import { useI18n } from '../i18n/useI18n.js';
@@ -161,11 +161,48 @@ export default function DiceDrawer({
   quickDiceCounts,
   setQuickDiceCounts,
   onRollQuickPool,
-  battleActive = false
+  battleActive = false,
+  hasFooter = true
 }) {
   const { language, t } = useI18n();
   const timeLocale = language === 'uk' ? 'uk-UA' : language === 'en' ? 'en-US' : 'ru-RU';
   const [quickModifier, setQuickModifier] = useState(0);
+  const [footerOffset, setFooterOffset] = useState(0);
+
+  useEffect(() => {
+    if (!hasFooter || battleActive || typeof window === 'undefined') {
+      const id = window.requestAnimationFrame(() => setFooterOffset(0));
+      return () => window.cancelAnimationFrame(id);
+    }
+    let rafId = 0;
+    const updateOffset = () => {
+      rafId = 0;
+      const footerEl = document.getElementById('ud-site-footer');
+      if (!footerEl) {
+        setFooterOffset((prev) => (prev === 0 ? prev : 0));
+        return;
+      }
+      const rect = footerEl.getBoundingClientRect();
+      const overlap = Math.max(0, Math.ceil(window.innerHeight - rect.top));
+      setFooterOffset((prev) => (Math.abs(prev - overlap) > 0.5 ? overlap : prev));
+    };
+    const schedule = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(updateOffset);
+    };
+    updateOffset();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule, { passive: true });
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null;
+    if (ro && document.body) ro.observe(document.body);
+    const footerEl = document.getElementById('ud-site-footer');
+    if (ro && footerEl) ro.observe(footerEl);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      ro?.disconnect();
+    };
+  }, [hasFooter, battleActive]);
 
   const selectedEntries = Object.entries(quickDiceCounts).filter(([, qty]) => qty > 0);
   const hasSelection = selectedEntries.length > 0;
@@ -191,8 +228,14 @@ export default function DiceDrawer({
     });
   };
 
+  const footerClearanceStyle =
+    !battleActive && hasFooter && footerOffset > 0
+      ? { bottom: `${footerOffset + 12}px` }
+      : undefined;
+
   return (
     <div
+      style={footerClearanceStyle}
       className={`fixed right-3 sm:right-4 z-[130] flex flex-col items-end gap-2 ${
         battleActive
           ? 'bottom-[max(146px,calc(env(safe-area-inset-bottom)+140px))] sm:bottom-4'
