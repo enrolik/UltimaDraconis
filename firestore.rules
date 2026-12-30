@@ -74,8 +74,20 @@ service cloud.firestore {
       allow read, write: if isSignedIn() && (
         colName.matches('^vtt_tokens_.+') ||
         colName.matches('^vtt_logs_.+') ||
-        colName.matches('^lore_.+')
+        (colName.matches('^lore_.+') && !colName.matches('^lore_party_.+'))
       );
+    }
+
+    // Снимки листов персонажей участников мира:
+    // чтение доступно авторизованным пользователям, запись/удаление — только владельцу листа.
+    match /artifacts/{appId}/public/data/{colName}/{docId} {
+      allow read: if isSignedIn() && colName.matches('^lore_party_.+');
+      allow create, update: if isSignedIn()
+        && colName.matches('^lore_party_.+')
+        && request.resource.data.ownerUid == request.auth.uid;
+      allow delete: if isSignedIn()
+        && colName.matches('^lore_party_.+')
+        && resource.data.ownerUid == request.auth.uid;
     }
 
     // Всё остальное закрыто по умолчанию.

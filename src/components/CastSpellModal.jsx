@@ -21,6 +21,7 @@ import {
   getBreakdownSegmentStyle
 } from '../utils/dndHelpers.js';
 import { ROMAN_CIRCLES } from '../constants/grimoireSpells.js';
+import { useI18n } from '../i18n/useI18n.js';
 
 function rollIndividualDiceFormula(formulaStr) {
   const clean = normalizeDiceFormula(formulaStr);
@@ -87,6 +88,7 @@ export default function CastSpellModal({
   onRoll,
   showToast
 }) {
+  const { t } = useI18n();
   const baseLevel = Math.max(0, Math.min(9, Number(spell?.level) || 0));
   const isCantrip = baseLevel === 0;
 
@@ -432,7 +434,7 @@ export default function CastSpellModal({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={`Сотворение: ${spell.name}`}
+        aria-label={`${t('cast.ariaPrefix')} ${spell.name}`}
         onMouseDown={(e) => e.stopPropagation()}
         className="ud-ornate ud-modal-polish w-full max-w-lg rounded-2xl bg-slate-900 border border-amber-500/40 shadow-2xl p-4 sm:p-5 space-y-4 font-serif text-slate-100 max-h-[92dvh] overflow-y-auto"
       >
@@ -446,12 +448,12 @@ export default function CastSpellModal({
               </h3>
               {spell.concentration && (
                 <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[10px] font-bold">
-                  Концентрация
+                  {t('cast.concentration')}
                 </span>
               )}
               {spell.ritual && (
                 <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/40 text-sky-300 text-[10px] font-bold">
-                  Ритуал
+                  {t('cast.ritual')}
                 </span>
               )}
               {spellElement && spellElementStyle && (
@@ -464,13 +466,18 @@ export default function CastSpellModal({
             </div>
             <div className="text-[11px] text-slate-400 mt-1 flex flex-wrap gap-x-2.5 gap-y-0.5">
               <span>
-                {isCantrip ? `Заговор (ур. ${charLevel})` : `Базовый круг: ${baseLevel}`}
+                {isCantrip
+                  ? t('cast.cantripLvl').replace('{lvl}', String(charLevel))
+                  : t('cast.baseCircle').replace('{lvl}', String(baseLevel))}
               </span>
               {spell.school && <span>• {spell.school}</span>}
               {spell.range && <span>• {spell.range}</span>}
               {preview.saveAbility && spellAbilityKey !== 'none' && (
                 <span className="text-amber-200/90 inline-flex items-center gap-1">
-                  • <Shield className="w-3 h-3" /> Спасбр. {preview.saveAbility}: СЛ {spellSaveDC}
+                  • <Shield className="w-3 h-3" />{' '}
+                  {t('cast.saveDc')
+                    .replace('{ability}', preview.saveAbility)
+                    .replace('{dc}', String(spellSaveDC))}
                 </span>
               )}
             </div>
@@ -479,7 +486,7 @@ export default function CastSpellModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Закрыть"
+            aria-label={t('common.close', 'Закрыть')}
             className="ud-modal-close p-1.5 shrink-0"
           >
             <X className="w-4 h-4" />
@@ -501,7 +508,7 @@ export default function CastSpellModal({
                     : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
                 }`}
               >
-                За ячейку
+                {t('cast.modeSlot')}
               </button>
               <button
                 type="button"
@@ -512,10 +519,10 @@ export default function CastSpellModal({
                     ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
                     : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
                 }`}
-                title="Классовая способность, черта, свиток или предмет — без траты ячейки"
+                title={t('cast.modeFreeTitle')}
               >
                 <Zap className="w-3 h-3" />
-                <span>Без ячейки</span>
+                <span>{t('cast.modeFree')}</span>
               </button>
               {spell.ritual && (
                 <button
@@ -529,7 +536,7 @@ export default function CastSpellModal({
                   }`}
                 >
                   <BookOpen className="w-3 h-3" />
-                  <span>Ритуал (+10 мин.)</span>
+                  <span>{t('cast.modeRitual')}</span>
                 </button>
               )}
             </div>
@@ -537,7 +544,7 @@ export default function CastSpellModal({
             {!isRitualMode && (
               <>
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                  {isFreeMode ? 'Круг сотворения (без траты ячейки)' : 'Круг ячейки для сотворения'}
+                  {isFreeMode ? t('cast.circleFreeLabel') : t('cast.circleSlotLabel')}
                 </span>
                 <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
                   {Array.from({ length: 10 - baseLevel }, (_, idx) => baseLevel + idx).map((lvl) => {
@@ -567,7 +574,7 @@ export default function CastSpellModal({
                         }`}
                       >
                         <span className="text-xs font-extrabold tracking-wide">
-                          {ROMAN_CIRCLES[lvl] || lvl} кр.
+                          {ROMAN_CIRCLES[lvl] || lvl} {t('cast.circleShort')}
                         </span>
                         {!isFreeMode && (
                           <span
@@ -603,12 +610,16 @@ export default function CastSpellModal({
                   }
                 >
                   {slotAlreadySpent ? (
-                    `Ячейка ${effectiveCastLevel} круга потрачена`
+                    t('cast.slotSpent').replace('{lvl}', String(effectiveCastLevel))
                   ) : selectedSlotInfo.free > 0 ? (
-                    `Спишется 1 ячейка ${effectiveCastLevel} круга (останется ${selectedSlotInfo.free - 1}/${selectedSlotInfo.max})`
+                    t('cast.slotWillSpend')
+                      .replace('{lvl}', String(effectiveCastLevel))
+                      .replace('{left}', String(selectedSlotInfo.free - 1))
+                      .replace('{max}', String(selectedSlotInfo.max))
                   ) : (
                     <>
-                      <AlertTriangle className="w-3 h-3 shrink-0" /> Нет свободных ячеек {effectiveCastLevel} кр.
+                      <AlertTriangle className="w-3 h-3 shrink-0" />{' '}
+                      {t('cast.noSlots').replace('{lvl}', String(effectiveCastLevel))}
                     </>
                   )}
                 </span>
@@ -619,7 +630,7 @@ export default function CastSpellModal({
                     onClick={() => onCreateSorcerySlot?.(effectiveCastLevel, sorceryCreateCost)}
                     className="px-2.5 py-1 rounded-lg bg-rose-950/80 hover:bg-rose-800/80 border border-rose-400/60 text-rose-100 font-bold text-[10px] transition-colors shrink-0"
                   >
-                    Создать за {sorceryCreateCost} ед.
+                    {t('cast.createSlot').replace('{cost}', String(sorceryCreateCost))}
                   </button>
                 )}
               </div>
@@ -627,9 +638,7 @@ export default function CastSpellModal({
 
             {isFreeMode && (
               <div className="text-[11px] text-emerald-200/90 bg-emerald-950/25 border border-emerald-500/30 rounded-xl px-3 py-2 space-y-1.5">
-                <div>
-                  Классовая способность, черта или предмет — ячейка заклинаний не тратится.
-                </div>
+                <div>{t('cast.freeNote')}</div>
                 {onToggleSpellFreeCast && (
                   <label className="flex items-center gap-2 cursor-pointer select-none text-slate-300">
                     <input
@@ -638,7 +647,7 @@ export default function CastSpellModal({
                       onChange={(e) => onToggleSpellFreeCast(spell.id, e.target.checked)}
                       className="accent-emerald-500 rounded"
                     />
-                    <span>Открывать всегда без ячейки (способность)</span>
+                    <span>{t('cast.freeDefaultToggle')}</span>
                   </label>
                 )}
               </div>
@@ -646,7 +655,7 @@ export default function CastSpellModal({
 
             {isRitualMode && (
               <div className="text-[11px] text-sky-300/90 bg-sky-950/30 border border-sky-500/30 rounded-xl px-3 py-2">
-                Ритуал занимает на 10 минут дольше, но не тратит ячейку заклинаний (только базовый {baseLevel} круг).
+                {t('cast.ritualNote').replace('{lvl}', String(baseLevel))}
               </div>
             )}
           </div>
@@ -662,24 +671,22 @@ export default function CastSpellModal({
             >
               <span className="text-[11px] font-bold uppercase tracking-wider text-rose-300 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-rose-400" />
-                Метамагия
+                {t('cast.metamagic')}
                 {activeMetamagicNames.length > 0 && (
                   <span className="normal-case font-semibold text-rose-200">
-                    ({activeMetamagicNames.join(', ')} · {metamagicCostTotal} ед.)
+                    ({activeMetamagicNames.join(', ')} · {metamagicCostTotal} {t('cast.ptsShort')})
                   </span>
                 )}
               </span>
               <span className="text-[11px] font-mono font-bold text-rose-200 shrink-0">
-                {sorceryPointsRemaining}/{sorceryPointsMax} ед. {metamagicOpen ? '▲' : '▼'}
+                {sorceryPointsRemaining}/{sorceryPointsMax} {t('cast.ptsShort')} {metamagicOpen ? '▲' : '▼'}
               </span>
             </button>
 
             {metamagicOpen && (
               <div className="space-y-2 pt-1">
                 {sorcererLevel < 3 && (
-                  <div className="text-[10px] text-rose-200/75">
-                    По правилам D&D 5e метамагия открывается на 3-м уровне Чародея.
-                  </div>
+                  <div className="text-[10px] text-rose-200/75">{t('cast.metamagicLvlNote')}</div>
                 )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                   {METAMAGIC_OPTIONS.map((opt) => {
@@ -687,11 +694,11 @@ export default function CastSpellModal({
                     const isSelected = selectedMetamagic.includes(opt.id);
                     const invalidReason =
                       opt.id === 'twinned' && isSelfRange
-                        ? 'Нельзя для «На себя»'
+                        ? t('cast.invalidSelf')
                         : opt.id === 'quickened' && isAlreadyBonusAction
-                        ? 'Уже бонусное действие'
+                        ? t('cast.invalidBonus')
                         : opt.id === 'empowered' && !hasDamageOrEffect
-                        ? 'Нет костей урона'
+                        ? t('cast.invalidNoDice')
                         : '';
                     const isDisabled =
                       metamagicAlreadySpent ||
@@ -715,7 +722,9 @@ export default function CastSpellModal({
                       >
                         <div className="flex items-center justify-between gap-1 text-[11px] font-bold">
                           <span className="truncate">{opt.name}</span>
-                          <span className="font-mono text-rose-300 shrink-0">{cost} ед.</span>
+                          <span className="font-mono text-rose-300 shrink-0">
+                            {cost} {t('cast.ptsShort')}
+                          </span>
                         </div>
                         <div className="text-[10px] text-slate-400 truncate">
                           {invalidReason || opt.short}
@@ -726,7 +735,7 @@ export default function CastSpellModal({
                 </div>
                 {metamagicAlreadySpent && (
                   <div className="text-[10px] text-emerald-300 font-semibold">
-                    Единицы чародейства уже списаны для этого сотворения.
+                    {t('cast.spSpent')}
                   </div>
                 )}
               </div>
@@ -758,7 +767,7 @@ export default function CastSpellModal({
                       : 'bg-slate-900 border-slate-700 text-slate-400'
                   }`}
                 >
-                  Целая цель ({preview.formula})
+                  {t('cast.fullTarget')} ({preview.formula})
                 </button>
                 <button
                   type="button"
@@ -772,7 +781,7 @@ export default function CastSpellModal({
                       : 'bg-slate-900 border-slate-700 text-slate-400'
                   }`}
                 >
-                  Ранена ({preview.altFormula})
+                  {t('cast.injuredTarget')} ({preview.altFormula})
                 </button>
               </div>
             )}
@@ -782,10 +791,10 @@ export default function CastSpellModal({
                 <span className="text-slate-400 shrink-0 flex items-center gap-1">
                   {preview.isHealing ? (
                     <>
-                      <Heart className="w-3.5 h-3.5 text-emerald-400" /> Лечение:
+                      <Heart className="w-3.5 h-3.5 text-emerald-400" /> {t('cast.healing')}
                     </>
                   ) : (
-                    'Формула:'
+                    t('cast.formula')
                   )}
                 </span>
                 <input
@@ -793,13 +802,13 @@ export default function CastSpellModal({
                   value={activeFormula}
                   onChange={(e) => setCustomFormula(e.target.value)}
                   className="flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 focus:border-amber-400 focus:outline-none font-mono font-bold text-amber-200 text-xs"
-                  placeholder="Напр. 8d6"
+                  placeholder={t('cast.formulaPlaceholder')}
                 />
                 {customFormula !== null && (
                   <button
                     type="button"
                     onClick={() => setCustomFormula(null)}
-                    title="Вернуть расчётную формулу"
+                    title={t('cast.resetFormulaTitle')}
                     className="p-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-400 hover:text-amber-300"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
@@ -819,9 +828,7 @@ export default function CastSpellModal({
         {spell.concentration && (
           <div className="text-[11px] text-amber-200/85 bg-amber-950/30 border border-amber-500/30 rounded-xl px-3 py-2 flex items-center gap-2">
             <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span>
-              Заклинание требует концентрации: если вы уже концентрируетесь на другом заклинании, оно прервётся.
-            </span>
+            <span>{t('cast.concWarning')}</span>
           </div>
         )}
 
@@ -839,17 +846,22 @@ export default function CastSpellModal({
               <div>
                 <div className="text-sm font-bold text-rose-200 flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4 text-rose-400 shrink-0" />
-                  <span>Усиленное заклинание — выбор костей</span>
+                  <span>{t('cast.empoweredTitle')}</span>
                 </div>
                 <p className="text-[11px] text-slate-300/85 mt-0.5 leading-snug">
                   {remainingRerolls === 0
-                    ? `Все перебросы использованы (${rerolledCount} из ${maxEmpoweredRerolls}). Проверьте результат и запишите итог в журнал.`
-                    : `Можно перебросить ещё ${remainingRerolls} из ${maxEmpoweredRerolls} ${getPluralRu(maxEmpoweredRerolls, 'кости', 'костей', 'костей')} (мод. ХАР ${formatMod(actualChaMod)}). Выбирайте сразу несколько или по одной.`}
+                    ? t('cast.empoweredDone')
+                        .replace('{used}', String(rerolledCount))
+                        .replace('{max}', String(maxEmpoweredRerolls))
+                    : t('cast.empoweredHint')
+                        .replace('{rem}', String(remainingRerolls))
+                        .replace('{max}', String(maxEmpoweredRerolls))
+                        .replace('{mod}', formatMod(actualChaMod))}
                 </p>
               </div>
               <div className="text-right shrink-0">
                 <div className="text-[10px] uppercase tracking-wider text-slate-400">
-                  {remainingRerolls === 0 ? 'Итог' : 'Текущий итог'}
+                  {remainingRerolls === 0 ? t('cast.finalTotal') : t('cast.currentTotal')}
                 </div>
                 <div className="text-xl font-mono font-extrabold text-amber-300 leading-none mt-0.5">
                   {currentTotal}
@@ -900,7 +912,7 @@ export default function CastSpellModal({
                     )}
                     {!die.rerolled && isSelected && (
                       <span className="text-[9px] font-bold text-rose-200 leading-none mt-0.5">
-                        ↺ перебр.
+                        {t('cast.rerollTag')}
                       </span>
                     )}
                   </button>
@@ -910,7 +922,7 @@ export default function CastSpellModal({
 
             {empoweredState.modifier !== 0 && (
               <div className="text-[11px] text-slate-400 text-right font-mono">
-                Модификатор: {formatMod(empoweredState.modifier)}
+                {t('cast.modifier')} {formatMod(empoweredState.modifier)}
               </div>
             )}
 
@@ -918,12 +930,12 @@ export default function CastSpellModal({
               <div className="text-[11px] text-slate-300 flex items-center gap-2 flex-wrap">
                 {rerolledCount > 0 && (
                   <span className="text-emerald-300 font-semibold">
-                    Переброшено: {rerolledCount}/{maxEmpoweredRerolls}
+                    {t('cast.rerolled')} {rerolledCount}/{maxEmpoweredRerolls}
                   </span>
                 )}
                 {remainingRerolls > 0 && (
                   <span>
-                    Выбрано:{' '}
+                    {t('cast.selected')}{' '}
                     <span className="font-mono font-bold text-rose-200">
                       {empoweredState.selectedIds.length} / {remainingRerolls}
                     </span>
@@ -944,7 +956,9 @@ export default function CastSpellModal({
                     }`}
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Перебросить ({empoweredState.selectedIds.length})</span>
+                    <span>
+                      {t('cast.rerollBtn')} ({empoweredState.selectedIds.length})
+                    </span>
                   </button>
                 )}
 
@@ -954,7 +968,9 @@ export default function CastSpellModal({
                   className="px-4 py-2 rounded-xl bg-amber-500/25 hover:bg-amber-500/38 border border-amber-400 text-amber-100 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Flame className="w-3.5 h-3.5 text-amber-300" />
-                  <span>Записать в журнал ({currentTotal})</span>
+                  <span>
+                    {t('cast.commitLog')} ({currentTotal})
+                  </span>
                 </button>
 
                 <button
@@ -962,7 +978,7 @@ export default function CastSpellModal({
                   onClick={() => setEmpoweredState(null)}
                   className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-semibold transition-colors cursor-pointer"
                 >
-                  Назад
+                  {t('cast.back')}
                 </button>
               </div>
             </div>
@@ -978,7 +994,9 @@ export default function CastSpellModal({
               className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all"
             >
               <Crosshair className="w-3.5 h-3.5 text-amber-300" />
-              <span>Атака (1d20{formatMod(spellAttackBonus)})</span>
+              <span>
+                {t('cast.attack')} (1d20{formatMod(spellAttackBonus)})
+              </span>
             </button>
           )}
 
@@ -1001,9 +1019,9 @@ export default function CastSpellModal({
                   type="button"
                   onClick={() => handleRollEffect(critUnitFormula, 'Крит луча', false)}
                   className="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/60 text-rose-200 font-bold text-xs transition-colors"
-                  title="Критический удар: удваиваются только кости"
+                  title={t('cast.critTitle')}
                 >
-                  Крит ({critUnitFormula})
+                  {t('cast.crit')} ({critUnitFormula})
                 </button>
               )}
               <button
@@ -1017,7 +1035,7 @@ export default function CastSpellModal({
                 }
                 className="px-3.5 py-2 rounded-xl bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400 text-amber-100 font-bold text-xs transition-colors"
               >
-                Все {preview.unitCount} ({activeFormula})
+                {t('cast.allUnits')} {preview.unitCount} ({activeFormula})
               </button>
             </>
           )}
@@ -1046,10 +1064,10 @@ export default function CastSpellModal({
                 )}
                 <span>
                   {preview.isHealing
-                    ? `Исцелить (${activeFormula})`
+                    ? `${t('cast.healBtn')} (${activeFormula})`
                     : hasAttackRoll
-                    ? `Урон (${activeFormula})`
-                    : `Сотворить (${activeFormula})`}
+                    ? `${t('cast.damageBtn')} (${activeFormula})`
+                    : `${t('cast.castBtn')} (${activeFormula})`}
                 </span>
               </button>
               {hasAttackRoll && critFormula && critFormula !== activeFormula && (
@@ -1057,9 +1075,9 @@ export default function CastSpellModal({
                   type="button"
                   onClick={() => handleRollEffect(critFormula, 'Крит', false)}
                   className="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/60 text-rose-200 font-bold text-xs transition-colors"
-                  title="Критический удар: удваиваются только кости"
+                  title={t('cast.critTitle')}
                 >
-                  Крит ({critFormula})
+                  {t('cast.crit')} ({critFormula})
                 </button>
               )}
             </>
@@ -1072,7 +1090,7 @@ export default function CastSpellModal({
               className="px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all"
             >
               <Flame className="w-3.5 h-3.5 text-amber-300" />
-              <span>Сотворить</span>
+              <span>{t('cast.castBtn')}</span>
             </button>
           )}
 
@@ -1081,7 +1099,9 @@ export default function CastSpellModal({
             onClick={onClose}
             className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-semibold text-xs transition-colors"
           >
-            {slotAlreadySpent || metamagicAlreadySpent ? 'Готово' : 'Отмена'}
+            {slotAlreadySpent || metamagicAlreadySpent
+              ? t('common.done', 'Готово')
+              : t('common.cancel', 'Отмена')}
           </button>
         </div>
         )}

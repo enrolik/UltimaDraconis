@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   X,
@@ -28,6 +28,7 @@ import {
 import { useI18n } from '../i18n/useI18n.js';
 import { uploadMediaImage } from '../utils/mediaStorage.js';
 import { InspirationCoinIcon, MaliceCoinIcon, ChaosCoinIcon } from './OmenCoinsPanel.jsx';
+import { lockBodyScroll } from '../utils/scrollLock.js';
 
 export default function ProfileSettingsModal({
   isOpen,
@@ -46,19 +47,26 @@ export default function ProfileSettingsModal({
   const [uploadingBg, setUploadingBg] = useState(false);
   const displayedName = nameDraft ?? (profile?.displayName || '');
 
+  const onCloseRef = useRef(onClose);
   useEffect(() => {
-    if (!isOpen || typeof document === 'undefined') return undefined;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    return lockBodyScroll();
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return undefined;
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') onClose?.();
+      if (e.key === 'Escape') onCloseRef.current?.();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen || typeof document === 'undefined') return null;
 

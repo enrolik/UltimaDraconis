@@ -24,11 +24,12 @@ import { SUMMON_VFX_THEMES, getSummonVfxMeta } from '../constants/summonVfx.js';
 import SummonVfxOverlay from './SummonVfxOverlay.jsx';
 import { SummonSigilIcon } from './FantasyIcons.jsx';
 import { FantasyCheckbox, FantasySelect, FantasyNumberInput } from './FantasyControls.jsx';
+import { useI18n } from '../i18n/useI18n.js';
 
 const SUMMON_SIZE_OPTIONS = [
-  { value: 1, label: '1×1', hint: 'Средний' },
-  { value: 2, label: '2×2', hint: 'Большой' },
-  { value: 3, label: '3×3', hint: 'Огромный' }
+  { value: 1, label: '1×1', hintKey: 'summons.sizeMedium', hint: 'Средний' },
+  { value: 2, label: '2×2', hintKey: 'summons.sizeLarge', hint: 'Большой' },
+  { value: 3, label: '3×3', hintKey: 'summons.sizeHuge', hint: 'Огромный' }
 ];
 
 const EMPTY_SUMMON = {
@@ -55,6 +56,11 @@ export default function CharacterSummonsSection({
   onRoll,
   showToast
 }) {
+  const { t } = useI18n();
+  const summonSizeOptions = SUMMON_SIZE_OPTIONS.map((opt) => ({
+    ...opt,
+    hint: t(opt.hintKey, opt.hint)
+  }));
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_SUMMON);
@@ -106,13 +112,13 @@ export default function CharacterSummonsSection({
     const copy = {
       ...item,
       id: createUniqueId('sum'),
-      name: `${item.name || 'Призыв'} (копия)`,
+      name: `${item.name || t('summons.defaultName')} ${t('summons.copySuffix')}`,
       actions: Array.isArray(item.actions)
         ? item.actions.map((a) => ({ ...a, id: createUniqueId('sact') }))
         : []
     };
     onChangeSummons?.([...list, copy]);
-    showToast?.(`Создана копия «${copy.name}»`);
+    showToast?.(`${t('summons.copyToast')} «${copy.name}»`);
   };
 
   const handleUploadAvatar = async (e) => {
@@ -132,9 +138,9 @@ export default function CharacterSummonsSection({
         tokenImageX: 0,
         tokenImageY: 0
       }));
-      showToast?.('Портрет призыва загружен!');
+      showToast?.(t('summons.avatarUploaded'));
     } catch (err) {
-      showToast?.(err?.message || 'Не удалось загрузить изображение');
+      showToast?.(err?.message || t('summons.avatarError'));
     }
     e.target.value = '';
   };
@@ -229,7 +235,11 @@ export default function CharacterSummonsSection({
       : [...list, saved];
     onChangeSummons?.(next);
     setModalOpen(false);
-    showToast?.(editingId ? `Призыв «${saved.name}» обновлён` : `Призыв «${saved.name}» добавлен`);
+    showToast?.(
+      `${t('summons.defaultName')} «${saved.name}» ${
+        editingId ? t('summons.updatedToast') : t('summons.addedToast')
+      }`
+    );
     if (editingId) {
       triggerCardBurst(saved.id);
     }
@@ -237,7 +247,7 @@ export default function CharacterSummonsSection({
 
   const handleDelete = (id, name) => {
     onChangeSummons?.(list.filter((item) => item.id !== id));
-    showToast?.(`Призыв «${name}» удалён`);
+    showToast?.(`${t('summons.defaultName')} «${name}» ${t('summons.deletedToast')}`);
   };
 
   const handleRollAttack = (summon, act) => {
@@ -245,12 +255,12 @@ export default function CharacterSummonsSection({
     if (act.bonus) {
       const cleaned = String(act.bonus).trim();
       const sign = cleaned.startsWith('+') || cleaned.startsWith('-') ? cleaned : `+${cleaned}`;
-      onRoll(`1d20${sign}`, `${summon.name}: ${act.name} (атака)`);
+      onRoll(`1d20${sign}`, `${summon.name}: ${act.name} (${t('summons.attackTag')})`);
     }
     if (act.damage) {
       const dmg = String(act.damage).trim();
       if (/d|к/i.test(dmg)) {
-        onRoll(dmg.replace(/к/gi, 'd'), `${summon.name}: ${act.name} (урон)`);
+        onRoll(dmg.replace(/к/gi, 'd'), `${summon.name}: ${act.name} (${t('summons.damageTag')})`);
       }
     }
   };
@@ -264,23 +274,28 @@ export default function CharacterSummonsSection({
         <div className="relative flex flex-col items-center justify-center text-center gap-1.5 px-11 sm:px-14">
           <h3 className="ud-section-title text-lg sm:text-xl font-bold text-amber-300 tracking-wide flex items-center justify-center gap-2.5">
             <SummonSigilIcon className="w-5 h-5 shrink-0" />
-            <span>Призывы и Питомцы</span>
+            <span>{t('summons.title')}</span>
           </h3>
           <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-slate-400">
             <span className="tabular-nums">
-              {list.length} {list.length === 1 ? 'существо' : list.length >= 2 && list.length <= 4 ? 'существа' : 'существ'}
+              {list.length}{' '}
+              {list.length === 1
+                ? t('summons.countOne')
+                : list.length >= 2 && list.length <= 4
+                ? t('summons.countFew')
+                : t('summons.countMany')}
             </span>
             <span aria-hidden="true">·</span>
-            <span>Собственные фамильяры, духи, конструкты и компаньоны</span>
+            <span>{t('summons.sub1')}</span>
             <span aria-hidden="true">·</span>
-            <span>Доступны на боевом столе с анимацией появления</span>
+            <span>{t('summons.sub2')}</span>
           </div>
 
           <button
             type="button"
             onClick={openCreate}
-            title="Добавить призыв"
-            aria-label="Добавить призыв"
+            title={t('summons.addTitle')}
+            aria-label={t('summons.addTitle')}
             className="absolute right-0 top-1/2 -translate-y-1/2 w-10 h-10 rounded-xl bg-amber-500/20 hover:bg-amber-500/32 border border-amber-400/70 text-amber-200 flex items-center justify-center transition-all hover:shadow-lg hover:shadow-amber-500/15 cursor-pointer"
           >
             <Plus className="w-5 h-5" />
@@ -302,11 +317,9 @@ export default function CharacterSummonsSection({
             <SummonSigilIcon className="w-9 h-9 text-amber-300/85 relative z-10" />
           </div>
           <div className="space-y-1.5 max-w-md">
-            <h4 className="text-base font-bold text-slate-100">
-              Список призывов пока пуст
-            </h4>
+            <h4 className="text-base font-bold text-slate-100">{t('summons.emptyTitle')}</h4>
             <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-              Создайте питомца, духа, фамильяра или любое существо: задайте портрет, характеристики, атаки и стиль появления — и призывайте его на боевом столе одним нажатием.
+              {t('summons.emptyText')}
             </p>
           </div>
           <button
@@ -314,7 +327,7 @@ export default function CharacterSummonsSection({
             onClick={openCreate}
             className="mt-1 px-5 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/70 text-amber-200 text-sm font-bold flex items-center gap-2 transition-colors"
           >
-            <Plus className="w-4 h-4" /> Создать первый призыв
+            <Plus className="w-4 h-4" /> {t('summons.createFirst')}
           </button>
         </div>
       ) : (
@@ -342,7 +355,7 @@ export default function CharacterSummonsSection({
                   <button
                     type="button"
                     onClick={() => triggerCardBurst(s.id)}
-                    title="Нажмите, чтобы проиграть анимацию появления"
+                    title={t('summons.playTitle')}
                     className="relative w-20 h-20 rounded-full bg-slate-950/90 border-2 flex items-center justify-center shrink-0 overflow-visible cursor-pointer transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                     style={{
                       borderColor: `${vfx.hex}bb`,
@@ -386,7 +399,7 @@ export default function CharacterSummonsSection({
                     <h4 className="text-base font-bold text-slate-100 truncate">{s.name}</h4>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-400">
                       <span style={{ color: vfx.secondary }} className="font-semibold">
-                        {vfx.short}
+                        {t(`summons.vfx.${vfx.id}.short`, vfx.short)}
                       </span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono tabular-nums">
@@ -395,7 +408,7 @@ export default function CharacterSummonsSection({
                       {s.inInitiative && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="text-amber-300/90">В очереди хода</span>
+                          <span className="text-amber-300/90">{t('summons.inInitiative')}</span>
                         </>
                       )}
                     </div>
@@ -406,7 +419,7 @@ export default function CharacterSummonsSection({
                 <div className="grid grid-cols-4 divide-x divide-slate-800/70 border-b border-slate-800/70 bg-slate-950/35">
                   <div className="py-2.5 px-1.5 text-center">
                     <div className="text-[10px] text-slate-400 flex items-center justify-center gap-1">
-                      <Heart className="w-3 h-3 text-rose-400" /> Хиты
+                      <Heart className="w-3 h-3 text-rose-400" /> {t('summons.hp')}
                     </div>
                     <div className="font-mono tabular-nums text-sm font-bold text-rose-200 mt-0.5">
                       {s.hp}
@@ -414,7 +427,7 @@ export default function CharacterSummonsSection({
                   </div>
                   <div className="py-2.5 px-1.5 text-center">
                     <div className="text-[10px] text-slate-400 flex items-center justify-center gap-1">
-                      <Shield className="w-3 h-3 text-sky-400" /> КД
+                      <Shield className="w-3 h-3 text-sky-400" /> {t('summons.ac')}
                     </div>
                     <div className="font-mono tabular-nums text-sm font-bold text-sky-200 mt-0.5">
                       {s.ac}
@@ -422,7 +435,7 @@ export default function CharacterSummonsSection({
                   </div>
                   <div className="py-2.5 px-1.5 text-center">
                     <div className="text-[10px] text-slate-400 flex items-center justify-center gap-1">
-                      <Wind className="w-3 h-3 text-emerald-400" /> Скор.
+                      <Wind className="w-3 h-3 text-emerald-400" /> {t('summons.speed')}
                     </div>
                     <div className="font-mono tabular-nums text-sm font-bold text-emerald-200 mt-0.5">
                       {s.speed || 30}
@@ -430,7 +443,7 @@ export default function CharacterSummonsSection({
                   </div>
                   <div className="py-2.5 px-1.5 text-center">
                     <div className="text-[10px] text-slate-400 flex items-center justify-center gap-1">
-                      <Zap className="w-3 h-3 text-amber-400" /> Иниц.
+                      <Zap className="w-3 h-3 text-amber-400" /> {t('summons.init')}
                     </div>
                     <div className="font-mono tabular-nums text-sm font-bold text-amber-200 mt-0.5">
                       {s.inInitiative ? initText : '—'}
@@ -443,7 +456,7 @@ export default function CharacterSummonsSection({
                   {actions.length > 0 && (
                     <div className="space-y-1.5">
                       <div className="text-[11px] font-semibold text-slate-400 flex items-center gap-1.5">
-                        <Swords className="w-3.5 h-3.5 text-amber-400/80" /> Атаки и действия
+                        <Swords className="w-3.5 h-3.5 text-amber-400/80" /> {t('summons.actions')}
                       </div>
                       <div className="space-y-1">
                         {actions.map((act) => (
@@ -452,7 +465,7 @@ export default function CharacterSummonsSection({
                             type="button"
                             onClick={() => handleRollAttack(s, act)}
                             disabled={!onRoll}
-                            title={onRoll ? 'Нажмите для броска атаки и урона' : act.name}
+                            title={onRoll ? t('summons.rollActionTitle') : act.name}
                             className="w-full text-left flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-950/55 border border-slate-800/80 hover:border-amber-400/50 transition-colors text-xs disabled:cursor-default"
                           >
                             <span className="font-semibold text-slate-100 truncate">
@@ -473,9 +486,7 @@ export default function CharacterSummonsSection({
                       {s.traits}
                     </p>
                   ) : actions.length === 0 ? (
-                    <p className="text-xs text-slate-500 italic">
-                      Атаки и заметки не добавлены.
-                    </p>
+                    <p className="text-xs text-slate-500 italic">{t('summons.noActions')}</p>
                   ) : null}
                 </div>
 
@@ -487,7 +498,7 @@ export default function CharacterSummonsSection({
                     className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-amber-200 hover:bg-slate-800/70 flex items-center gap-1.5 transition-colors whitespace-nowrap"
                   >
                     <Play className="w-3.5 h-3.5" style={{ color: vfx.hex }} />
-                    <span>Эффект</span>
+                    <span>{t('summons.effect')}</span>
                   </button>
 
                   <div className="flex items-center gap-1">
@@ -495,7 +506,7 @@ export default function CharacterSummonsSection({
                       type="button"
                       onClick={() => handleDuplicate(s)}
                       className="p-2 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800/70 transition-colors"
-                      title="Дублировать"
+                      title={t('summons.duplicate')}
                     >
                       <Copy className="w-3.5 h-3.5" />
                     </button>
@@ -503,7 +514,7 @@ export default function CharacterSummonsSection({
                       type="button"
                       onClick={() => openEdit(s)}
                       className="p-2 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-slate-800/70 transition-colors"
-                      title="Изменить"
+                      title={t('summons.edit')}
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                     </button>
@@ -511,7 +522,7 @@ export default function CharacterSummonsSection({
                       type="button"
                       onClick={() => handleDelete(s.id, s.name)}
                       className="p-2 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-rose-950/60 transition-colors"
-                      title="Удалить"
+                      title={t('summons.delete')}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -540,13 +551,13 @@ export default function CharacterSummonsSection({
                 <div className="relative flex items-center justify-center px-5 py-3.5 border-b border-amber-500/20 bg-slate-900/50 shrink-0">
                   <h3 className="ud-modal-title w-full text-sm font-bold uppercase text-amber-300">
                     <SummonSigilIcon className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span>{editingId ? 'Редактировать призыв' : 'Новый призыв'}</span>
+                    <span>{editingId ? t('summons.editTitle') : t('summons.newTitle')}</span>
                   </h3>
                   <button
                     type="button"
                     onClick={() => setModalOpen(false)}
                     className="ud-modal-close absolute right-4 top-1/2 -translate-y-1/2 p-1.5"
-                    aria-label="Закрыть"
+                    aria-label={t('common.close', 'Закрыть')}
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -566,11 +577,7 @@ export default function CharacterSummonsSection({
                           onClick={() => {
                             if (!form.avatar) setPreviewBurst((k) => k + 1);
                           }}
-                          title={
-                            form.avatar
-                              ? 'Потяните для перемещения, колесо мыши — масштаб'
-                              : 'Нажмите для повтора анимации'
-                          }
+                          title={form.avatar ? t('summons.dragHint') : t('summons.replayHint')}
                           className={`relative w-28 h-28 rounded-full bg-slate-950 border-2 flex items-center justify-center overflow-visible touch-none select-none ${
                             form.avatar
                               ? isDraggingPortrait
@@ -613,8 +620,8 @@ export default function CharacterSummonsSection({
                         <button
                           type="button"
                           onClick={() => setPreviewBurst((k) => k + 1)}
-                          title="Повторить анимацию появления"
-                          aria-label="Повторить анимацию появления"
+                          title={t('summons.replayAria')}
+                          aria-label={t('summons.replayAria')}
                           className="absolute -bottom-1 -right-1 z-20 w-7 h-7 rounded-full bg-slate-950 hover:bg-slate-800 border border-amber-400/60 text-amber-300 flex items-center justify-center shadow-lg transition-colors"
                         >
                           <Play className="w-3 h-3 fill-current ml-0.5" />
@@ -628,13 +635,15 @@ export default function CharacterSummonsSection({
                           maxLength={40}
                           value={form.name}
                           onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
-                          placeholder="Имя существа (напр. Теневой волк)"
+                          placeholder={t('summons.namePlaceholder')}
                           className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
                         />
                         <div className="flex items-center gap-2 flex-wrap">
                           <label className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5 cursor-pointer transition-colors">
                             <Upload className="w-3.5 h-3.5 text-amber-300" />
-                            <span>{form.avatar ? 'Сменить портрет' : 'Загрузить портрет'}</span>
+                            <span>
+                              {form.avatar ? t('summons.changePortrait') : t('summons.uploadPortrait')}
+                            </span>
                             <input
                               type="file"
                               accept="image/*"
@@ -656,7 +665,7 @@ export default function CharacterSummonsSection({
                               }
                               className="text-xs text-rose-300 hover:text-rose-200"
                             >
-                              Убрать
+                              {t('summons.removePortrait')}
                             </button>
                           )}
                         </div>
@@ -668,7 +677,7 @@ export default function CharacterSummonsSection({
                         <div className="flex items-center justify-between gap-2 text-[11px]">
                           <span className="text-slate-300 font-semibold flex items-center gap-1.5">
                             <Move className="w-3.5 h-3.5 text-amber-300" />
-                            Потяните портрет для сдвига
+                            {t('summons.panHint')}
                           </span>
                           <span className="font-mono text-amber-300 tabular-nums">
                             {Math.round((Number(form.tokenImageScale) || 1) * 100)}%
@@ -685,8 +694,8 @@ export default function CharacterSummonsSection({
                                 )
                               }))
                             }
-                            aria-label="Уменьшить портрет"
-                            title="Уменьшить"
+                            aria-label={t('summons.zoomOut')}
+                            title={t('summons.zoomOut')}
                             className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-amber-300 transition-colors"
                           >
                             <ZoomOut className="w-3.5 h-3.5" />
@@ -704,7 +713,7 @@ export default function CharacterSummonsSection({
                               }))
                             }
                             className="flex-1 accent-amber-400 cursor-pointer"
-                            aria-label="Масштаб портрета"
+                            aria-label={t('summons.zoomIn')}
                           />
                           <button
                             type="button"
@@ -716,8 +725,8 @@ export default function CharacterSummonsSection({
                                 )
                               }))
                             }
-                            aria-label="Увеличить портрет"
-                            title="Увеличить"
+                            aria-label={t('summons.zoomIn')}
+                            title={t('summons.zoomIn')}
                             className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-amber-300 transition-colors"
                           >
                             <ZoomIn className="w-3.5 h-3.5" />
@@ -732,12 +741,12 @@ export default function CharacterSummonsSection({
                                 tokenImageY: 0
                               }))
                             }
-                            aria-label="Сбросить положение и масштаб"
-                            title="Сбросить положение и масштаб"
+                            aria-label={t('summons.resetView')}
+                            title={t('summons.resetView')}
                             className="px-2 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-semibold text-slate-300 hover:text-amber-200 flex items-center gap-1 transition-colors"
                           >
                             <RotateCcw className="w-3 h-3" />
-                            <span className="hidden sm:inline">Сброс</span>
+                            <span className="hidden sm:inline">{t('summons.reset')}</span>
                           </button>
                         </div>
                         <div className="flex items-center justify-between text-[10px] font-mono text-slate-500 tabular-nums">
@@ -751,7 +760,7 @@ export default function CharacterSummonsSection({
                   {/* VFX style */}
                   <div className="space-y-1.5">
                     <div className="text-xs font-semibold text-slate-400">
-                      Эффект появления
+                      {t('summons.vfxLabel')}
                     </div>
                     <div className="grid grid-cols-5 gap-1.5">
                       {SUMMON_VFX_THEMES.map((v) => {
@@ -764,7 +773,7 @@ export default function CharacterSummonsSection({
                               setForm((p) => ({ ...p, vfxTheme: v.id }));
                               setPreviewBurst((k) => k + 1);
                             }}
-                            title={v.label}
+                            title={t(`summons.vfx.${v.id}.label`, v.label)}
                             className={`py-2 px-1 rounded-xl border flex flex-col items-center gap-1.5 transition-all ${
                               active
                                 ? 'bg-slate-900 text-white'
@@ -783,7 +792,9 @@ export default function CharacterSummonsSection({
                                 boxShadow: `0 0 10px ${v.hex}aa`
                               }}
                             />
-                            <span className="text-[11px] font-bold">{v.short}</span>
+                            <span className="text-[11px] font-bold">
+                              {t(`summons.vfx.${v.id}.short`, v.short)}
+                            </span>
                           </button>
                         );
                       })}
@@ -793,7 +804,9 @@ export default function CharacterSummonsSection({
                   {/* Numeric stats */}
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                     <div>
-                      <label className="text-[11px] font-semibold text-slate-400 block mb-1">Хиты</label>
+                      <label className="text-[11px] font-semibold text-slate-400 block mb-1">
+                        {t('summons.hp')}
+                      </label>
                       <FantasyNumberInput
                         accent="gold"
                         compact
@@ -807,7 +820,9 @@ export default function CharacterSummonsSection({
                       />
                     </div>
                     <div>
-                      <label className="text-[11px] font-semibold text-slate-400 block mb-1">КД</label>
+                      <label className="text-[11px] font-semibold text-slate-400 block mb-1">
+                        {t('summons.ac')}
+                      </label>
                       <FantasyNumberInput
                         accent="gold"
                         compact
@@ -821,7 +836,9 @@ export default function CharacterSummonsSection({
                       />
                     </div>
                     <div>
-                      <label className="text-[11px] font-semibold text-slate-400 block mb-1">Скор.</label>
+                      <label className="text-[11px] font-semibold text-slate-400 block mb-1">
+                        {t('summons.speed')}
+                      </label>
                       <FantasyNumberInput
                         accent="gold"
                         compact
@@ -836,7 +853,9 @@ export default function CharacterSummonsSection({
                       />
                     </div>
                     <div>
-                      <label className="text-[11px] font-semibold text-slate-400 block mb-1">Иниц. +</label>
+                      <label className="text-[11px] font-semibold text-slate-400 block mb-1">
+                        {t('summons.init')} +
+                      </label>
                       <FantasyNumberInput
                         accent="gold"
                         compact
@@ -851,15 +870,17 @@ export default function CharacterSummonsSection({
                       />
                     </div>
                     <div className="col-span-2 sm:col-span-1">
-                      <label className="text-[11px] font-semibold text-slate-400 block mb-1">Размер</label>
+                      <label className="text-[11px] font-semibold text-slate-400 block mb-1">
+                        {t('summons.size')}
+                      </label>
                       <FantasySelect
                         accent="gold"
                         value={form.size}
-                        options={SUMMON_SIZE_OPTIONS}
+                        options={summonSizeOptions}
                         onChange={(val) => setForm((p) => ({ ...p, size: Number(val) || 1 }))}
                         triggerClassName="py-1.5 px-2 text-xs font-mono"
                         align="right"
-                        title="Размер токена призыва"
+                        title={t('summons.sizeTitle')}
                       />
                     </div>
                   </div>
@@ -870,14 +891,14 @@ export default function CharacterSummonsSection({
                       accent="gold"
                       checked={form.inInitiative}
                       onChange={(checked) => setForm((p) => ({ ...p, inInitiative: checked }))}
-                      label="Добавлять в очередь инициативы (бросает 1к20 + бонус при призыве)"
+                      label={t('summons.inInitToggle')}
                     />
                   </div>
 
                   {/* Actions */}
                   <div className="space-y-2">
                     <div className="text-xs font-semibold text-slate-400">
-                      Атаки и действия
+                      {t('summons.actions')}
                     </div>
                     {(form.actions || []).map((act) => (
                       <div
@@ -898,7 +919,7 @@ export default function CharacterSummonsSection({
                             }))
                           }
                           className="text-slate-500 hover:text-rose-300 p-1"
-                          aria-label="Удалить атаку"
+                          aria-label={t('summons.deleteActionAria')}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -907,7 +928,7 @@ export default function CharacterSummonsSection({
                     <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5">
                       <input
                         type="text"
-                        placeholder="Название (Укус)"
+                        placeholder={t('summons.actionNamePlaceholder')}
                         value={newAction.name}
                         onChange={(e) => setNewAction((p) => ({ ...p, name: e.target.value }))}
                         className="sm:col-span-4 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
@@ -931,7 +952,7 @@ export default function CharacterSummonsSection({
                         onClick={handleAddAction}
                         className="sm:col-span-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-amber-200 transition-colors"
                       >
-                        Добавить
+                        {t('common.add', 'Добавить')}
                       </button>
                     </div>
                   </div>
@@ -939,13 +960,13 @@ export default function CharacterSummonsSection({
                   {/* Traits */}
                   <div className="space-y-1">
                     <label className="text-xs font-semibold text-slate-400">
-                      Особенности и заметки
+                      {t('summons.traitsLabel')}
                     </label>
                     <textarea
                       rows={2}
                       value={form.traits}
                       onChange={(e) => setForm((p) => ({ ...p, traits: e.target.value }))}
-                      placeholder="Напр.: Тактика стаи, сопротивление холоду, парение..."
+                      placeholder={t('summons.traitsPlaceholder')}
                       className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400 resize-none"
                     />
                   </div>
@@ -957,13 +978,13 @@ export default function CharacterSummonsSection({
                     onClick={() => setModalOpen(false)}
                     className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white"
                   >
-                    Отмена
+                    {t('common.cancel', 'Отмена')}
                   </button>
                   <button
                     type="submit"
                     className="px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-200 text-xs font-bold transition-colors"
                   >
-                    Сохранить
+                    {t('common.save', 'Сохранить')}
                   </button>
                 </div>
               </form>

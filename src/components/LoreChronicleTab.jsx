@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  arrayUnion, collection, doc, setDoc, getDoc, updateDoc, deleteDoc, addDoc, onSnapshot
+  arrayUnion, collection, doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc, addDoc
 } from 'firebase/firestore';
 import {
   Image as ImageIcon, X, Shield, BookOpen, Edit3, Plus, Trash2,
@@ -702,71 +702,61 @@ export default function LoreChronicleTab({
   };
 
   const activeWorldIdValue = activeWorld?.id || '';
+  const activeWorldKeyValue = activeWorld?.code || activeWorld?.id || '';
   const activeWorldHostId = activeWorld?.hostId || '';
   const activeWorldMembers = activeWorld?.memberIds;
   const activeWorldMemberCount = Array.isArray(activeWorldMembers) ? activeWorldMembers.length : 0;
 
   const loadPartyPlayerSheets = useCallback(async () => {
-    if (!user || !isDM || !activeWorldIdValue) return;
+    if (!user || !isDM || !activeWorldKeyValue) return;
     setPartyRosterLoading(true);
     try {
-      const candidateMemberIds = new Set();
-      (activeWorldMembers || []).forEach((memberUid) => {
+      const partyCol = collection(
+        db,
+        'artifacts',
+        appId,
+        'public',
+        'data',
+        `lore_party_${activeWorldKeyValue}`
+      );
+      const snap = await getDocs(partyCol);
+      const foundChars = [];
+      snap.docs.forEach((d) => {
+        const data = d.data() || {};
+        const ownerUid = data.ownerUid || '';
         if (
-          memberUid &&
-          memberUid !== effectiveUid &&
-          memberUid !== user.uid &&
-          memberUid !== activeWorldHostId
+          ownerUid &&
+          (ownerUid === effectiveUid || ownerUid === user.uid || ownerUid === activeWorldHostId)
         ) {
-          candidateMemberIds.add(memberUid);
+          return;
         }
+        foundChars.push({
+          ...data,
+          id: d.id,
+          rawId: data.rawId || d.id,
+          ownerUid,
+          ownerName: data.ownerName || 'Игрок'
+        });
       });
 
-      const foundChars = [];
-      for (const playerUid of candidateMemberIds) {
-        try {
-          const pSnap = await getDoc(
-            doc(db, 'artifacts', appId, 'users', playerUid, 'settings', 'profile')
-          );
-          const pData = pSnap.exists() ? pSnap.data() : {};
-          const cCol = collection(db, 'artifacts', appId, 'users', playerUid, 'characters');
-          const cSnap = await new Promise((resolve) => {
-            const unsub = onSnapshot(
-              cCol,
-              (s) => {
-                unsub();
-                resolve(s);
-              },
-              () => {
-                unsub();
-                resolve(null);
-              }
-            );
-          });
-          if (cSnap && !cSnap.empty) {
-            cSnap.docs.forEach((d) => {
-              foundChars.push({
-                id: `${playerUid}__${d.id}`,
-                rawId: d.id,
-                ownerUid: playerUid,
-                ownerName: pData.displayName || 'Игрок',
-                ...d.data()
-              });
-            });
-          }
-        } catch (err) {
-          console.error('Ошибка чтения листа игрока:', err);
-        }
-      }
-
+      foundChars.sort((a, b) =>
+        String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' })
+      );
       setPartyCharactersList(foundChars);
       setInspectedCharId((prev) =>
         foundChars.length > 0 && !foundChars.some((c) => c.id === prev) ? foundChars[0].id : prev
       );
+    } catch (err) {
+      if (err?.code === 'permission-denied') {
+        console.warn('Недостаточно прав для чтения снимков листов игроков:', err);
+        showToast(t('lore.partyPermissionError', 'Нет доступа к листам игроков. Проверьте правила Firestore.'));
+      } else {
+        console.error('Ошибка чтения листа игрока:', err);
+      }
     } finally {
       setPartyRosterLoading(false);
     }
-  }, [user, isDM, activeWorldIdValue, activeWorldHostId, activeWorldMembers, effectiveUid]);
+  }, [user, isDM, activeWorldKeyValue, activeWorldHostId, effectiveUid, showToast, t]);
 
   useEffect(() => {
     if (!partyRosterOpen || !isDM || !activeWorldIdValue) return;
@@ -1070,8 +1060,8 @@ export default function LoreChronicleTab({
                     }`}
                     title={
                       selectedEntry.isMain
-                        ? 'Убрать из главных записей'
-                        : 'Отметить как главную запись'
+                        ? t('lore.unmarkMainTip', 'Убрать из главных записей')
+                        : t('lore.markMainTip', 'Отметить как главную запись')
                     }
                   >
                     <Star
@@ -1090,8 +1080,8 @@ export default function LoreChronicleTab({
                     }`}
                     title={
                       selectedEntry.hiddenForPlayers
-                        ? 'Показать запись игрокам'
-                        : 'Скрыть запись от игроков'
+                        ? t('lore.showEntryTip', 'Показать запись игрокам')
+                        : t('lore.hideEntryTip', 'Скрыть запись от игроков')
                     }
                   >
                     {selectedEntry.hiddenForPlayers ? (
@@ -1104,7 +1094,7 @@ export default function LoreChronicleTab({
                     type="button"
                     onClick={() => openEditModal(selectedEntry)}
                     className="p-1.5 rounded-lg bg-slate-900/70 hover:bg-slate-800 border border-slate-700/60 text-amber-300"
-                    title="Редактировать запись"
+                    title={t('lore.editEntryTitle', 'Редактировать запись')}
                   >
                     <Edit3 className="w-3.5 h-3.5" />
                   </button>
@@ -1113,7 +1103,7 @@ export default function LoreChronicleTab({
                       type="button"
                       onClick={() => handleDeleteEntry(selectedEntry.id)}
                       className="p-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/35 text-rose-300"
-                      title="Удалить запись"
+                      title={t('lore.deleteEntryTip', 'Удалить запись')}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1124,7 +1114,7 @@ export default function LoreChronicleTab({
                 type="button"
                 onClick={() => setFullscreenInspectorOpen(false)}
                 className="p-1.5 rounded-lg bg-slate-900/70 hover:bg-slate-800 border border-slate-700/60 text-slate-300 hover:text-white"
-                title="Скрыть карточку"
+                title={t('lore.hideCardTip', 'Скрыть карточку')}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -1356,7 +1346,7 @@ export default function LoreChronicleTab({
                               </div>
                               <div className="text-[10px] text-slate-400 truncate">
                                 <span className={targetMeta.textClass}>
-                                  {targetMeta.shortLabel}
+                                  {t(`loreCat.${targetMeta.id}.shortLabel`, targetMeta.shortLabel)}
                                 </span>
                                 {label && <span className="text-amber-300/90"> · {label}</span>}
                               </div>
@@ -1368,7 +1358,7 @@ export default function LoreChronicleTab({
                               type="button"
                               onClick={() => handleRemoveLinkBetween(selectedEntry.id, target.id)}
                               className="p-1 text-slate-500 hover:text-rose-400 shrink-0"
-                              title="Убрать связь"
+                              title={t('lore.removeLink', 'Убрать связь')}
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
@@ -1380,7 +1370,7 @@ export default function LoreChronicleTab({
                 </div>
               ) : (
                 <p className="text-[11px] text-slate-500">
-                  Пока нет привязанных NPC, локаций или событий.
+                  {t('lore.noLinkedEntries', 'Пока нет привязанных NPC, локаций или событий.')}
                 </p>
               )}
 
@@ -1389,14 +1379,17 @@ export default function LoreChronicleTab({
                   <FantasySelect
                     value={quickLinkTargetId}
                     onChange={setQuickLinkTargetId}
-                    placeholder="Привязать запись..."
-                    title="Выбрать запись для связи"
+                    placeholder={t('lore.linkEntryPlaceholder', 'Привязать запись...')}
+                    title={t('lore.selectEntryToLink', 'Выбрать запись для связи')}
                     options={[
-                      { value: '', label: 'Привязать запись...' },
-                      ...availableLinkTargets.map((cand) => ({
-                        value: cand.id,
-                        label: `${cand.name} (${getLoreCategoryMeta(cand.category).shortLabel})`
-                      }))
+                      { value: '', label: t('lore.linkEntryPlaceholder', 'Привязать запись...') },
+                      ...availableLinkTargets.map((cand) => {
+                        const cm = getLoreCategoryMeta(cand.category);
+                        return {
+                          value: cand.id,
+                          label: `${cand.name} (${t(`loreCat.${cm.id}.shortLabel`, cm.shortLabel)})`
+                        };
+                      })
                     ]}
                     className="w-full"
                     triggerClassName="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
@@ -1629,9 +1622,12 @@ export default function LoreChronicleTab({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               {[
-                { id: 'all', label: 'Все' },
-                ...LORE_CATEGORIES.map((c) => ({ id: c.id, label: c.pluralLabel })),
-                { id: 'main', label: 'Главные записи' }
+                { id: 'all', label: t('lore.all', 'Все') },
+                ...LORE_CATEGORIES.map((c) => ({
+                  id: c.id,
+                  label: t(`loreCat.${c.id}.pluralLabel`, c.pluralLabel)
+                })),
+                { id: 'main', label: t('lore.mainEntries', 'Главные записи') }
               ].map((cat) => (
                 <button
                   key={cat.id}
@@ -1652,7 +1648,7 @@ export default function LoreChronicleTab({
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Поиск по хронике..."
+                placeholder={t('lore.searchPlaceholder', 'Поиск по хронике...')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-900/85 border border-slate-700/80 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
@@ -1663,9 +1659,9 @@ export default function LoreChronicleTab({
           {filteredEntries.length === 0 ? (
             <div className="bg-slate-900/50 border border-dashed border-slate-800 rounded-2xl p-12 text-center space-y-2">
               <Scroll className="w-10 h-10 text-slate-600 mx-auto" />
-              <p className="text-sm font-semibold text-slate-400">В летописи пока нет подходящих записей</p>
+              <p className="text-sm font-semibold text-slate-400">{t('lore.emptyTitle', 'В летописи пока нет подходящих записей')}</p>
               <p className="text-xs text-slate-500">
-                Нажмите «Добавить запись», чтобы сохранить первого NPC, город или важное событие кампании.
+                {t('lore.emptyHint', 'Нажмите «Добавить запись», чтобы сохранить первого NPC, город или важное событие кампании.')}
               </p>
             </div>
           ) : (
@@ -1674,7 +1670,7 @@ export default function LoreChronicleTab({
             {filteredEntries.map((item) => {
               const catMeta = getLoreCategoryMeta(item.category);
               const isSelected = selectedEntry?.id === item.id && tileDetailOpen;
-              const typeLabel = catMeta.shortLabel;
+              const typeLabel = t(`loreCat.${catMeta.id}.shortLabel`, catMeta.shortLabel);
               const CardFallbackIcon = getAtlasEntryIconComponent(item.atlasIcon, item.category);
 
               const isHidden = Boolean(item.hiddenForPlayers);
@@ -1896,10 +1892,10 @@ export default function LoreChronicleTab({
                                   }`}
                                 >
                                   {selectedEntry.status === 'alive'
-                                    ? '● Жив'
+                                    ? `● ${t('lore.statusAlive', 'Жив')}`
                                     : selectedEntry.status === 'dead'
-                                    ? '✝ Мертв'
-                                    : '? Неизвестно'}
+                                    ? `✝ ${t('lore.statusDead', 'Мертв')}`
+                                    : `? ${t('lore.statusUnknown', 'Неизвестно')}`}
                                 </span>
                               )}
 
@@ -1918,12 +1914,12 @@ export default function LoreChronicleTab({
                               <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm text-amber-400/90">
                                 {selectedEntry.origin && (
                                   <span className="flex items-center gap-1">
-                                    <Compass className="w-3.5 h-3.5" /> Откуда: {selectedEntry.origin}
+                                    <Compass className="w-3.5 h-3.5" /> {t('lore.originPrefix', 'Откуда:')} {selectedEntry.origin}
                                   </span>
                                 )}
                                 {selectedEntry.faction && (
                                   <span className="flex items-center gap-1">
-                                    <Shield className="w-3.5 h-3.5" /> Фракция: {selectedEntry.faction}
+                                    <Shield className="w-3.5 h-3.5" /> {t('lore.factionPrefix', 'Фракция:')} {selectedEntry.faction}
                                   </span>
                                 )}
                               </div>
@@ -1942,8 +1938,8 @@ export default function LoreChronicleTab({
                                 }`}
                                 title={
                                   selectedEntry.isMain
-                                    ? 'Убрать из главных записей'
-                                    : 'Отметить как главную запись'
+                                    ? t('lore.unmarkMainTip', 'Убрать из главных записей')
+                                    : t('lore.markMainTip', 'Отметить как главную запись')
                                 }
                               >
                                 <Star
@@ -1962,17 +1958,17 @@ export default function LoreChronicleTab({
                                 }`}
                                 title={
                                   selectedEntry.hiddenForPlayers
-                                    ? 'Показать запись игрокам'
-                                    : 'Скрыть запись от игроков'
+                                    ? t('lore.showEntryTip', 'Показать запись игрокам')
+                                    : t('lore.hideEntryTip', 'Скрыть запись от игроков')
                                 }
                               >
                                 {selectedEntry.hiddenForPlayers ? (
                                   <>
-                                    <EyeOff className="w-3.5 h-3.5" /> Показать игрокам
+                                    <EyeOff className="w-3.5 h-3.5" /> {t('lore.showEntryTip', 'Показать запись игрокам')}
                                   </>
                                 ) : (
                                   <>
-                                    <Eye className="w-3.5 h-3.5" /> Скрыть от игроков
+                                    <Eye className="w-3.5 h-3.5" /> {t('lore.hideEntryTip', 'Скрыть запись от игроков')}
                                   </>
                                 )}
                               </button>
@@ -1981,14 +1977,14 @@ export default function LoreChronicleTab({
                                 onClick={() => openEditModal(selectedEntry)}
                                 className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold flex items-center gap-1.5"
                               >
-                                <Edit3 className="w-3.5 h-3.5" /> Изменить
+                                <Edit3 className="w-3.5 h-3.5" /> {t('common.edit', 'Изменить')}
                               </button>
                               {canDeleteLoreEntry(selectedEntry) && (
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteEntry(selectedEntry.id)}
                                   className="p-2 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 text-rose-300 border border-rose-500/30"
-                                  title="Удалить запись"
+                                  title={t('lore.deleteEntryTip', 'Удалить запись')}
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>
@@ -1999,7 +1995,7 @@ export default function LoreChronicleTab({
 
                         <div className="space-y-2">
                           <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400">
-                            История, характер и хроника
+                            {t('lore.historySection', 'История, характер и хроника')}
                           </h4>
                           <p className="text-sm text-slate-200 leading-relaxed whitespace-pre-line">
                             {selectedEntry.description ? (
@@ -2009,7 +2005,7 @@ export default function LoreChronicleTab({
                                 rollLabel={selectedEntry.name}
                               />
                             ) : (
-                              'Подробное описание пока не добавлено.'
+                              t('lore.noDescYet', 'Подробное описание пока не добавлено.')
                             )}
                           </p>
                         </div>
@@ -2017,7 +2013,7 @@ export default function LoreChronicleTab({
                         <div className="p-4 rounded-2xl bg-slate-950/55 border border-slate-800/70 space-y-3">
                           <div className="flex items-center justify-between gap-2">
                             <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                              <Link2 className="w-3.5 h-3.5" /> Связи в хронике ({selectedConnections.length})
+                              <Link2 className="w-3.5 h-3.5" /> {t('lore.linksSection', 'Связи в хронике')} ({selectedConnections.length})
                             </h4>
                             {loreEntries.length > 1 && (
                               <button
@@ -2028,7 +2024,7 @@ export default function LoreChronicleTab({
                                 }}
                                 className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 flex items-center gap-1"
                               >
-                                <Network className="w-3 h-3" /> Открыть на атласе
+                                <Network className="w-3 h-3" /> {t('lore.openOnAtlas', 'Открыть на атласе')}
                               </button>
                             )}
                           </div>
@@ -2071,7 +2067,7 @@ export default function LoreChronicleTab({
                                           </div>
                                           <div className="text-[10px] text-slate-400 truncate">
                                             <span className={targetMeta.textClass}>
-                                              {targetMeta.shortLabel}
+                                              {t(`loreCat.${targetMeta.id}.shortLabel`, targetMeta.shortLabel)}
                                             </span>
                                             {label && <span className="text-amber-300/90"> · {label}</span>}
                                           </div>
@@ -2083,7 +2079,7 @@ export default function LoreChronicleTab({
                                           type="button"
                                           onClick={() => handleRemoveLinkBetween(selectedEntry.id, target.id)}
                                           className="p-1 text-slate-500 hover:text-rose-400 shrink-0"
-                                          title="Убрать связь"
+                                          title={t('lore.removeLink', 'Убрать связь')}
                                         >
                                           <X className="w-3.5 h-3.5" />
                                         </button>
@@ -2095,7 +2091,7 @@ export default function LoreChronicleTab({
                             </div>
                           ) : (
                             <p className="text-xs text-slate-500">
-                              Пока нет привязанных NPC, локаций или событий.
+                              {t('lore.noLinkedEntries', 'Пока нет привязанных NPC, локаций или событий.')}
                             </p>
                           )}
 
@@ -2104,14 +2100,17 @@ export default function LoreChronicleTab({
                               <FantasySelect
                                 value={quickLinkTargetId}
                                 onChange={setQuickLinkTargetId}
-                                placeholder="Привязать запись..."
-                                title="Выбрать запись для связи"
+                                placeholder={t('lore.linkEntryPlaceholder', 'Привязать запись...')}
+                                title={t('lore.selectEntryToLink', 'Выбрать запись для связи')}
                                 options={[
-                                  { value: '', label: 'Привязать запись...' },
-                                  ...availableLinkTargets.map((cand) => ({
-                                    value: cand.id,
-                                    label: `${cand.name} (${getLoreCategoryMeta(cand.category).shortLabel})`
-                                  }))
+                                  { value: '', label: t('lore.linkEntryPlaceholder', 'Привязать запись...') },
+                                  ...availableLinkTargets.map((cand) => {
+                                    const cm = getLoreCategoryMeta(cand.category);
+                                    return {
+                                      value: cand.id,
+                                      label: `${cand.name} (${t(`loreCat.${cm.id}.shortLabel`, cm.shortLabel)})`
+                                    };
+                                  })
                                 ]}
                                 className="flex-1 min-w-[160px]"
                                 triggerClassName="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
@@ -2235,13 +2234,15 @@ export default function LoreChronicleTab({
           >
             <div className="shrink-0 relative flex items-center justify-center px-4 sm:px-6 pt-4 pb-3 border-b border-amber-500/20">
               <h3 className="ud-modal-title w-full text-sm sm:text-base font-bold uppercase text-amber-300 px-8">
-                {editingEntry ? 'Редактировать запись' : 'Новая запись в Хронику'}
+                {editingEntry
+                  ? t('lore.editEntryTitle', 'Редактировать запись')
+                  : t('lore.newEntryTitle', 'Новая запись в Хронику')}
               </h3>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
                 className="ud-modal-close absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 p-1.5"
-                aria-label="Закрыть"
+                aria-label={t('common.close', 'Закрыть')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2287,7 +2288,7 @@ export default function LoreChronicleTab({
                 <div className="flex-1 space-y-2.5 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <label className="px-3 py-1.5 rounded-lg bg-amber-500/12 hover:bg-amber-500/20 border border-amber-500/35 text-xs font-semibold text-amber-200 flex items-center gap-1.5 cursor-pointer transition-colors">
-                      <Upload className="w-3.5 h-3.5" /> Загрузить фото
+                      <Upload className="w-3.5 h-3.5" /> {t('lore.uploadPhoto', 'Загрузить фото')}
                       <input type="file" accept="image/*" onChange={handleLoreImageUpload} className="hidden" />
                     </label>
                     {formState.image && (
@@ -2305,13 +2306,13 @@ export default function LoreChronicleTab({
                         }
                         className="text-xs text-slate-400 hover:text-rose-300 transition-colors cursor-pointer"
                       >
-                        Удалить
+                        {t('common.delete', 'Удалить')}
                       </button>
                     )}
                   </div>
                   <input
                     type="text"
-                    placeholder="Или вставьте URL изображения..."
+                    placeholder={t('lore.urlPlaceholder', 'Или вставьте URL изображения...')}
                     value={formState.image?.startsWith('data:') ? '' : formState.image}
                     onChange={(e) =>
                       setFormState((prev) => ({ ...prev, image: e.target.value }))
@@ -2320,7 +2321,7 @@ export default function LoreChronicleTab({
                   />
                   {formState.image && (
                     <p className="text-[10px] text-slate-400/85 leading-snug">
-                      Тяните превью для сдвига · колесо мыши меняет масштаб
+                      {t('lore.dragPreviewTip', 'Тяните превью для сдвига · колесо мыши меняет масштаб')}
                     </p>
                   )}
                 </div>
@@ -2339,7 +2340,7 @@ export default function LoreChronicleTab({
                             : 'text-slate-400 hover:text-slate-200 border border-transparent'
                         }`}
                       >
-                        Вписать
+                        {t('lore.fitContain', 'Вписать')}
                       </button>
                       <button
                         type="button"
@@ -2350,7 +2351,7 @@ export default function LoreChronicleTab({
                             : 'text-slate-400 hover:text-slate-200 border border-transparent'
                         }`}
                       >
-                        Заполнить
+                        {t('lore.fitCover', 'Заполнить')}
                       </button>
                     </div>
                     <button
@@ -2365,15 +2366,15 @@ export default function LoreChronicleTab({
                         }))
                       }
                       className="px-2 py-1 rounded-lg text-slate-400 hover:text-amber-200 hover:bg-slate-800/70 flex items-center gap-1 transition-colors cursor-pointer"
-                      title="Сбросить масштаб и позицию"
+                      title={t('common.reset', 'Сброс')}
                     >
                       <RotateCcw className="w-3 h-3" />
-                      <span>Сброс</span>
+                      <span>{t('common.reset', 'Сброс')}</span>
                     </button>
                   </div>
 
                   <div className="flex items-center gap-3">
-                    <span className="w-24 text-slate-400 shrink-0">Приближение</span>
+                    <span className="w-24 text-slate-400 shrink-0">{t('lore.zoomLabel', 'Приближение')}</span>
                     <input
                       type="range"
                       min={0.5}
@@ -2394,7 +2395,7 @@ export default function LoreChronicleTab({
                   </div>
 
                   <div className="flex items-center gap-3">
-                    <span className="w-24 text-slate-400 shrink-0">Сдвиг X</span>
+                    <span className="w-24 text-slate-400 shrink-0">{t('lore.offsetX', 'Сдвиг X')}</span>
                     <input
                       type="range"
                       min={-80}
@@ -2415,7 +2416,7 @@ export default function LoreChronicleTab({
                   </div>
 
                   <div className="flex items-center gap-3">
-                    <span className="w-24 text-slate-400 shrink-0">Сдвиг Y</span>
+                    <span className="w-24 text-slate-400 shrink-0">{t('lore.offsetY', 'Сдвиг Y')}</span>
                     <input
                       type="range"
                       min={-80}
@@ -2449,7 +2450,7 @@ export default function LoreChronicleTab({
                   <div className={`grid gap-4 ${showRightField ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
                     <div>
                       <label className="text-[11px] uppercase tracking-wider font-semibold text-amber-300/80 block mb-1.5">
-                        Тип записи
+                        {t('lore.entryType', 'Тип записи')}
                       </label>
                       <FantasySelect
                         value={formState.category}
@@ -2461,10 +2462,10 @@ export default function LoreChronicleTab({
                             ...(nextMeta.showEraDate ? {} : { eraDate: '' })
                           }));
                         }}
-                        title="Тип записи хроники"
+                        title={t('lore.entryType', 'Тип записи')}
                         options={LORE_CATEGORIES.map((c) => ({
                           value: c.id,
-                          label: c.label
+                          label: t(`loreCat.${c.id}.label`, c.label)
                         }))}
                         className="w-full"
                         triggerClassName="w-full px-2.5 py-2 rounded-lg bg-black/35 border border-amber-500/25 text-xs font-semibold text-amber-100 focus:outline-none focus:border-amber-400"
@@ -2474,16 +2475,16 @@ export default function LoreChronicleTab({
                     {activeCatMeta.showStatus && (
                       <div>
                         <label className="text-[11px] uppercase tracking-wider font-semibold text-amber-300/80 block mb-1.5">
-                          Текущий статус
+                          {t('lore.statusLabel', 'Текущий статус')}
                         </label>
                         <FantasySelect
                           value={formState.status}
                           onChange={(val) => setFormState({ ...formState, status: val })}
-                          title="Статус NPC"
+                          title={t('lore.statusLabel', 'Текущий статус')}
                           options={[
-                            { value: 'alive', label: 'Жив' },
-                            { value: 'dead', label: 'Мёртв' },
-                            { value: 'unknown', label: 'Неизвестно' }
+                            { value: 'alive', label: t('lore.statusAlive', 'Жив') },
+                            { value: 'dead', label: t('lore.statusDead', 'Мёртв') },
+                            { value: 'unknown', label: t('lore.statusUnknown', 'Неизвестно') }
                           ]}
                           className="w-full"
                           triggerClassName="w-full px-2.5 py-2 rounded-lg bg-black/35 border border-amber-500/25 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
@@ -2494,11 +2495,11 @@ export default function LoreChronicleTab({
                     {activeCatMeta.showEraDate && (
                       <div>
                         <label className="text-[11px] uppercase tracking-wider font-semibold text-amber-300/80 block mb-1.5">
-                          {activeCatMeta.eraDateLabel || 'Дата / Эпоха / Сессия'}
+                          {t(`loreCat.${activeCatMeta.id}.eraDateLabel`, activeCatMeta.eraDateLabel || 'Дата / Эпоха / Сессия')}
                         </label>
                         <input
                           type="text"
-                          placeholder={activeCatMeta.eraDatePlaceholder || 'Напр. 1492 ЛД, Сессия #4'}
+                          placeholder={t(`loreCat.${activeCatMeta.id}.eraDatePlaceholder`, activeCatMeta.eraDatePlaceholder || 'Напр. 1492 ЛД, Сессия #4')}
                           value={formState.eraDate}
                           onChange={(e) => setFormState({ ...formState, eraDate: e.target.value })}
                           className="w-full px-1 py-2 bg-transparent border-0 border-b border-amber-500/25 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400 transition-colors"
@@ -2509,12 +2510,12 @@ export default function LoreChronicleTab({
 
                   <div>
                     <label className="text-[11px] uppercase tracking-wider font-semibold text-amber-300/80 block mb-1">
-                      {activeCatMeta.nameLabel}
+                      {t(`loreCat.${activeCatMeta.id}.nameLabel`, activeCatMeta.nameLabel)}
                     </label>
                     <input
                       type="text"
                       required
-                      placeholder={activeCatMeta.namePlaceholder}
+                      placeholder={t(`loreCat.${activeCatMeta.id}.namePlaceholder`, activeCatMeta.namePlaceholder)}
                       value={formState.name}
                       onChange={(e) => setFormState({ ...formState, name: e.target.value })}
                       className="w-full px-1 py-2 bg-transparent border-0 border-b border-amber-500/30 text-sm font-bold text-amber-50 placeholder:text-slate-500 focus:outline-none focus:border-amber-400 transition-colors"
@@ -2524,11 +2525,11 @@ export default function LoreChronicleTab({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="text-[11px] uppercase tracking-wider font-semibold text-slate-400 block mb-1">
-                        {activeCatMeta.originLabel}
+                        {t(`loreCat.${activeCatMeta.id}.originLabel`, activeCatMeta.originLabel)}
                       </label>
                       <input
                         type="text"
-                        placeholder={activeCatMeta.originPlaceholder}
+                        placeholder={t(`loreCat.${activeCatMeta.id}.originPlaceholder`, activeCatMeta.originPlaceholder)}
                         value={formState.origin}
                         onChange={(e) => setFormState({ ...formState, origin: e.target.value })}
                         className="w-full px-1 py-1.5 bg-transparent border-0 border-b border-amber-500/20 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-amber-400 transition-colors"
@@ -2536,11 +2537,11 @@ export default function LoreChronicleTab({
                     </div>
                     <div>
                       <label className="text-[11px] uppercase tracking-wider font-semibold text-slate-400 block mb-1">
-                        {activeCatMeta.factionLabel}
+                        {t(`loreCat.${activeCatMeta.id}.factionLabel`, activeCatMeta.factionLabel)}
                       </label>
                       <input
                         type="text"
-                        placeholder={activeCatMeta.factionPlaceholder}
+                        placeholder={t(`loreCat.${activeCatMeta.id}.factionPlaceholder`, activeCatMeta.factionPlaceholder)}
                         value={formState.faction}
                         onChange={(e) => setFormState({ ...formState, faction: e.target.value })}
                         className="w-full px-1 py-1.5 bg-transparent border-0 border-b border-amber-500/20 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-amber-400 transition-colors"
@@ -2550,11 +2551,11 @@ export default function LoreChronicleTab({
 
                   <div>
                     <label className="text-[11px] uppercase tracking-wider font-semibold text-slate-400 block mb-1.5">
-                      История, описание и заметки
+                      {t('lore.descLabel', 'История, описание и заметки')}
                     </label>
                     <textarea
                       rows={4}
-                      placeholder={activeCatMeta.descPlaceholder}
+                      placeholder={t(`loreCat.${activeCatMeta.id}.descPlaceholder`, activeCatMeta.descPlaceholder)}
                       value={formState.description}
                       onChange={(e) => setFormState({ ...formState, description: e.target.value })}
                       className="w-full p-2.5 rounded-lg bg-black/25 border border-amber-500/20 text-xs text-slate-200 placeholder:text-slate-500 leading-relaxed focus:outline-none focus:border-amber-400 transition-colors"
@@ -2577,7 +2578,7 @@ export default function LoreChronicleTab({
                 />
                 <span className="text-xs text-amber-200/95 font-semibold flex items-center gap-1.5 group-hover:text-amber-100 transition-colors">
                   <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0" />
-                  Главная запись (отображается крупнее на атласе)
+                  {t('lore.mainCheckbox', 'Главная запись (отображается крупнее на атласе)')}
                 </span>
               </label>
 
@@ -2592,7 +2593,7 @@ export default function LoreChronicleTab({
                 />
                 <span className="text-xs text-slate-200 font-semibold flex items-center gap-1.5 group-hover:text-amber-100 transition-colors">
                   <EyeOff className="w-3.5 h-3.5 text-amber-400/85 shrink-0" />
-                  Скрыть запись от игроков (видна только Мастеру)
+                  {t('lore.hiddenCheckbox', 'Скрыть запись от игроков (видна только Мастеру)')}
                 </span>
               </label>
             </div>
@@ -2602,7 +2603,7 @@ export default function LoreChronicleTab({
             {/* Atlas shape (unboxed) */}
             <div className="space-y-2.5">
               <span className="text-[11px] uppercase tracking-wider font-semibold text-amber-300/90 block">
-                Форма записи на атласе
+                {t('lore.atlasShapeLabel', 'Форма записи на атласе')}
               </span>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {ATLAS_NODE_SHAPES.map((shape) => {
@@ -2637,7 +2638,7 @@ export default function LoreChronicleTab({
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] uppercase tracking-wider font-semibold text-amber-300/90">
-                  Иконка на атласе
+                  {t('lore.atlasIconLabel', 'Иконка на атласе')}
                 </span>
                 <button
                   type="button"
@@ -2648,7 +2649,7 @@ export default function LoreChronicleTab({
                       : 'bg-transparent border-amber-500/15 text-slate-400 hover:text-amber-300'
                   }`}
                 >
-                  Авто (по категории)
+                  {t('lore.atlasIconAuto', 'Авто (по категории)')}
                 </button>
               </div>
               <div className="grid grid-cols-7 sm:grid-cols-9 gap-1.5">
@@ -2752,10 +2753,13 @@ export default function LoreChronicleTab({
                               item.id !== editingEntry?.id &&
                               !(formState.links || []).some((l) => l.targetId === item.id)
                           )
-                          .map((cand) => ({
-                            value: cand.id,
-                            label: `${cand.name} (${getLoreCategoryMeta(cand.category).shortLabel})`
-                          }))
+                          .map((cand) => {
+                            const cm = getLoreCategoryMeta(cand.category);
+                            return {
+                              value: cand.id,
+                              label: `${cand.name} (${t(`loreCat.${cm.id}.shortLabel`, cm.shortLabel)})`
+                            };
+                          })
                       ]}
                       className="flex-1 min-w-[160px]"
                       triggerClassName="w-full px-2.5 py-1.5 rounded-lg bg-black/30 border border-amber-500/25 text-xs text-slate-200 focus:outline-none focus:border-amber-400"
@@ -2818,13 +2822,13 @@ export default function LoreChronicleTab({
                 onClick={() => setIsModalOpen(false)}
                 className="ud-btn-obsidian px-4 py-2 rounded-xl text-xs font-semibold"
               >
-                Отмена
+                {t('common.cancel', 'Отмена')}
               </button>
               <button
                 type="submit"
                 className="ud-btn-gold px-5 py-2 rounded-xl font-bold text-xs"
               >
-                Сохранить в летопись
+                {t('lore.saveEntry', 'Сохранить запись')}
               </button>
             </div>
           </form>
@@ -2848,13 +2852,13 @@ export default function LoreChronicleTab({
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-amber-300 flex items-center gap-2">
-                    Листы персонажей игроков
+                    {t('lore.partyTitle', 'Листы персонажей игроков')}
                     <span className="px-2 py-0.5 rounded-md bg-purple-950 border border-purple-500/40 text-purple-300 text-[10px] font-mono uppercase">
-                      Только чтение
+                      {t('lore.readOnlyBadge', 'Только чтение')}
                     </span>
                   </h3>
                   <p className="text-xs text-slate-400">
-                    Просмотр характеристик, навыков, снаряжения и заклинаний участников без риска изменить лист
+                    {t('lore.partySubtitle', 'Просмотр характеристик, навыков, снаряжения и заклинаний участников без риска изменить лист')}
                   </p>
                 </div>
               </div>
@@ -2866,12 +2870,15 @@ export default function LoreChronicleTab({
                   disabled={partyRosterLoading}
                   className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-amber-300 transition-colors"
                 >
-                  {partyRosterLoading ? 'Обновление...' : 'Обновить'}
+                  {partyRosterLoading
+                    ? t('lore.refreshing', 'Обновление...')
+                    : t('lore.refresh', 'Обновить')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setPartyRosterOpen(false)}
                   className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white"
+                  aria-label={t('common.close', 'Закрыть')}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -2880,16 +2887,16 @@ export default function LoreChronicleTab({
 
             {partyRosterLoading && partyCharactersList.length === 0 ? (
               <div className="p-14 text-center text-xs text-slate-400">
-                Загрузка листов персонажей игроков...
+                {t('lore.partyLoading', 'Загрузка листов персонажей игроков...')}
               </div>
             ) : partyCharactersList.length === 0 ? (
               <div className="p-14 text-center space-y-2">
                 <Users className="w-10 h-10 text-slate-700 mx-auto" />
                 <p className="text-sm font-semibold text-slate-400">
-                  В этом мире пока нет листов других игроков
+                  {t('lore.partyEmptyTitle', 'В этом мире пока нет листов других игроков')}
                 </p>
                 <p className="text-xs text-slate-500 max-w-md mx-auto">
-                  Нажмите «Пригласить» и отправьте код игрокам, чтобы они присоединились к хронике — после этого их листы персонажей сразу появятся здесь.
+                  {t('lore.partyEmptyHint', 'Нажмите «Пригласить» и отправьте код игрокам, чтобы они присоединились к хронике — после этого их листы персонажей сразу появятся здесь.')}
                 </p>
                 <div className="pt-2">
                   <button
@@ -2901,12 +2908,12 @@ export default function LoreChronicleTab({
                     {inviteCopied ? (
                       <>
                         <Check className="w-3.5 h-3.5 shrink-0" />
-                        <span>Скопировано!</span>
+                        <span>{t('lore.copied', 'Скопировано!')}</span>
                       </>
                     ) : (
                       <>
                         <UserPlus className="w-3.5 h-3.5 shrink-0" />
-                        <span>Пригласить игроков</span>
+                        <span>{t('lore.invite', 'Пригласить')}</span>
                       </>
                     )}
                   </button>
@@ -3058,7 +3065,7 @@ export default function LoreChronicleTab({
                         {(inspectedChar.classResources || []).length > 0 && (
                           <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 space-y-2">
                             <span className="text-xs font-bold uppercase tracking-wider text-amber-400 block">
-                              Ресурсы класса
+                              {t('lore.classResources', 'Ресурсы класса')}
                             </span>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                               {inspectedChar.classResources.map((res) => (

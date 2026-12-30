@@ -6,11 +6,12 @@ import {
   RAVEN_NAT20_LINES,
   pickRandomLine
 } from '../constants/ravenPhrases.js';
+import { useI18n } from '../i18n/useI18n.js';
 
-const FIRST_APPEAR_MIN_MS = 45_000;
-const FIRST_APPEAR_MAX_MS = 95_000;
-const NEXT_APPEAR_MIN_MS = 160_000;
-const NEXT_APPEAR_MAX_MS = 300_000;
+const FIRST_APPEAR_MIN_MS = 420_000;
+const FIRST_APPEAR_MAX_MS = 420_000;
+const NEXT_APPEAR_MIN_MS = 420_000;
+const NEXT_APPEAR_MAX_MS = 420_000;
 const VISIBLE_DURATION_MS = 10_500;
 const REACTION_DURATION_MS = 7_500;
 const EXIT_TRANSITION_MS = 520;
@@ -24,6 +25,7 @@ export default function RavenChronicler({
   suppressed = false,
   rollReaction = null
 }) {
+  const { t } = useI18n();
   const [visit, setVisit] = useState(null); // { id, text, kind: 'joke' | 'crit' | 'fumble' }
   const [phase, setPhase] = useState('hidden'); // 'hidden' | 'enter' | 'exit'
 
@@ -150,10 +152,10 @@ export default function RavenChronicler({
     : 'border-amber-400/55 bg-[#100e13]/95 text-slate-100 shadow-[0_12px_36px_rgba(0,0,0,0.75)]';
 
   const tagLabel = isCrit
-    ? 'НАТУРАЛЬНАЯ 20'
+    ? t('raven.tagCrit', 'НАТУРАЛЬНАЯ 20')
     : isFumble
-    ? 'НАТУРАЛЬНАЯ 1'
-    : 'ВОРОН-ЛЕТОПИСЕЦ';
+    ? t('raven.tagFumble', 'НАТУРАЛЬНАЯ 1')
+    : t('raven.tagDefault', 'ВОРОН-ЛЕТОПИСЕЦ');
 
   const tagClass = isCrit
     ? 'text-amber-300'
@@ -180,7 +182,7 @@ export default function RavenChronicler({
         <button
           type="button"
           onClick={dismissNow}
-          aria-label="Скрыть ворона"
+          aria-label={t('raven.hide', 'Скрыть ворона')}
           className="absolute top-1.5 right-1.5 p-1 rounded-full text-slate-400 hover:text-amber-200 hover:bg-white/5 transition-colors cursor-pointer"
         >
           <X className="w-3.5 h-3.5" />
@@ -210,8 +212,8 @@ export default function RavenChronicler({
       <button
         type="button"
         onClick={dismissNow}
-        title="Ворон-летописец (нажмите, чтобы скрыть)"
-        aria-label="Ворон-летописец"
+        title={t('raven.title', 'Ворон-летописец (нажмите, чтобы скрыть)')}
+        aria-label={t('raven.aria', 'Ворон-летописец')}
         className={`pointer-events-auto relative -mb-2 w-[96px] h-[112px] sm:w-[116px] sm:h-[132px] cursor-pointer focus:outline-none transition-transform duration-500 ease-out ${
           isExiting ? 'translate-y-full rotate-6 opacity-0' : 'translate-y-0 rotate-0 opacity-100'
         }`}

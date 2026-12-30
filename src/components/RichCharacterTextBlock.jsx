@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { RICH_TEXT_COLORS } from '../constants/dnd.js';
 import DiceFormulaText from './DiceFormulaText.jsx';
+import { useI18n } from '../i18n/useI18n.js';
 
 const SAFE_COLOR_RE = /^(#[0-9a-fA-F]{3,8}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\))$/;
 const SAFE_FONT_SIZE_RE = /^(1[0-9]|2[0-8]|3[0-2])px$/;
@@ -426,7 +427,7 @@ const DEFAULT_ACTIVE_FORMATS = {
   strike: false,
   ul: false,
   ol: false,
-  sizeLabel: 'Обычный'
+  sizeId: '3'
 };
 
 export default function RichCharacterTextBlock({
@@ -436,8 +437,10 @@ export default function RichCharacterTextBlock({
   minHeight = 140,
   fillHeight = false,
   onRoll,
-  rollLabel = 'Бросок из описания'
+  rollLabel
 }) {
+  const { t } = useI18n();
+  const effectiveRollLabel = rollLabel || t('rich.defaultRollLabel');
   const containerRef = useRef(null);
   const editorRef = useRef(null);
   const blurTimerRef = useRef(null);
@@ -477,7 +480,7 @@ export default function RichCharacterTextBlock({
         strike: document.queryCommandState('strikeThrough'),
         ul: document.queryCommandState('insertUnorderedList'),
         ol: document.queryCommandState('insertOrderedList'),
-        sizeLabel: matchedSize ? matchedSize.label : 'Обычный'
+        sizeId: matchedSize ? matchedSize.id : '3'
       });
     } catch {}
   };
@@ -674,7 +677,7 @@ export default function RichCharacterTextBlock({
             }
           }}
           style={{ minHeight: fillHeight ? 0 : `${minHeight}px` }}
-          title="Нажмите на текст для редактирования или на формулу костей для броска"
+          title={t('rich.readTitle')}
           className={`ud-rich-surface relative w-full p-3.5 pr-9 rounded-xl bg-slate-950 border border-slate-800 hover:border-slate-700 text-sm text-slate-200 leading-relaxed whitespace-pre-wrap break-words cursor-text transition-colors ${
             fillHeight ? 'flex-1 min-h-0 overflow-y-auto' : ''
           }`}
@@ -686,7 +689,7 @@ export default function RichCharacterTextBlock({
             html={value}
             placeholder={placeholder}
             onRoll={onRoll}
-            rollLabel={rollLabel}
+            rollLabel={effectiveRollLabel}
           />
         </div>
       ) : (
@@ -705,8 +708,8 @@ export default function RichCharacterTextBlock({
               type="button"
               onClick={() => applyFormat('bold')}
               className={toolbarBtnClass(activeFormats.bold)}
-              title="Жирный (Ctrl+B)"
-              aria-label="Жирный"
+              title={`${t('rich.bold')} (Ctrl+B)`}
+              aria-label={t('rich.bold')}
             >
               <Bold className="w-3.5 h-3.5" />
             </button>
@@ -714,8 +717,8 @@ export default function RichCharacterTextBlock({
               type="button"
               onClick={() => applyFormat('italic')}
               className={toolbarBtnClass(activeFormats.italic)}
-              title="Курсив (Ctrl+I)"
-              aria-label="Курсив"
+              title={`${t('rich.italic')} (Ctrl+I)`}
+              aria-label={t('rich.italic')}
             >
               <Italic className="w-3.5 h-3.5" />
             </button>
@@ -723,8 +726,8 @@ export default function RichCharacterTextBlock({
               type="button"
               onClick={() => applyFormat('underline')}
               className={toolbarBtnClass(activeFormats.underline)}
-              title="Подчёркнутый (Ctrl+U)"
-              aria-label="Подчёркнутый"
+              title={`${t('rich.underline')} (Ctrl+U)`}
+              aria-label={t('rich.underline')}
             >
               <Underline className="w-3.5 h-3.5" />
             </button>
@@ -732,8 +735,8 @@ export default function RichCharacterTextBlock({
               type="button"
               onClick={() => applyFormat('strikeThrough')}
               className={toolbarBtnClass(activeFormats.strike)}
-              title="Зачёркнутый"
-              aria-label="Зачёркнутый"
+              title={t('rich.strike')}
+              aria-label={t('rich.strike')}
             >
               <Strikethrough className="w-3.5 h-3.5" />
             </button>
@@ -745,8 +748,8 @@ export default function RichCharacterTextBlock({
               type="button"
               onClick={() => applyFormat('insertUnorderedList')}
               className={toolbarBtnClass(activeFormats.ul)}
-              title="Маркированный список"
-              aria-label="Маркированный список"
+              title={t('rich.ul')}
+              aria-label={t('rich.ul')}
             >
               <List className="w-3.5 h-3.5" />
             </button>
@@ -754,8 +757,8 @@ export default function RichCharacterTextBlock({
               type="button"
               onClick={() => applyFormat('insertOrderedList')}
               className={toolbarBtnClass(activeFormats.ol)}
-              title="Нумерованный список"
-              aria-label="Нумерованный список"
+              title={t('rich.ol')}
+              aria-label={t('rich.ol')}
             >
               <ListOrdered className="w-3.5 h-3.5" />
             </button>
@@ -771,10 +774,10 @@ export default function RichCharacterTextBlock({
                   setSizeMenuOpen((prev) => !prev);
                 }}
                 className={toolbarBtnClass(sizeMenuOpen)}
-                title="Размер текста"
+                title={t('rich.fontSize')}
               >
                 <span className="px-0.5 text-[11px] font-semibold whitespace-nowrap">
-                  {activeFormats.sizeLabel}
+                  {t(`rich.size.${activeFormats.sizeId}`, t('rich.size.3'))}
                 </span>
                 <ChevronDown className="w-3 h-3 opacity-75" />
               </button>
@@ -788,7 +791,7 @@ export default function RichCharacterTextBlock({
                       className="w-full px-3 py-1.5 text-left text-slate-200 hover:bg-slate-800 hover:text-amber-200 flex items-center justify-between gap-2 transition-colors"
                     >
                       <span style={{ fontSize: opt.id === '6' ? '16px' : opt.px }}>
-                        {opt.label}
+                        {t(`rich.size.${opt.id}`, opt.label)}
                       </span>
                       <span className="text-[10px] font-mono text-slate-500">{opt.px}</span>
                     </button>
@@ -806,8 +809,8 @@ export default function RichCharacterTextBlock({
                   setColorMenuOpen((prev) => !prev);
                 }}
                 className={toolbarBtnClass(colorMenuOpen)}
-                title="Цвет текста"
-                aria-label="Цвет текста"
+                title={t('rich.textColor')}
+                aria-label={t('rich.textColor')}
               >
                 <Palette className="w-3.5 h-3.5" />
               </button>
@@ -816,8 +819,8 @@ export default function RichCharacterTextBlock({
                   <button
                     type="button"
                     onClick={applyResetColor}
-                    title="Вернуть обычный цвет"
-                    aria-label="Вернуть обычный цвет"
+                    title={t('rich.resetColor')}
+                    aria-label={t('rich.resetColor')}
                     className="w-5 h-5 rounded-full border border-slate-500/80 bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition-colors shrink-0"
                   >
                     <RotateCcw className="w-2.5 h-2.5" />
@@ -847,8 +850,8 @@ export default function RichCharacterTextBlock({
               type="button"
               onClick={() => applyFormat('removeFormat')}
               className={toolbarBtnClass(false)}
-              title="Очистить форматирование"
-              aria-label="Очистить форматирование"
+              title={t('rich.clearFormat')}
+              aria-label={t('rich.clearFormat')}
             >
               <RemoveFormatting className="w-3.5 h-3.5" />
             </button>

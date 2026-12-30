@@ -32,6 +32,7 @@ import {
   getLoreImageStyle
 } from '../constants/atlasIcons.js';
 import { uploadMediaImage } from '../utils/mediaStorage.js';
+import { useI18n } from '../i18n/useI18n.js';
 
 // Детерминированный псевдослучайный сдвиг по ID записи, чтобы стартовые позиции не скакали
 function hashIdToUnit(str, salt = 0) {
@@ -142,6 +143,7 @@ export default function LoreAtlasCanvas({
   showToast,
   fullscreenInspector = null
 }) {
+  const { t } = useI18n();
   const canActuallyEdit = Boolean(isDM && canEdit && isEditMode);
   const containerRef = useRef(null);
   const worldLayerRef = useRef(null);
@@ -555,10 +557,17 @@ export default function LoreAtlasCanvas({
       origY: livePos?.y ?? node?.y ?? WORLD_HEIGHT / 2,
       moved: false
     };
+    if (containerRef.current?.setPointerCapture && e.pointerId != null) {
+      try {
+        containerRef.current.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unsupported for this event source
+      }
+    }
   };
 
   const handleCanvasPointerDown = (e) => {
-    if (e.button !== 0) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     setBgPopoverOpen(false);
     setSelectedEdgePopup(null);
     setActiveActionsNodeId('');
@@ -575,6 +584,13 @@ export default function LoreAtlasCanvas({
       origPanY: pan.y,
       moved: false
     };
+    if (e.currentTarget?.setPointerCapture && e.pointerId != null) {
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unsupported
+      }
+    }
   };
 
   const handlePointerMove = (e) => {
@@ -656,6 +672,15 @@ export default function LoreAtlasCanvas({
   };
 
   const handlePointerUp = async (e) => {
+    if (containerRef.current?.releasePointerCapture && e?.pointerId != null) {
+      try {
+        if (containerRef.current.hasPointerCapture?.(e.pointerId)) {
+          containerRef.current.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore if pointer was already released
+      }
+    }
     if (manualLinkRef.current) {
       const linkInfo = manualLinkRef.current;
       manualLinkRef.current = null;
@@ -791,8 +816,10 @@ export default function LoreAtlasCanvas({
         onPointerDown={handleCanvasPointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
         onPointerLeave={handlePointerUp}
-        className={`relative w-full h-[560px] sm:h-[760px] lg:h-[82dvh] min-h-[580px] overflow-hidden select-none bg-[radial-gradient(circle_at_center,_rgba(245,158,11,0.08)_0%,_rgba(15,23,42,0.96)_62%,_rgba(2,6,23,1)_100%)] ${
+        style={{ touchAction: 'none' }}
+        className={`relative w-full h-[560px] sm:h-[760px] lg:h-[82dvh] min-h-[580px] overflow-hidden select-none touch-none bg-[radial-gradient(circle_at_center,_rgba(245,158,11,0.08)_0%,_rgba(15,23,42,0.96)_62%,_rgba(2,6,23,1)_100%)] ${
           manualLinkState
             ? 'cursor-crosshair'
             : 'cursor-grab active:cursor-grabbing'
@@ -1400,7 +1427,7 @@ export default function LoreAtlasCanvas({
                     </div>
                     {isDM && item.hiddenForPlayers && (
                       <span
-                        title="Скрыто от игроков"
+                        title={t('atlas.hiddenFromPlayers', 'Скрыто от игроков')}
                         className="absolute -top-1.5 -left-1.5 z-30 w-5 h-5 rounded-full bg-slate-950/90 border border-amber-400/75 text-amber-300 flex items-center justify-center shadow pointer-events-none"
                       >
                         <EyeOff className="w-3 h-3" />
@@ -1427,7 +1454,7 @@ export default function LoreAtlasCanvas({
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10 px-4">
             <div className="bg-slate-950/75 backdrop-blur-md border border-amber-500/25 rounded-2xl px-5 py-3 text-center shadow-xl">
               <p className="text-xs sm:text-sm font-semibold text-slate-300">
-                В летописи пока нет записей для отображения на атласе
+                {t('atlas.emptyState', 'В летописи пока нет записей для отображения на атласе')}
               </p>
             </div>
           </div>
@@ -1451,7 +1478,7 @@ export default function LoreAtlasCanvas({
               <Search className="w-3.5 h-3.5 text-amber-300/80 absolute left-3 pointer-events-none" />
               <input
                 type="text"
-                placeholder="Поиск по хронике..."
+                placeholder={t('atlas.searchPlaceholder', 'Поиск по хронике...')}
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
                 className="w-full pl-8 pr-8 py-1.5 rounded-xl bg-slate-950/85 backdrop-blur-md border border-amber-500/35 text-xs text-slate-100 placeholder:text-slate-400 shadow-[0_0_24px_rgba(245,158,11,0.18)] focus:outline-none focus:border-amber-400 transition-colors"
@@ -1460,8 +1487,8 @@ export default function LoreAtlasCanvas({
                 <button
                   type="button"
                   onClick={() => onSearchChange('')}
-                  title="Очистить поиск"
-                  aria-label="Очистить поиск"
+                  title={t('atlas.clearSearch', 'Очистить поиск')}
+                  aria-label={t('atlas.clearSearch', 'Очистить поиск')}
                   className="absolute right-2 p-0.5 rounded-md text-slate-400 hover:text-amber-300 transition-colors"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -1484,19 +1511,19 @@ export default function LoreAtlasCanvas({
             {[
               {
                 id: 'all',
-                label: 'Все',
+                label: t('lore.all', 'Все'),
                 dotClass: 'bg-gradient-to-br from-sky-400 via-amber-400 to-emerald-400',
                 activeTextClass: 'text-white'
               },
               ...LORE_CATEGORIES.map((c) => ({
                 id: c.id,
-                label: c.pluralLabel,
+                label: t(`loreCat.${c.id}.pluralLabel`, c.pluralLabel),
                 dotClass: c.dotClass,
                 activeTextClass: c.activeTextClass
               })),
               {
                 id: 'main',
-                label: 'Главные записи',
+                label: t('lore.mainEntries', 'Главные записи'),
                 isStar: true,
                 activeTextClass: 'text-amber-300'
               }
@@ -1554,7 +1581,7 @@ export default function LoreAtlasCanvas({
               setZoom((z) => Math.max(MIN_ZOOM, Number((z - 0.1).toFixed(2))))
             }
             className="ud-zoom-btn p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-amber-400 transition-colors"
-            title="Отдалить"
+            title={t('atlas.zoomOut', 'Отдалить')}
           >
             <ZoomOut className="w-3.5 h-3.5" />
           </button>
@@ -1567,7 +1594,7 @@ export default function LoreAtlasCanvas({
               setZoom((z) => Math.min(MAX_ZOOM, Number((z + 0.1).toFixed(2))))
             }
             className="ud-zoom-btn p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-amber-400 transition-colors"
-            title="Приблизить"
+            title={t('atlas.zoomIn', 'Приблизить')}
           >
             <ZoomIn className="w-3.5 h-3.5" />
           </button>
@@ -1576,7 +1603,7 @@ export default function LoreAtlasCanvas({
             type="button"
             onClick={handleResetView}
             className="ud-zoom-btn p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-amber-400 active:bg-amber-500/20 active:text-amber-300 transition-colors"
-            title="Сбросить масштаб и позицию"
+            title={t('atlas.resetView', 'Сбросить масштаб и позицию')}
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
@@ -1602,10 +1629,10 @@ export default function LoreAtlasCanvas({
                   }}
                   title={
                     isEditMode
-                      ? 'Завершить редактирование атласа'
-                      : 'Режим редактирования атласа'
+                      ? t('atlas.editModeEnd', 'Завершить редактирование атласа')
+                      : t('atlas.editModeStart', 'Режим редактирования атласа')
                   }
-                  aria-label="Режим редактирования атласа"
+                  aria-label={t('atlas.editModeStart', 'Режим редактирования атласа')}
                   className={`ud-zoom-btn p-1.5 rounded-lg transition-colors ${
                     isEditMode
                       ? 'bg-amber-500/20 text-amber-300'
@@ -1629,8 +1656,8 @@ export default function LoreAtlasCanvas({
                             ? 'bg-amber-500/20 text-amber-300'
                             : 'hover:bg-slate-800 text-amber-300'
                         }`}
-                        title="Загрузить и настроить фоновую картинку атласа"
-                        aria-label="Загрузить и настроить фоновую картинку атласа"
+                        title={t('atlas.bgBtnTip', 'Загрузить и настроить фоновую картинку атласа')}
+                        aria-label={t('atlas.bgBtnTip', 'Загрузить и настроить фоновую картинку атласа')}
                       >
                         <ImageIcon className="w-3.5 h-3.5" />
                       </button>
@@ -1648,21 +1675,25 @@ export default function LoreAtlasCanvas({
                         }`}
                         title={
                           atlasFloating
-                            ? 'Режим записей: Плавающие (нажмите, чтобы сделать статичными)'
-                            : 'Режим записей: Статичные (нажмите, чтобы сделать плавающими)'
+                            ? t('atlas.floatingTip', 'Режим записей: Плавающие (нажмите, чтобы сделать статичными)')
+                            : t('atlas.staticTip', 'Режим записей: Статичные (нажмите, чтобы сделать плавающими)')
                         }
-                        aria-label={atlasFloating ? 'Сделать записи статичными' : 'Сделать записи плавающими'}
+                        aria-label={
+                          atlasFloating
+                            ? t('atlas.makeStaticAria', 'Сделать записи статичными')
+                            : t('atlas.makeFloatingAria', 'Сделать записи плавающими')
+                        }
                         aria-pressed={atlasFloating}
                       >
                         {atlasFloating ? (
                           <>
                             <Waves className="w-3.5 h-3.5 shrink-0" />
-                            <span>Плавающие</span>
+                            <span>{t('atlas.floating', 'Плавающие')}</span>
                           </>
                         ) : (
                           <>
                             <Anchor className="w-3.5 h-3.5 shrink-0" />
-                            <span>Статичные</span>
+                            <span>{t('atlas.static', 'Статичные')}</span>
                           </>
                         )}
                       </button>
@@ -1678,7 +1709,7 @@ export default function LoreAtlasCanvas({
             <div className="absolute left-0 bottom-full mb-14 w-72 sm:w-80 max-w-[calc(100vw-2rem)] bg-slate-900/95 backdrop-blur-xl border border-amber-500/40 rounded-2xl p-3.5 shadow-2xl z-50 space-y-3">
               <div className="flex items-center justify-between pb-2 border-b border-slate-800">
                 <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-                  <ImageIcon className="w-3.5 h-3.5" /> Фон атласа
+                  <ImageIcon className="w-3.5 h-3.5" /> {t('atlas.bgTitle', 'Фон атласа')}
                 </span>
                 <button
                   type="button"
@@ -1692,7 +1723,11 @@ export default function LoreAtlasCanvas({
               <div className="flex items-center gap-2">
                 <label className="flex-1 px-3 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 hover:border-amber-500/50 text-xs font-semibold text-amber-300 flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
                   <Upload className="w-3.5 h-3.5" />
-                  <span>{effectiveBgImage ? 'Сменить картинку' : 'Загрузить картинку'}</span>
+                  <span>
+                    {effectiveBgImage
+                      ? t('atlas.bgChange', 'Сменить картинку')
+                      : t('atlas.bgUpload', 'Загрузить картинку')}
+                  </span>
                   <input
                     type="file"
                     accept="image/*"
@@ -1707,7 +1742,7 @@ export default function LoreAtlasCanvas({
                       commitBgImmediate({ image: '', size: 100, blur: 0 })
                     }
                     className="p-2 rounded-xl bg-slate-950 hover:bg-rose-950/70 border border-slate-700 hover:border-rose-500/40 text-slate-400 hover:text-rose-300 transition-colors"
-                    title="Убрать фон"
+                    title={t('atlas.bgRemove', 'Убрать фон')}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -1716,7 +1751,7 @@ export default function LoreAtlasCanvas({
 
               <input
                 type="text"
-                placeholder="Или вставьте URL изображения..."
+                placeholder={t('atlas.bgUrlPh', 'Или вставьте URL изображения...')}
                 value={effectiveBgImage?.startsWith('data:') ? '' : effectiveBgImage || ''}
                 onChange={(e) => scheduleBgCommit({ image: e.target.value })}
                 className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-amber-500"
@@ -1726,7 +1761,7 @@ export default function LoreAtlasCanvas({
                 <div className="space-y-2.5 pt-1 border-t border-slate-800/80 text-[11px]">
                   <div className="space-y-1">
                     <div className="flex items-center justify-between">
-                      <span className="text-slate-300 font-semibold">Размер фона</span>
+                      <span className="text-slate-300 font-semibold">{t('atlas.bgSize', 'Размер фона')}</span>
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-amber-300">
                           {Math.round(effectiveBgSize)}%
@@ -1755,7 +1790,7 @@ export default function LoreAtlasCanvas({
 
                   <div className="space-y-1">
                     <div className="flex items-center justify-between">
-                      <span className="text-slate-300 font-semibold">Размытие (блюр)</span>
+                      <span className="text-slate-300 font-semibold">{t('atlas.bgBlur', 'Размытие (блюр)')}</span>
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-amber-300">
                           {Math.round(effectiveBgBlur)} px
@@ -1820,17 +1855,17 @@ export default function LoreAtlasCanvas({
                 <div className="min-w-0">
                   <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
                     <Spline className="w-3.5 h-3.5 shrink-0" />
-                    <span>Вид линии</span>
+                    <span>{t('atlas.edgeStyleTitle', 'Вид линии')}</span>
                   </div>
                   <div className="text-[10px] text-slate-400 truncate mt-0.5">
-                    {entryA?.name || 'Запись'} ↔ {entryB?.name || 'Запись'}
+                    {entryA?.name || t('atlas.edgeEntryFallback', 'Запись')} ↔ {entryB?.name || t('atlas.edgeEntryFallback', 'Запись')}
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setSelectedEdgePopup(null)}
                   className="text-slate-400 hover:text-white cursor-pointer shrink-0"
-                  aria-label="Закрыть"
+                  aria-label={t('common.close', 'Закрыть')}
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -1846,7 +1881,7 @@ export default function LoreAtlasCanvas({
                       : 'bg-slate-950/75 border-slate-800 text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  Общий стиль
+                  {t('atlas.edgeStyleGlobal', 'Общий стиль')}
                 </button>
                 <button
                   type="button"
@@ -1861,7 +1896,7 @@ export default function LoreAtlasCanvas({
                       : 'bg-slate-950/75 border-slate-800 text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  Свой стиль
+                  {t('atlas.edgeStyleCustom', 'Свой стиль')}
                 </button>
               </div>
 
@@ -1881,7 +1916,7 @@ export default function LoreAtlasCanvas({
                           : 'bg-slate-950/85 border-slate-800 text-slate-300 hover:border-slate-700'
                       }`}
                     >
-                      <span className="truncate">{styleOpt.label}</span>
+                      <span className="truncate">{t(`edgeStyle.${styleOpt.id}`, styleOpt.label)}</span>
                       <svg
                         viewBox="0 0 80 12"
                         className="w-16 h-3 shrink-0"
@@ -1905,7 +1940,7 @@ export default function LoreAtlasCanvas({
 
               <div className="space-y-1.5 pt-2 border-t border-slate-800/80">
                 <span className="text-[10.5px] font-semibold text-slate-300 block">
-                  Цвет линии
+                  {t('atlas.edgeColorLabel', 'Цвет линии')}
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <button
@@ -1919,16 +1954,17 @@ export default function LoreAtlasCanvas({
                         : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    Общий
+                    {t('atlas.edgeColorGlobal', 'Общий')}
                   </button>
                   {ATLAS_EDGE_COLORS.map((cOpt) => {
                     const active = activeEdge.edgeColor === cOpt.id;
+                    const colorLabel = t(`edgeColor.${cOpt.id}`, cOpt.label);
                     return (
                       <button
                         key={cOpt.id}
                         type="button"
-                        title={cOpt.label}
-                        aria-label={cOpt.label}
+                        title={colorLabel}
+                        aria-label={colorLabel}
                         onClick={() =>
                           onUpdateLinkStyle(activeEdge.a, activeEdge.b, { edgeColor: cOpt.id })
                         }
@@ -1942,7 +1978,7 @@ export default function LoreAtlasCanvas({
                     );
                   })}
                   <label
-                    title="Выбрать свой цвет"
+                    title={t('atlas.edgeColorCustomTip', 'Выбрать свой цвет')}
                     className={`w-5 h-5 rounded-full border-2 cursor-pointer flex items-center justify-center overflow-hidden transition-transform relative ${
                       typeof activeEdge.edgeColor === 'string' &&
                       activeEdge.edgeColor.startsWith('#')
@@ -1974,7 +2010,7 @@ export default function LoreAtlasCanvas({
 
         {manualLinkState && (
           <div className="hidden sm:block absolute bottom-3 right-3 pointer-events-none text-[10px] z-20 px-2.5 py-1 rounded-lg border bg-slate-950/85 border-amber-500/40 text-amber-200">
-            Проведите линию к другой записи и отпустите (или кликните по ней)
+            {t('atlas.manualLinkHint', 'Проведите линию к другой записи и отпустите (или кликните по ней)')}
           </div>
         )}
       </div>

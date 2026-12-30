@@ -8,6 +8,7 @@ import {
   hexToRgba,
   normalizeBossEntranceConfig
 } from '../utils/bossEntrance.js';
+import { useI18n } from '../i18n/useI18n.js';
 
 function ShapeMiniIcon({ shape, color }) {
   return (
@@ -88,6 +89,7 @@ export default function BossEntranceConfigEditor({
   previewName = '',
   compact = false
 }) {
+  const { t } = useI18n();
   const cfg = normalizeBossEntranceConfig(value);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewPlaying, setPreviewPlaying] = useState(false);
@@ -123,27 +125,27 @@ export default function BossEntranceConfigEditor({
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300/85">
-            Цвета анимации
+            {t('bossEditor.colors', 'Цвета анимации')}
           </span>
           <div className="flex items-center gap-2">
             <label className="inline-flex items-center gap-1 text-[10px] text-slate-400 cursor-pointer">
-              <span>Осн.</span>
+              <span>{t('bossEditor.primaryShort', 'Осн.')}</span>
               <input
                 type="color"
                 value={cfg.primaryColor}
                 onChange={(e) => updateField({ primaryColor: e.target.value })}
                 className="w-5 h-5 rounded border border-amber-500/40 bg-transparent p-0 cursor-pointer"
-                aria-label="Основной цвет анимации"
+                aria-label={t('bossEditor.primaryAria', 'Основной цвет анимации')}
               />
             </label>
             <label className="inline-flex items-center gap-1 text-[10px] text-slate-400 cursor-pointer">
-              <span>Доп.</span>
+              <span>{t('bossEditor.secondaryShort', 'Доп.')}</span>
               <input
                 type="color"
                 value={cfg.secondaryColor}
                 onChange={(e) => updateField({ secondaryColor: e.target.value })}
                 className="w-5 h-5 rounded border border-amber-500/40 bg-transparent p-0 cursor-pointer"
-                aria-label="Дополнительный цвет анимации"
+                aria-label={t('bossEditor.secondaryAria', 'Дополнительный цвет анимации')}
               />
             </label>
           </div>
@@ -182,7 +184,7 @@ export default function BossEntranceConfigEditor({
       {/* Shapes */}
       <div className="space-y-1.5">
         <span className="block text-[10px] font-bold uppercase tracking-wider text-amber-300/85">
-          Форма печати
+          {t('bossEditor.shape', 'Форма печати')}
         </span>
         <div className="grid grid-cols-4 gap-1.5">
           {BOSS_SHAPE_OPTIONS.map((opt) => {
@@ -209,14 +211,14 @@ export default function BossEntranceConfigEditor({
       {/* Custom caption / subtitle */}
       <div className="space-y-1">
         <label className="block text-[10px] font-bold uppercase tracking-wider text-amber-300/85">
-          Подпись / титул босса
+          {t('bossEditor.subtitleLabel', 'Подпись / титул босса')}
         </label>
         <input
           type="text"
           maxLength={32}
           value={cfg.subtitle || ''}
           onChange={(e) => updateField({ subtitle: e.target.value })}
-          placeholder="Появление"
+          placeholder={t('bossEditor.defaultSubtitle', 'Появление')}
           className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950/60 border-b border-amber-500/35 text-xs text-amber-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
         />
       </div>
@@ -225,7 +227,7 @@ export default function BossEntranceConfigEditor({
       <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
         <div className="space-y-1">
           <span className="block text-[10px] font-bold uppercase tracking-wider text-amber-300/85">
-            Волны и эффекты ({cfg.effectCount})
+            {t('bossEditor.effectsLabel', 'Волны и эффекты')} ({cfg.effectCount})
           </span>
           <div className="flex items-center gap-1">
             {[1, 2, 3, 4, 5].map((n) => (
@@ -251,7 +253,7 @@ export default function BossEntranceConfigEditor({
           className="px-3 py-1.5 rounded-lg border border-amber-400/45 bg-amber-500/10 hover:bg-amber-500/20 text-[11px] font-bold text-amber-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer self-end"
         >
           {previewOpen ? <RotateCcw className="w-3 h-3" /> : <Play className="w-3 h-3" />}
-          <span>{previewOpen ? 'Повторить' : 'Предпросмотр'}</span>
+          <span>{previewOpen ? t('bossEditor.replay', 'Повторить') : t('bossEditor.preview', 'Предпросмотр')}</span>
         </button>
       </div>
 
@@ -265,8 +267,8 @@ export default function BossEntranceConfigEditor({
               setPreviewOpen(false);
             }}
             className="absolute top-2 right-2 z-20 p-1 rounded-lg text-slate-400 hover:text-amber-200 hover:bg-slate-900/80 transition-colors cursor-pointer"
-            title="Скрыть предпросмотр"
-            aria-label="Скрыть предпросмотр"
+            title={t('bossEditor.hidePreview', 'Скрыть предпросмотр')}
+            aria-label={t('bossEditor.hidePreview', 'Скрыть предпросмотр')}
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -282,7 +284,7 @@ export default function BossEntranceConfigEditor({
                     textShadow: '0 1px 3px rgba(0,0,0,0.98)'
                   }}
                 >
-                  {cfg.subtitle || 'Появление'}
+                  {cfg.subtitle || t('bossEditor.defaultSubtitle', 'Появление')}
                 </span>
                 <div className="flex items-center gap-1">
                   <span
@@ -296,7 +298,7 @@ export default function BossEntranceConfigEditor({
                       textShadow: `0 1px 4px rgba(0,0,0,1), 0 0 10px ${hexToRgba(cfg.secondaryColor, 0.7)}`
                     }}
                   >
-                    {previewName || 'Босс'}
+                    {previewName || t('bossEditor.defaultBoss', 'Босс')}
                   </span>
                   <span
                     className="w-1 h-1 rotate-45 shrink-0"
@@ -324,13 +326,13 @@ export default function BossEntranceConfigEditor({
                 boxShadow: `0 0 16px ${hexToRgba(cfg.secondaryColor, 0.45)}`
               }}
             >
-              {(previewName || 'Б').slice(0, 1).toUpperCase()}
+              {(previewName || t('bossEditor.defaultBoss', 'Босс')).slice(0, 1).toUpperCase()}
             </div>
 
             {previewPlaying && (
               <BossEntranceOverlay
                 key={`prev_vfx_${previewKey}`}
-                name={previewName || 'Босс'}
+                name={previewName || t('bossEditor.defaultBoss', 'Босс')}
                 active
                 config={cfg}
               />

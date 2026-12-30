@@ -16,13 +16,14 @@ import {
 import RichCharacterTextBlock from './RichCharacterTextBlock.jsx';
 import { AdventurerSatchelIcon } from './FantasyIcons.jsx';
 import { FantasySelect, FantasyNumberInput } from './FantasyControls.jsx';
+import { useI18n } from '../i18n/useI18n.js';
 
 const CARRY_SIZE_OPTIONS = [
-  { value: 'Крошечный', label: 'Крошечный', hint: '×0.5' },
-  { value: 'Маленький', label: 'Маленький', hint: '×1' },
-  { value: 'Средний', label: 'Средний', hint: '×1' },
-  { value: 'Большой', label: 'Большой', hint: '×2' },
-  { value: 'Огромный', label: 'Огромный', hint: '×4' }
+  { value: 'Крошечный', labelKey: 'inv.size.tiny', label: 'Крошечный', hint: '×0.5' },
+  { value: 'Маленький', labelKey: 'inv.size.small', label: 'Маленький', hint: '×1' },
+  { value: 'Средний', labelKey: 'inv.size.medium', label: 'Средний', hint: '×1' },
+  { value: 'Большой', labelKey: 'inv.size.large', label: 'Большой', hint: '×2' },
+  { value: 'Огромный', labelKey: 'inv.size.huge', label: 'Огромный', hint: '×4' }
 ];
 
 const COIN_VAULT_META = [
@@ -178,7 +179,7 @@ function EmbossedCoinDisc({ meta, pulseKey }) {
   );
 }
 
-function CarryGauge({ currentWeight, maxCapacity }) {
+function CarryGauge({ currentWeight, maxCapacity, t }) {
   const safeMax = Math.max(1, maxCapacity);
   const ratio = Math.max(0, currentWeight / safeMax);
   const clamped = Math.min(1, ratio);
@@ -195,10 +196,10 @@ function CarryGauge({ currentWeight, maxCapacity }) {
   const isHeavy = !isOver && ratio >= 0.66;
   const strokeColor = isOver ? '#f43f5e' : isHeavy ? '#f59e0b' : '#eab308';
   const statusText = isOver
-    ? 'Перегруз'
+    ? t('inv.carryOver')
     : isHeavy
-    ? 'Тяжело'
-    : 'Налегке';
+    ? t('inv.carryHeavy')
+    : t('inv.carryLight');
   const statusClass = isOver
     ? 'text-rose-300'
     : isHeavy
@@ -260,6 +261,28 @@ export default function CharacterInventoryTab({
   onRoll,
   showToast
 }) {
+  const { language, t } = useI18n();
+  const numLocale = language === 'uk' ? 'uk-UA' : language === 'en' ? 'en-US' : 'ru-RU';
+  const coinVaultMeta = useMemo(
+    () =>
+      COIN_VAULT_META.map((c) => ({
+        ...c,
+        label: t(`inv.coin.${c.key}.label`, c.label),
+        name: t(`inv.coin.${c.key}.name`, c.name),
+        full: t(`inv.coin.${c.key}.full`, c.full),
+        rateHint: t(`inv.coin.${c.key}.rate`, c.rateHint)
+      })),
+    [t]
+  );
+  const carrySizeOptions = useMemo(
+    () =>
+      CARRY_SIZE_OPTIONS.map((opt) => ({
+        ...opt,
+        label: t(opt.labelKey, opt.label)
+      })),
+    [t]
+  );
+
   const [converterOpen, setConverterOpen] = useState(false);
   const [coinFrom, setCoinFrom] = useState('cp');
   const [coinTo, setCoinTo] = useState('sp');
@@ -297,7 +320,7 @@ export default function CharacterInventoryTab({
   };
 
   const totalCp = wallet.pp * 1000 + wallet.gp * 100 + wallet.sp * 10 + wallet.cp;
-  const totalGpFormatted = (totalCp / 100).toLocaleString('ru-RU', {
+  const totalGpFormatted = (totalCp / 100).toLocaleString(numLocale, {
     minimumFractionDigits: totalCp % 100 === 0 ? 0 : 2,
     maximumFractionDigits: 2
   });
@@ -390,12 +413,14 @@ export default function CharacterInventoryTab({
     });
     triggerCoinsPulse(['pp', 'gp', 'sp', 'cp']);
     triggerTreasuryBurst();
-    showToast?.(`Кошель укрупнён: ${nextPp} ПМ, ${nextGp} ЗМ, ${nextSp} СМ, ${nextCp} ММ`);
+    showToast?.(
+      `${t('inv.consolidatedToast')} ${nextPp} ${t('inv.coin.pp.label')}, ${nextGp} ${t('inv.coin.gp.label')}, ${nextSp} ${t('inv.coin.sp.label')}, ${nextCp} ${t('inv.coin.cp.label')}`
+    );
   };
 
   // Exchange math
-  const fromMeta = COIN_VAULT_META.find((c) => c.key === coinFrom) || COIN_VAULT_META[3];
-  const toMeta = COIN_VAULT_META.find((c) => c.key === coinTo) || COIN_VAULT_META[2];
+  const fromMeta = coinVaultMeta.find((c) => c.key === coinFrom) || coinVaultMeta[3];
+  const toMeta = coinVaultMeta.find((c) => c.key === coinTo) || coinVaultMeta[2];
   const availFrom = wallet[fromMeta.key];
   const rawAmount = Math.max(0, parseInt(String(coinAmountInput || '0').replace(/\D/g, ''), 10) || 0);
   const isSame = fromMeta.key === toMeta.key;
@@ -466,7 +491,7 @@ export default function CharacterInventoryTab({
     });
     triggerCoinsPulse([fromMeta.key, toMeta.key]);
     triggerTreasuryBurst();
-    showToast?.(`Обмен: ${spent} ${fromMeta.label} → ${gained} ${toMeta.label}`);
+    showToast?.(`${t('inv.exchangeToast')} ${spent} ${fromMeta.label} → ${gained} ${toMeta.label}`);
   };
 
   return (
@@ -489,16 +514,23 @@ export default function CharacterInventoryTab({
           <div className="ud-bp-panel-header flex flex-col items-center text-center gap-2.5">
             <h3 className="ud-bp-panel-title ud-section-title text-lg sm:text-xl font-bold text-amber-300 tracking-wide flex items-center justify-center gap-2.5 w-full">
               <Coins className="w-5 h-5 shrink-0" />
-              <span>Сокровищница и Кошель</span>
+              <span>{t('inv.title')}</span>
             </h3>
             <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-slate-400 tabular-nums">
               <span>
-                Всего: <strong className="text-amber-300 font-mono">{totalGpFormatted} ЗМ</strong>
+                {t('inv.total')}{' '}
+                <strong className="text-amber-300 font-mono">
+                  {totalGpFormatted} {t('inv.coin.gp.label')}
+                </strong>
               </span>
               <span aria-hidden="true">·</span>
-              <span>Монет: {totalCoinsCount.toLocaleString('ru-RU')} шт.</span>
+              <span>
+                {t('inv.coinsCount')} {totalCoinsCount.toLocaleString(numLocale)} {t('inv.pcs')}
+              </span>
               <span aria-hidden="true">·</span>
-              <span>Вес кошеля: {coinsWeightLb} фунт.</span>
+              <span>
+                {t('inv.purseWeight')} {coinsWeightLb} {t('inv.lbShort')}
+              </span>
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
@@ -507,10 +539,10 @@ export default function CharacterInventoryTab({
                   type="button"
                   onClick={handleConsolidateAll}
                   className="px-3.5 py-2 rounded-xl bg-slate-950/70 hover:bg-slate-900 border border-amber-400/45 hover:border-amber-300 text-amber-200 text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
-                  title="Перевести лишние ММ → СМ → ЗМ → ПМ по курсу 10 к 1"
+                  title={t('inv.consolidateTitle')}
                 >
                   <ChevronsUp className="w-4 h-4 text-amber-300" />
-                  <span>Укрупнить всё</span>
+                  <span>{t('inv.consolidate')}</span>
                 </button>
               )}
               <button
@@ -524,7 +556,7 @@ export default function CharacterInventoryTab({
                 }`}
               >
                 <ArrowLeftRight className="w-3.5 h-3.5" />
-                <span>Обменник</span>
+                <span>{t('inv.exchange')}</span>
               </button>
               <button
                 type="button"
@@ -535,21 +567,17 @@ export default function CharacterInventoryTab({
                     ? 'bg-emerald-500/15 border-emerald-400/55 text-emerald-200 hover:bg-emerald-500/25'
                     : 'bg-slate-950/70 border-amber-500/45 text-amber-200 hover:border-amber-400 hover:bg-amber-500/15'
                 }`}
-                title={
-                  trackEncumbrance
-                    ? 'Скрыть панель «Нагрузка и припасы»'
-                    : 'Показать панель «Нагрузка и припасы»'
-                }
+                title={trackEncumbrance ? t('inv.encHideTitle') : t('inv.encShowTitle')}
               >
                 <Scale className="w-3.5 h-3.5" />
-                <span>{trackEncumbrance ? 'Нагрузка: Вкл' : 'Нагрузка: Выкл'}</span>
+                <span>{trackEncumbrance ? t('inv.encOn') : t('inv.encOff')}</span>
               </button>
             </div>
           </div>
 
           {/* 4 sculpted metallic coin medallion cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-            {COIN_VAULT_META.map((meta, idx) => {
+            {coinVaultMeta.map((meta, idx) => {
               const pulseKey = coinPulses[meta.key] || 0;
               const value = activeChar.currency?.[meta.key] ?? '';
               return (
@@ -628,8 +656,8 @@ export default function CharacterInventoryTab({
               <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <div className="flex items-center gap-1">
-                    <span className="text-slate-400 mr-1">Отдать:</span>
-                    {COIN_VAULT_META.map((c) => (
+                    <span className="text-slate-400 mr-1">{t('inv.give')}</span>
+                    {coinVaultMeta.map((c) => (
                       <button
                         key={`from_${c.key}`}
                         type="button"
@@ -649,14 +677,14 @@ export default function CharacterInventoryTab({
                     type="button"
                     onClick={handleSwapCoins}
                     className="p-2 rounded-lg bg-slate-950/70 border border-slate-800 text-slate-300 hover:text-amber-300 hover:border-amber-400/60 transition-colors"
-                    title="Поменять местами"
+                    title={t('inv.swapTitle')}
                   >
                     <ArrowLeftRight className="w-3.5 h-3.5" />
                   </button>
 
                   <div className="flex items-center gap-1">
-                    <span className="text-slate-400 mr-1">Получить:</span>
-                    {COIN_VAULT_META.map((c) => (
+                    <span className="text-slate-400 mr-1">{t('inv.receive')}</span>
+                    {coinVaultMeta.map((c) => (
                       <button
                         key={`to_${c.key}`}
                         type="button"
@@ -674,7 +702,7 @@ export default function CharacterInventoryTab({
                 </div>
 
                 <div className="text-xs text-slate-400 tabular-nums">
-                  Курс:{' '}
+                  {t('inv.rate')}{' '}
                   <span className="font-mono text-slate-200">
                     {isBreakingDown
                       ? `1 ${fromMeta.label} = ${rate} ${toMeta.label}`
@@ -741,7 +769,7 @@ export default function CharacterInventoryTab({
                       onClick={() => setCoinAmountInput(String(maxConvertible))}
                       className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 hover:border-amber-400/60 text-xs font-semibold text-amber-300 disabled:opacity-35"
                     >
-                      Макс
+                      {t('inv.max')}
                     </button>
                   </div>
                 </div>
@@ -759,7 +787,7 @@ export default function CharacterInventoryTab({
                         </span>
                       </>
                     ) : (
-                      <span className="text-slate-500">Недостаточно монет</span>
+                      <span className="text-slate-500">{t('inv.notEnoughCoins')}</span>
                     )}
                   </div>
                   <button
@@ -768,7 +796,7 @@ export default function CharacterInventoryTab({
                     disabled={spent <= 0 || gained <= 0}
                     className="px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 disabled:bg-slate-800 disabled:border-slate-700 disabled:text-slate-500 text-amber-200 font-bold text-xs transition-colors whitespace-nowrap"
                   >
-                    Обменять
+                    {t('inv.doExchange')}
                   </button>
                 </div>
               </div>
@@ -788,20 +816,18 @@ export default function CharacterInventoryTab({
           <div className="ud-bp-panel-header flex flex-col items-center text-center gap-1.5">
             <h3 className="ud-bp-panel-title ud-section-title text-base sm:text-lg font-bold text-amber-300 flex items-center justify-center gap-2 w-full">
               <AdventurerSatchelIcon className="w-5 h-5 shrink-0" />
-              <span>Снаряжение и Инвентарь</span>
+              <span>{t('inv.gearTitle')}</span>
             </h3>
-            <p className="text-xs text-slate-400">
-              Доспехи, оружие, зелья, магические реликвии и походная экипировка
-            </p>
+            <p className="text-xs text-slate-400">{t('inv.gearSubtitle')}</p>
             {!trackEncumbrance && (
               <button
                 type="button"
                 onClick={() => onUpdateChar({ trackEncumbrance: true })}
                 className="mt-1 px-3 py-1 rounded-xl bg-slate-950/75 hover:bg-slate-900 border border-amber-500/35 hover:border-amber-400/70 text-[11px] font-semibold text-amber-200/90 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                title="Включить учёт нагрузки, веса и суточного пайка"
+                title={t('inv.enableEncTitle')}
               >
                 <Scale className="w-3.5 h-3.5" />
-                <span>Включить нагрузку и припасы</span>
+                <span>{t('inv.enableEnc')}</span>
               </button>
             )}
           </div>
@@ -811,11 +837,13 @@ export default function CharacterInventoryTab({
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
                 <span className="font-bold uppercase tracking-wider text-amber-300/90 flex items-center gap-1.5">
                   <Package className="w-3.5 h-3.5" />
-                  Предметы из компендиума ({backpackItems.length})
+                  {t('inv.compendiumItems')} ({backpackItems.length})
                 </span>
                 {trackEncumbrance && (
                   <span className="font-mono tabular-nums text-slate-300">
-                    Вес списка: <strong className="text-amber-300">{compendiumItemsWeightLb}</strong> фунт.
+                    {t('inv.listWeight')}{' '}
+                    <strong className="text-amber-300">{compendiumItemsWeightLb}</strong>{' '}
+                    {t('inv.lbShort')}
                   </span>
                 )}
               </div>
@@ -848,9 +876,14 @@ export default function CharacterInventoryTab({
                         </div>
                         <div className="text-[10.5px] font-mono text-slate-400 flex flex-wrap items-center gap-2 mt-0.5">
                           {it.damage && <span className="text-rose-300">{it.damage}</span>}
-                          {it.ac && <span className="text-sky-300">КД {it.ac}</span>}
+                          {it.ac && (
+                            <span className="text-sky-300">
+                              {t('inv.acShort')} {it.ac}
+                            </span>
+                          )}
                           <span>
-                            {subW} фунт.{qty > 1 ? ` (${unitW} × ${qty})` : ''}
+                            {subW} {t('inv.lbShort')}
+                            {qty > 1 ? ` (${unitW} × ${qty})` : ''}
                           </span>
                         </div>
                       </div>
@@ -867,10 +900,10 @@ export default function CharacterInventoryTab({
                             }
                             data-active={it.equipped ? 'true' : 'false'}
                             className="ud-bp-equip-btn px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
-                            title="Отметить предмет как надетый / в руках"
+                            title={t('inv.equipTitle')}
                           >
                             <Shield className="w-3 h-3" />
-                            <span>{it.equipped ? 'Надето' : 'Надеть'}</span>
+                            <span>{it.equipped ? t('inv.equipped') : t('inv.equip')}</span>
                           </button>
                         )}
 
@@ -886,7 +919,7 @@ export default function CharacterInventoryTab({
                                   }))
                             }
                             className="w-6 h-6 flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-                            aria-label="Уменьшить количество"
+                            aria-label={t('inv.qtyDec')}
                           >
                             <Minus className="w-3 h-3" />
                           </button>
@@ -902,7 +935,7 @@ export default function CharacterInventoryTab({
                               }))
                             }
                             className="w-6 h-6 flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-                            aria-label="Увеличить количество"
+                            aria-label={t('inv.qtyInc')}
                           >
                             <Plus className="w-3 h-3" />
                           </button>
@@ -912,8 +945,8 @@ export default function CharacterInventoryTab({
                           type="button"
                           onClick={() => removeBackpackItem(it.instanceId)}
                           className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-950/50 transition-colors cursor-pointer"
-                          title="Удалить предмет из рюкзака"
-                          aria-label="Удалить предмет"
+                          title={t('inv.removeItemTitle')}
+                          aria-label={t('inv.removeItemAria')}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -930,10 +963,10 @@ export default function CharacterInventoryTab({
               key={`${activeChar.id}_equipment`}
               value={activeChar.equipment || ''}
               onChange={(val) => onUpdateChar({ equipment: val })}
-              placeholder="Перечислите доспехи, оружие, зелья, магические предметы и походное снаряжение..."
+              placeholder={t('inv.gearPlaceholder')}
               minHeight={260}
               onRoll={onRoll}
-              rollLabel="Снаряжение и Инвентарь"
+              rollLabel={t('inv.gearTitle')}
             />
           </div>
         </div>
@@ -945,48 +978,48 @@ export default function CharacterInventoryTab({
               <div className="space-y-1.5">
                 <h3 className="ud-bp-panel-title ud-section-title text-base font-bold text-amber-300 flex items-center justify-center gap-2 w-full text-center">
                   <Scale className="w-4 h-4 shrink-0" />
-                  <span>Нагрузка и Припасы</span>
+                  <span>{t('inv.encTitle')}</span>
                 </h3>
                 <div className="flex justify-center">
                   <button
                     type="button"
                     onClick={() => onUpdateChar({ trackEncumbrance: false })}
                     className="text-[10.5px] text-slate-500 hover:text-amber-300 inline-flex items-center gap-1 transition-colors cursor-pointer"
-                    title="Скрыть панель нагрузки, если ваша кампания не использует перевес"
+                    title={t('inv.disableEncTitle')}
                   >
                     <EyeOff className="w-3 h-3" />
-                    <span>Отключить систему нагрузки</span>
+                    <span>{t('inv.disableEnc')}</span>
                   </button>
                 </div>
               </div>
 
-              <CarryGauge currentWeight={totalWeightLb} maxCapacity={carryCapacity} />
+              <CarryGauge currentWeight={totalWeightLb} maxCapacity={carryCapacity} t={t} />
 
               {/* Weight breakdown */}
               <div className="space-y-2.5 pt-2 border-t border-slate-800/70 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-slate-400 flex items-center gap-1.5">
-                    <Coins className="w-3.5 h-3.5 text-amber-300/80" /> Вес монет
+                    <Coins className="w-3.5 h-3.5 text-amber-300/80" /> {t('inv.coinsWeight')}
                   </span>
                   <span className="font-mono tabular-nums font-bold text-slate-100">
-                    {coinsWeightLb} фунт.
+                    {coinsWeightLb} {t('inv.lbShort')}
                   </span>
                 </div>
 
                 {backpackItems.length > 0 && (
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-400 flex items-center gap-1.5">
-                      <Package className="w-3.5 h-3.5 text-amber-300/80" /> Вес предметов
+                      <Package className="w-3.5 h-3.5 text-amber-300/80" /> {t('inv.itemsWeight')}
                     </span>
                     <span className="font-mono tabular-nums font-bold text-amber-200">
-                      {compendiumItemsWeightLb} фунт.
+                      {compendiumItemsWeightLb} {t('inv.lbShort')}
                     </span>
                   </div>
                 )}
 
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-slate-400 flex items-center gap-1.5">
-                    <Package className="w-3.5 h-3.5 text-sky-300/80" /> Прочий вес
+                    <Package className="w-3.5 h-3.5 text-sky-300/80" /> {t('inv.otherWeight')}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <FantasyNumberInput
@@ -1000,16 +1033,16 @@ export default function CharacterInventoryTab({
                       onChange={(val) => onUpdateChar({ gearWeight: Math.max(0, Number(val) || 0) })}
                       className="w-24"
                       inputClassName="text-xs py-1"
-                      title="Дополнительный вес снаряжения в фунтах"
+                      title={t('inv.otherWeightTitle')}
                     />
-                    <span className="text-slate-500">фунт.</span>
+                    <span className="text-slate-500">{t('inv.lbShort')}</span>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/60">
-                  <span className="text-slate-400">Толкать / тащить</span>
+                  <span className="text-slate-400">{t('inv.pushDragLift')}</span>
                   <span className="font-mono tabular-nums font-semibold text-slate-200">
-                    до {pushDragLift} фунт.
+                    {t('inv.upTo')} {pushDragLift} {t('inv.lbShort')}
                   </span>
                 </div>
               </div>
@@ -1017,41 +1050,39 @@ export default function CharacterInventoryTab({
               {/* Creature size */}
               <div className="space-y-1.5 pt-2 border-t border-slate-800/70">
                 <label className="text-xs font-semibold text-slate-400 block">
-                  Размер существа
+                  {t('inv.creatureSize')}
                 </label>
                 <FantasySelect
                   accent="gold"
                   value={creatureSize}
-                  options={CARRY_SIZE_OPTIONS}
+                  options={carrySizeOptions}
                   onChange={(val) => onUpdateChar({ size: val })}
                   triggerClassName="py-2 rounded-xl"
-                  title="Размер существа (влияет на переносимый вес)"
+                  title={t('inv.creatureSizeTitle')}
                 />
               </div>
             </div>
 
             {/* Daily rations */}
             <div className="pt-3 border-t border-slate-800/70 space-y-2">
-              <div className="text-xs font-semibold text-slate-400">Суточный паёк</div>
+              <div className="text-xs font-semibold text-slate-400">{t('inv.rations')}</div>
               <div className="grid grid-cols-2 gap-2.5 text-xs">
                 <div className="rounded-xl bg-slate-950/55 border border-slate-800/80 px-3 py-2 flex items-center gap-2">
                   <Utensils className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                   <div className="min-w-0">
-                    <div className="text-[10px] text-slate-400">Еда</div>
+                    <div className="text-[10px] text-slate-400">{t('inv.food')}</div>
                     <div className="font-semibold text-slate-100 truncate">{dailyFoodWater.food}</div>
                   </div>
                 </div>
                 <div className="rounded-xl bg-slate-950/55 border border-slate-800/80 px-3 py-2 flex items-center gap-2">
                   <Droplets className="w-3.5 h-3.5 text-sky-300 shrink-0" />
                   <div className="min-w-0">
-                    <div className="text-[10px] text-slate-400">Вода</div>
+                    <div className="text-[10px] text-slate-400">{t('inv.water')}</div>
                     <div className="font-semibold text-slate-100 truncate">{dailyFoodWater.water}</div>
                   </div>
                 </div>
               </div>
-              <p className="text-[11px] text-slate-500 pt-1">
-                50 монет = 1 фунт · 1 ПМ = 10 ЗМ = 100 СМ = 1000 ММ
-              </p>
+              <p className="text-[11px] text-slate-500 pt-1">{t('inv.weightNote')}</p>
             </div>
           </div>
         )}

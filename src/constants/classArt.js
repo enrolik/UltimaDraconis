@@ -149,6 +149,34 @@ export const CLASS_ARTWORK = {
     objectPosition: '50% 14%',
     cropLeftPct: 0,
     opacity: 0.92
+  },
+  class_jaeger: {
+    url: '/assets/classes/class_jaeger.webp',
+    alt: 'Егерь',
+    objectPosition: '50% 16%',
+    cropLeftPct: 0,
+    opacity: 0.92
+  },
+  class_runekeeper: {
+    url: '/assets/classes/class_runekeeper.webp',
+    alt: 'Хранитель рун',
+    objectPosition: '50% 16%',
+    cropLeftPct: 0,
+    opacity: 0.92
+  },
+  class_stargazer: {
+    url: '/assets/classes/class_stargazer.webp',
+    alt: 'Звездочёт',
+    objectPosition: '50% 16%',
+    cropLeftPct: 0,
+    opacity: 0.92
+  },
+  class_the_lingering_soul: {
+    url: '/assets/classes/class_the_lingering_soul.webp',
+    alt: 'Неупокоенная душа',
+    objectPosition: '50% 16%',
+    cropLeftPct: 0,
+    opacity: 0.92
   }
 };
 

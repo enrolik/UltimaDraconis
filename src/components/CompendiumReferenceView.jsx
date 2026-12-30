@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   RotateCcw
 } from 'lucide-react';
+import { useI18n } from '../i18n/useI18n.js';
 
 function normalizeText(value) {
   return String(value || '').toLowerCase();
@@ -74,6 +75,7 @@ export default function CompendiumReferenceView({
   subtitle,
   categories = []
 }) {
+  const { t } = useI18n();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedArticleId, setSelectedArticleId] = useState('');
   const [activeCategoryFilter, setActiveCategoryFilter] = useState('all');
@@ -155,7 +157,7 @@ export default function CompendiumReferenceView({
             <span className="text-[11px] font-mono font-normal text-slate-400">
               ({filteredArticles.length}
               {filteredArticles.length !== flatArticles.length
-                ? ` из ${flatArticles.length}`
+                ? ` ${t('compendiumRef.ofTotal', 'из')} ${flatArticles.length}`
                 : ''})
             </span>
           </div>
@@ -170,7 +172,7 @@ export default function CompendiumReferenceView({
               className="text-[11px] font-semibold text-amber-300/90 hover:text-amber-200 inline-flex items-center gap-1 cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
-              <span>Сбросить</span>
+              <span>{t('compendiumRef.reset', 'Сбросить')}</span>
             </button>
           )}
         </div>
@@ -187,8 +189,8 @@ export default function CompendiumReferenceView({
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={
               mode === 'beginners'
-                ? 'Поиск по руководству (например, формула, КД, кубик, преимущество)...'
-                : 'Поиск по справочнику (например, укрытие, истощение, схватка, сон)...'
+                ? t('compendiumRef.searchBeginners', 'Поиск по руководству (например, формула, КД, кубик, преимущество)...')
+                : t('compendiumRef.searchHandbook', 'Поиск по справочнику (например, укрытие, истощение, схватка, сон)...')
             }
             className="ud-bestiary-input w-full pl-8 pr-8 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
           />
@@ -197,7 +199,7 @@ export default function CompendiumReferenceView({
               type="button"
               onClick={() => setSearchQuery('')}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 cursor-pointer"
-              aria-label="Очистить поиск"
+              aria-label={t('common.clearSearch', 'Очистить поиск')}
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -215,7 +217,7 @@ export default function CompendiumReferenceView({
                   : 'border-slate-700/70 bg-slate-950/60 text-slate-300 hover:border-amber-400/40 hover:text-amber-200'
               }`}
             >
-              Все главы
+              {t('compendiumRef.allChapters', 'Все главы')}
             </button>
             {categories.map((cat) => {
               const active = activeCategoryFilter === cat.id;
@@ -242,8 +244,8 @@ export default function CompendiumReferenceView({
       {filteredArticles.length === 0 ? (
         <div className="ud-ornate rounded-2xl p-10 text-center space-y-2">
           <BookOpen className="w-8 h-8 text-slate-600 mx-auto" />
-          <p className="text-sm font-bold text-slate-200">По запросу ничего не найдено</p>
-          <p className="text-xs text-slate-400">Попробуйте другое слово или сбросьте фильтр главы.</p>
+          <p className="text-sm font-bold text-slate-200">{t('compendiumRef.notFoundTitle', 'По запросу ничего не найдено')}</p>
+          <p className="text-xs text-slate-400">{t('compendiumRef.notFoundHint', 'Попробуйте другое слово или сбросьте фильтр главы.')}</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">

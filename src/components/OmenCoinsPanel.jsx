@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, ArrowRight, BookOpen, Sparkles, ChevronDown, Clock } from 'lucide-react';
 import { useI18n } from '../i18n/useI18n.js';
+import { lockBodyScroll } from '../utils/scrollLock.js';
 
 export function InspirationCoinIcon({ className = 'w-5 h-5', active = true }) {
   return (
@@ -237,15 +238,17 @@ export default function OmenCoinsPanel({ omenCoins, onChange, showToast }) {
   };
 
   useEffect(() => {
-    if (!open || typeof document === 'undefined') return undefined;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    if (!open) return undefined;
+    return lockBodyScroll();
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || typeof window === 'undefined') return undefined;
     const onKeyDown = (e) => {
       if (e.key === 'Escape') setOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [open]);
@@ -448,7 +451,7 @@ export default function OmenCoinsPanel({ omenCoins, onChange, showToast }) {
                         </div>
 
                         <div className={`text-[11px] font-medium px-2.5 py-1.5 rounded-lg border ${spec.timingClass}`}>
-                          {spec.timing}
+                          {t(`omen.${spec.key}.timing`, spec.timing)}
                         </div>
 
                         {/* Spend options — only Reroll visible by default; rest collapses under arrow button */}
@@ -465,10 +468,10 @@ export default function OmenCoinsPanel({ omenCoins, onChange, showToast }) {
                           {spec.spends[0] && (
                             <div className="py-1.5 space-y-1">
                               <div className={`text-[12.5px] font-bold ${spec.titleClass}`}>
-                                {spec.spends[0].name}
+                                {t(`omen.${spec.key}.s0.name`, spec.spends[0].name)}
                               </div>
                               <p className="text-[11.5px] text-slate-300/80 leading-relaxed">
-                                {spec.spends[0].desc}
+                                {t(`omen.${spec.key}.s0.desc`, spec.spends[0].desc)}
                               </p>
                             </div>
                           )}
@@ -497,7 +500,9 @@ export default function OmenCoinsPanel({ omenCoins, onChange, showToast }) {
                                 aria-hidden="true"
                                 className={`h-px w-full bg-gradient-to-r from-transparent ${spec.dividerClass} to-transparent`}
                               />
-                              <p className="text-xs text-slate-300/90 leading-relaxed pt-1">{spec.summary}</p>
+                              <p className="text-xs text-slate-300/90 leading-relaxed pt-1">
+                                {t(`omen.${spec.key}.summary`, spec.summary)}
+                              </p>
                               <ul>
                                 {spec.spends.slice(1).map((sp, idx) => (
                                   <li key={sp.name}>
@@ -509,10 +514,10 @@ export default function OmenCoinsPanel({ omenCoins, onChange, showToast }) {
                                     )}
                                     <div className="py-2.5 space-y-1">
                                       <div className={`text-[12.5px] font-bold ${spec.titleClass}`}>
-                                        {sp.name}
+                                        {t(`omen.${spec.key}.s${idx + 1}.name`, sp.name)}
                                       </div>
                                       <p className="text-[11.5px] text-slate-300/80 leading-relaxed">
-                                        {sp.desc}
+                                        {t(`omen.${spec.key}.s${idx + 1}.desc`, sp.desc)}
                                       </p>
                                     </div>
                                   </li>

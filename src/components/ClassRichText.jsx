@@ -1,4 +1,5 @@
 import { Fragment, useMemo } from 'react';
+import { useI18n } from '../i18n/useI18n.js';
 
 const ABILITY_RE =
   '(?:Сил[аеуы]|Силой|Ловкост[иью]|Телосложени[еяюи]|Телосложением|Интеллект[ауе]?|Интеллектом|Мудрост[иью]|Харизм[аеуы]|Харизмой)';
@@ -18,7 +19,101 @@ const COMPACT_TOKEN_REGEX = new RegExp(`(${QUOTE_RE})|(${DICE_RE})`, 'giu');
 const INLINE_LABEL_PREFIX_RE =
   /^(Минимальные значения характеристик\.|Получаемые владения\.|Заклинания\.|Классовые умения\.|Дополнительные правила\.|Быстрое создание\.|Хиты\.|Владения\.|Снаряжение\.|Совет\.)\s+([\s\S]+)$/;
 
-function renderHighlightedInline(text, highlightLore, keyPrefix) {
+function normalizeSpellLookupKey(name) {
+  return String(name || '')
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function renderWithSpellLinks(segment, spellMatcher, onSpellClick, keyPrefix, renderFallback, t) {
+  if (!segment || !spellMatcher || !onSpellClick) {
+    return renderFallback(segment, keyPrefix);
+  }
+  const { regex, map, singleWordRegex, allowSingleWords } = spellMatcher;
+  const activeRegex = allowSingleWords ? singleWordRegex : regex;
+  if (!activeRegex) return renderFallback(segment, keyPrefix);
+
+  activeRegex.lastIndex = 0;
+  const out = [];
+  let lastIdx = 0;
+  let m;
+  let i = 0;
+
+  while ((m = activeRegex.exec(segment)) !== null) {
+    // Expect group 1 to be the actual spell name (excluding boundary chars if any)
+    const full = m[0];
+    const matchedSpell = m[1] || full;
+    const matchStart = m.index + full.indexOf(matchedSpell);
+    const matchEnd = matchStart + matchedSpell.length;
+    const spellObj = map.get(normalizeSpellLookupKey(matchedSpell));
+    if (!spellObj) continue;
+
+    if (matchStart > lastIdx) {
+      const before = segment.slice(lastIdx, matchStart);
+      out.push(
+        <Fragment key={`${keyPrefix}_txt_${i}`}>
+          {renderFallback(before, `${keyPrefix}_t_${i}`)}
+        </Fragment>
+      );
+    }
+    out.push(
+      <button
+        key={`${keyPrefix}_sp_${i}`}
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onSpellClick(spellObj);
+        }}
+        title={`${t ? t('classRich.openSpell', 'Открыть заклинание:') : 'Открыть заклинание:'} ${spellObj.name} (${spellObj.level === 0 ? (t ? t('classRich.cantrip', 'Заговор') : 'Заговор') : `${spellObj.level} ${t ? t('classRich.lvlShort', 'ур.') : 'ур.'}`})`}
+        className="inline font-medium text-violet-300 hover:text-violet-200 underline decoration-violet-400/55 hover:decoration-violet-200 underline-offset-2 transition-colors cursor-pointer"
+      >
+        {matchedSpell}
+      </button>
+    );
+    lastIdx = matchEnd;
+    i += 1;
+  }
+
+  if (lastIdx === 0) return renderFallback(segment, keyPrefix);
+  if (lastIdx < segment.length) {
+    out.push(
+      <Fragment key={`${keyPrefix}_tail`}>
+        {renderFallback(segment.slice(lastIdx), `${keyPrefix}_tl`)}
+      </Fragment>
+    );
+  }
+  return out;
+}
+
+function renderHighlightedInline(
+  text,
+  highlightLore,
+  keyPrefix,
+  spellMatcher = null,
+  onSpellClick = null,
+  inSpellTable = false,
+  t = null
+) {
+  if (!text) return null;
+  if (spellMatcher && onSpellClick) {
+    const matcherForCtx = inSpellTable
+      ? { ...spellMatcher, allowSingleWords: true }
+      : spellMatcher;
+    return renderWithSpellLinks(
+      text,
+      matcherForCtx,
+      onSpellClick,
+      keyPrefix,
+      (plain, subKey) => renderHighlightedTokens(plain, highlightLore, subKey),
+      t
+    );
+  }
+  return renderHighlightedTokens(text, highlightLore, keyPrefix);
+}
+
+function renderHighlightedTokens(text, highlightLore, keyPrefix) {
   if (!text) return null;
   const regex = highlightLore ? LORE_TOKEN_REGEX : COMPACT_TOKEN_REGEX;
   regex.lastIndex = 0;
@@ -223,8 +318,11 @@ export default function ClassRichText({
   text,
   className = '',
   highlightLore = false,
-  compact = false
+  compact = false,
+  spellMatcher = null,
+  onSpellClick = null
 }) {
+  const { t } = useI18n();
   const blocks = useMemo(() => parseBlocks(text), [text]);
   if (blocks.length === 0) return null;
 
@@ -316,6 +414,9 @@ export default function ClassRichText({
                             ? 'text-right'
                             : 'text-left';
                         const isDieOrNum = /^(\d+([-–—]\d+)?|\d*[кd]\d+)$/i.test(cell.trim());
+                        const isSpellTable = block.headers.some((h) =>
+                          /заклинан|заговор|круга/i.test(String(h || ''))
+                        );
                         return (
                           <td
                             key={`td_${ri}_${ci}`}
@@ -328,7 +429,11 @@ export default function ClassRichText({
                             {renderHighlightedInline(
                               cell,
                               highlightLore,
-                              `tbl_${bIdx}_${ri}_${ci}`
+                              `tbl_${bIdx}_${ri}_${ci}`,
+                              spellMatcher,
+                              onSpellClick,
+                              isSpellTable,
+                              t
                             )}
                           </td>
                         );
@@ -351,7 +456,15 @@ export default function ClassRichText({
             >
               {block.items.map((itemText, li) => (
                 <li key={`li_${li}`}>
-                  {renderHighlightedInline(itemText, highlightLore, `ul_${bIdx}_${li}`)}
+                  {renderHighlightedInline(
+                    itemText,
+                    highlightLore,
+                    `ul_${bIdx}_${li}`,
+                    spellMatcher,
+                    onSpellClick,
+                    false,
+                    t
+                  )}
                 </li>
               ))}
             </ul>
@@ -373,7 +486,15 @@ export default function ClassRichText({
               {block.lines.map((ln, li) => (
                 <Fragment key={`il_${li}`}>
                   {li > 0 && '\n'}
-                  {renderHighlightedInline(ln, true, `p_${bIdx}_${li}`)}
+                  {renderHighlightedInline(
+                    ln,
+                    true,
+                    `p_${bIdx}_${li}`,
+                    spellMatcher,
+                    onSpellClick,
+                    false,
+                    t
+                  )}
                 </Fragment>
               ))}
             </p>
@@ -389,7 +510,15 @@ export default function ClassRichText({
               }`}
             >
               <span className="font-bold text-amber-200">{labelMatch[1]}</span>{' '}
-              {renderHighlightedInline(labelMatch[2], highlightLore, `p_${bIdx}_lbl`)}
+              {renderHighlightedInline(
+                labelMatch[2],
+                highlightLore,
+                `p_${bIdx}_lbl`,
+                spellMatcher,
+                onSpellClick,
+                false,
+                t
+              )}
             </p>
           );
         }
@@ -404,7 +533,15 @@ export default function ClassRichText({
             {block.lines.map((ln, li) => (
               <Fragment key={`pl_${li}`}>
                 {li > 0 && '\n'}
-                {renderHighlightedInline(ln, highlightLore, `p_${bIdx}_${li}`)}
+                {renderHighlightedInline(
+                  ln,
+                  highlightLore,
+                  `p_${bIdx}_${li}`,
+                  spellMatcher,
+                  onSpellClick,
+                  false,
+                  t
+                )}
               </Fragment>
             ))}
           </p>

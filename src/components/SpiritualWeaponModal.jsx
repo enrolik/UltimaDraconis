@@ -8,6 +8,7 @@ import {
   SPIRITUAL_WEAPON_COLORS,
   getSpiritualWeaponDamageDice
 } from '../constants/spiritualWeapon.js';
+import { useI18n } from '../i18n/useI18n.js';
 
 const SLOT_LEVELS = [2, 3, 4, 5, 6, 7, 8, 9];
 
@@ -19,10 +20,11 @@ export default function SpiritualWeaponModal({
   spellAbilityMod = 3,
   existingToken = null
 }) {
+  const { t } = useI18n();
   const [form, setForm] = useState(existingToken?.weaponForm || 'halberd');
   const [color, setColor] = useState(existingToken?.color || SPIRITUAL_WEAPON_COLORS[0].hex);
   const [slotLevel, setSlotLevel] = useState(Number(existingToken?.slotLevel) || 2);
-  const [customName, setCustomName] = useState(existingToken?.name || 'Духовное оружие');
+  const [customName, setCustomName] = useState(existingToken?.name || '');
   const [previewBurstKey, setPreviewBurstKey] = useState(0);
 
   useEffect(() => {
@@ -43,6 +45,9 @@ export default function SpiritualWeaponModal({
     SPIRITUAL_WEAPON_FORMS.find((f) => f.id === form) || SPIRITUAL_WEAPON_FORMS[0];
   const selectedColorMeta =
     SPIRITUAL_WEAPON_COLORS.find((c) => c.hex === color) || SPIRITUAL_WEAPON_COLORS[0];
+  const formLabel = (wf) => t(`spiritual.form.${wf.id}.label`, wf.label);
+  const formShort = (wf) => t(`spiritual.form.${wf.id}.short`, wf.short);
+  const colorLabel = (c) => t(`spiritual.color.${c.id}`, c.label);
 
   const triggerPreview = (nextForm, nextColor) => {
     if (nextForm) setForm(nextForm);
@@ -68,10 +73,10 @@ export default function SpiritualWeaponModal({
               <Sparkles className="w-4 h-4 shrink-0" style={{ color: selectedColorMeta.hex }} />
               <div className="min-w-0">
                 <h3 className="text-sm font-extrabold text-amber-300 leading-tight truncate">
-                  Призыв: Духовное оружие
+                  {t('spiritual.title', 'Призыв: Духовное оружие')}
                 </h3>
                 <p className="text-[10px] text-slate-400 truncate">
-                  Выберите форму, энергию и круг ячейки
+                  {t('spiritual.subtitle', 'Выберите форму, энергию и круг ячейки')}
                 </p>
               </div>
             </div>
@@ -79,7 +84,7 @@ export default function SpiritualWeaponModal({
               type="button"
               onClick={onClose}
               className="ud-modal-close p-1.5 shrink-0"
-              title="Закрыть"
+              title={t('common.close', 'Закрыть')}
             >
               <X className="w-4 h-4" />
             </button>
@@ -90,7 +95,7 @@ export default function SpiritualWeaponModal({
             <button
               type="button"
               onClick={() => setPreviewBurstKey((k) => k + 1)}
-              title="Нажмите, чтобы повторить анимацию призыва"
+              title={t('spiritual.replayTitle', 'Нажмите, чтобы повторить анимацию призыва')}
               className="relative w-full h-36 rounded-2xl border border-slate-800/90 bg-[radial-gradient(circle_at_50%_58%,rgba(15,23,42,0.5),rgba(2,6,23,0.96))] overflow-hidden flex items-center justify-center group"
             >
               <div
@@ -111,10 +116,10 @@ export default function SpiritualWeaponModal({
               </div>
               <div className="absolute bottom-2 inset-x-3 flex items-center justify-between text-[10px] font-mono text-slate-400">
                 <span className="truncate font-sans font-semibold" style={{ color: selectedColorMeta.core }}>
-                  {selectedFormMeta.label} • {selectedColorMeta.label}
+                  {formLabel(selectedFormMeta)} • {colorLabel(selectedColorMeta)}
                 </span>
                 <span className="shrink-0 opacity-75 group-hover:opacity-100">
-                  повтор анимации
+                  {t('spiritual.replay', 'повтор анимации')}
                 </span>
               </div>
             </button>
@@ -122,7 +127,7 @@ export default function SpiritualWeaponModal({
             {/* Weapon form selector */}
             <div className="space-y-1.5">
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Вид оружия
+                {t('spiritual.formLabel', 'Вид оружия')}
               </div>
               <div className="grid grid-cols-3 gap-2">
                 {SPIRITUAL_WEAPON_FORMS.map((wf) => {
@@ -150,7 +155,7 @@ export default function SpiritualWeaponModal({
                         <SpiritualWeaponVisual form={wf.id} color={active ? color : '#94a3b8'} preview />
                       </div>
                       <span className="text-[10px] font-bold leading-tight text-center">
-                        {wf.short}
+                        {formShort(wf)}
                       </span>
                     </button>
                   );
@@ -161,9 +166,9 @@ export default function SpiritualWeaponModal({
             {/* Energy color selector */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                <span>Цвет энергии</span>
+                <span>{t('spiritual.colorLabel', 'Цвет энергии')}</span>
                 <span className="font-normal normal-case" style={{ color: selectedColorMeta.core }}>
-                  {selectedColorMeta.label}
+                  {colorLabel(selectedColorMeta)}
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -173,7 +178,7 @@ export default function SpiritualWeaponModal({
                     <button
                       key={c.id}
                       type="button"
-                      title={c.label}
+                      title={colorLabel(c)}
                       onClick={() => triggerPreview(null, c.hex)}
                       style={{
                         backgroundColor: c.hex,
@@ -192,7 +197,7 @@ export default function SpiritualWeaponModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Круг ячейки
+                  {t('spiritual.slotLabel', 'Круг ячейки')}
                 </div>
                 <div className="grid grid-cols-4 gap-1">
                   {SLOT_LEVELS.map((lvl) => {
@@ -217,20 +222,20 @@ export default function SpiritualWeaponModal({
 
               <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5 flex flex-col justify-center gap-1 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Попадание:</span>
+                  <span className="text-slate-400">{t('spiritual.hit', 'Попадание:')}</span>
                   <span className="font-mono font-extrabold text-amber-300">
                     1d20{formatMod(spellAttackBonus)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Урон (поле):</span>
+                  <span className="text-slate-400">{t('spiritual.damage', 'Урон (поле):')}</span>
                   <span className="font-mono font-extrabold text-sky-300">
                     {damageFormula}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-[10px] text-slate-500">
-                  <span>Перемещение:</span>
-                  <span>20 фт. / бон. действ.</span>
+                  <span>{t('spiritual.move', 'Перемещение:')}</span>
+                  <span>{t('spiritual.moveValue', '20 фт. / бон. действ.')}</span>
                 </div>
               </div>
             </div>
@@ -238,14 +243,14 @@ export default function SpiritualWeaponModal({
             {/* Name */}
             <div className="space-y-1">
               <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Название токена
+                {t('spiritual.tokenName', 'Название токена')}
               </label>
               <input
                 type="text"
                 maxLength={40}
                 value={customName}
                 onChange={(e) => setCustomName(e.target.value)}
-                placeholder="Духовное оружие"
+                placeholder={t('spiritual.defaultName', 'Духовное оружие')}
                 className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
               />
             </div>
@@ -258,7 +263,7 @@ export default function SpiritualWeaponModal({
               onClick={onClose}
               className="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white transition-colors"
             >
-              Отмена
+              {t('common.cancel', 'Отмена')}
             </button>
             <button
               type="button"
@@ -267,7 +272,7 @@ export default function SpiritualWeaponModal({
                   form,
                   color,
                   slotLevel,
-                  name: customName.trim() || 'Духовное оружие'
+                  name: customName.trim() || t('spiritual.defaultName', 'Духовное оружие')
                 })
               }
               style={{
@@ -279,7 +284,11 @@ export default function SpiritualWeaponModal({
               className="px-4 py-2 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 hover:brightness-115 active:scale-95 transition-all"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>{existingToken ? 'Перепризвать' : 'Призвать на стол'}</span>
+              <span>
+                {existingToken
+                  ? t('spiritual.resummon', 'Перепризвать')
+                  : t('spiritual.summon', 'Призвать на стол')}
+              </span>
             </button>
           </div>
         </div>

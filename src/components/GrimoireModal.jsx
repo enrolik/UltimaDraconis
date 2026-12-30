@@ -12,6 +12,7 @@ import {
 } from '../constants/grimoireSpells.js';
 import { FantasySelect } from './FantasyControls.jsx';
 import { useI18n } from '../i18n/useI18n.js';
+import { lockBodyScroll } from '../utils/scrollLock.js';
 
 const PAGE_SIZE = 48;
 let cachedSpells = null;
@@ -796,6 +797,16 @@ export default function GrimoireModal({
     });
   }, []);
 
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!active || embedded) return undefined;
+    return lockBodyScroll();
+  }, [active, embedded]);
+
   useEffect(() => {
     if (!active) return undefined;
     const handleKeyDown = (e) => {
@@ -812,18 +823,15 @@ export default function GrimoireModal({
           setConfirmDeleteId('');
         } else if (!embedded) {
           e.stopPropagation();
-          onClose?.();
+          onCloseRef.current?.();
         }
       }
     };
-    const prevOverflow = !embedded ? document.body.style.overflow : '';
-    if (!embedded) document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      if (!embedded) document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [active, embedded, openDropdownId, editingSpell, activeSpell, onClose]);
+  }, [active, embedded, openDropdownId, editingSpell, activeSpell]);
 
   // Scroll back to the top row cleanly whenever any filter/search changes
   useEffect(() => {
@@ -942,7 +950,7 @@ export default function GrimoireModal({
             </span>
             <div className="min-w-0 leading-tight">
               <h2 className="ud-homm-title text-base sm:text-lg font-bold truncate">
-                Гримуар заклинаний
+                {t('grimoire.title', 'Гримуар заклинаний')}
               </h2>
               <p className="ud-homm-subtitle text-[10px] uppercase tracking-[0.18em] truncate">
                 Ultima Draconis
@@ -957,7 +965,7 @@ export default function GrimoireModal({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Поиск по названию..."
+                placeholder={t('grimoire.searchPh', 'Поиск по названию...')}
                 className="ud-homm-input w-full pl-8 pr-7 py-1.5 text-xs focus:outline-none"
               />
               {searchQuery && (
@@ -965,7 +973,7 @@ export default function GrimoireModal({
                   type="button"
                   onClick={() => setSearchQuery('')}
                   className="absolute right-2 top-1/2 -translate-y-1/2 text-[#b5a793] hover:text-[#f8e7bc]"
-                  title="Очистить"
+                  title={t('grimoire.clear', 'Очистить')}
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -979,7 +987,7 @@ export default function GrimoireModal({
               onChange={setClassFilter}
               openId={openDropdownId}
               setOpenId={setOpenDropdownId}
-              ariaLabel="Фильтр по классу"
+              ariaLabel={t('grimoire.classFilterAria', 'Фильтр по классу')}
               minWidth="min-w-[130px]"
               menuMinWidth="min-w-[162px]"
             />
@@ -1031,8 +1039,8 @@ export default function GrimoireModal({
                 type="button"
                 onClick={onClose}
                 className="ud-homm-icon-btn w-8 h-8 flex items-center justify-center transition-colors"
-                title="Закрыть Гримуар (Esc)"
-                aria-label="Закрыть Гримуар"
+                title={t('grimoire.closeTip', 'Закрыть Гримуар (Esc)')}
+                aria-label={t('grimoire.closeAria', 'Закрыть Гримуар')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1043,7 +1051,7 @@ export default function GrimoireModal({
         {/* Collapsible forged filter panel */}
         {filtersOpen && (
           <section
-            aria-label="Расширенные фильтры заклинаний"
+            aria-label={t('grimoire.advFiltersAria', 'Расширенные фильтры заклинаний')}
             className="ud-homm-filter-panel relative z-30 px-4 py-2.5 flex flex-col gap-2.5 shrink-0"
           >
             {/* Row 1: Quick toggles & components */}
@@ -1055,7 +1063,7 @@ export default function GrimoireModal({
                   onClick={() => toggleAdvFlag('concentration')}
                   className="ud-homm-chip px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
                 >
-                  Концентрация
+                  {t('grimoire.concentration', 'Концентрация')}
                 </button>
                 <button
                   type="button"
@@ -1063,7 +1071,7 @@ export default function GrimoireModal({
                   onClick={() => toggleAdvFlag('ritual')}
                   className="ud-homm-chip px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
                 >
-                  Ритуал
+                  {t('grimoire.ritual', 'Ритуал')}
                 </button>
                 <button
                   type="button"
@@ -1071,19 +1079,19 @@ export default function GrimoireModal({
                   onClick={() => toggleAdvFlag('healing')}
                   className="ud-homm-chip px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
                 >
-                  Лечение
+                  {t('grimoire.healing', 'Лечение')}
                 </button>
 
                 <span className="w-px h-4 bg-[#c4964a]/30 mx-1 hidden sm:inline-block" aria-hidden="true" />
 
                 <span className="text-[10px] uppercase tracking-[0.12em] text-[#c4a878]/85 mr-0.5">
-                  Комп.:
+                  {t('grimoire.compShort', 'Комп.:')}
                 </span>
                 {[
                   { key: 'compV', label: 'В', title: 'Вербальный компонент' },
                   { key: 'compS', label: 'С', title: 'Соматический компонент' },
                   { key: 'compM', label: 'М', title: 'Материальный компонент' },
-                  { key: 'compNoM', label: 'Без М', title: 'Без материальных компонентов' }
+                  { key: 'compNoM', label: t('grimoire.compNoM', 'Без М'), title: t('grimoire.compNoM', 'Без М') }
                 ].map((item) => (
                   <button
                     key={item.key}
@@ -1105,7 +1113,7 @@ export default function GrimoireModal({
                   className="ud-homm-reset-btn px-2.5 py-1 text-[11px] font-semibold flex items-center gap-1 cursor-pointer shrink-0"
                 >
                   <RotateCcw className="w-3 h-3" />
-                  <span>Сбросить</span>
+                  <span>{t('common.reset', 'Сбросить')}</span>
                 </button>
               )}
             </div>
@@ -1114,7 +1122,7 @@ export default function GrimoireModal({
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
               <div className="flex flex-col gap-1 min-w-0">
                 <span className="text-[10px] uppercase tracking-[0.1em] text-[#c9b084]/80">
-                  Тип урона
+                  {t('grimoire.damageType', 'Тип урона')}
                 </span>
                 <ForgedDropdown
                   id="damage"
@@ -1123,7 +1131,7 @@ export default function GrimoireModal({
                   onChange={(v) => setAdvFilters((p) => ({ ...p, damageType: v }))}
                   openId={openDropdownId}
                   setOpenId={setOpenDropdownId}
-                  ariaLabel="Тип урона"
+                  ariaLabel={t('grimoire.damageType', 'Тип урона')}
                   menuAlign="left"
                   minWidth="min-w-0"
                   menuMinWidth="min-w-[160px]"
@@ -1132,7 +1140,7 @@ export default function GrimoireModal({
 
               <div className="flex flex-col gap-1 min-w-0">
                 <span className="text-[10px] uppercase tracking-[0.1em] text-[#c9b084]/80">
-                  Спасбросок
+                  {t('grimoire.savingThrow', 'Спасбросок')}
                 </span>
                 <ForgedDropdown
                   id="save"
@@ -1141,7 +1149,7 @@ export default function GrimoireModal({
                   onChange={(v) => setAdvFilters((p) => ({ ...p, saveType: v }))}
                   openId={openDropdownId}
                   setOpenId={setOpenDropdownId}
-                  ariaLabel="Спасбросок"
+                  ariaLabel={t('grimoire.savingThrow', 'Спасбросок')}
                   menuAlign="left"
                   minWidth="min-w-0"
                   menuMinWidth="min-w-[160px]"
@@ -1150,7 +1158,7 @@ export default function GrimoireModal({
 
               <div className="flex flex-col gap-1 min-w-0">
                 <span className="text-[10px] uppercase tracking-[0.1em] text-[#c9b084]/80">
-                  Время накладывания
+                  {t('grimoire.castingTime', 'Время накладывания')}
                 </span>
                 <ForgedDropdown
                   id="casting"
@@ -1159,7 +1167,7 @@ export default function GrimoireModal({
                   onChange={(v) => setAdvFilters((p) => ({ ...p, castingTime: v }))}
                   openId={openDropdownId}
                   setOpenId={setOpenDropdownId}
-                  ariaLabel="Время накладывания"
+                  ariaLabel={t('grimoire.castingTime', 'Время накладывания')}
                   menuAlign="left"
                   minWidth="min-w-0"
                   menuMinWidth="min-w-[170px]"
@@ -1168,7 +1176,7 @@ export default function GrimoireModal({
 
               <div className="flex flex-col gap-1 min-w-0">
                 <span className="text-[10px] uppercase tracking-[0.1em] text-[#c9b084]/80">
-                  Дистанция
+                  {t('grimoire.range', 'Дистанция')}
                 </span>
                 <ForgedDropdown
                   id="range"
@@ -1177,7 +1185,7 @@ export default function GrimoireModal({
                   onChange={(v) => setAdvFilters((p) => ({ ...p, range: v }))}
                   openId={openDropdownId}
                   setOpenId={setOpenDropdownId}
-                  ariaLabel="Дистанция"
+                  ariaLabel={t('grimoire.range', 'Дистанция')}
                   menuAlign="left"
                   minWidth="min-w-0"
                   menuMinWidth="min-w-[165px]"
@@ -1186,7 +1194,7 @@ export default function GrimoireModal({
 
               <div className="flex flex-col gap-1 min-w-0">
                 <span className="text-[10px] uppercase tracking-[0.1em] text-[#c9b084]/80">
-                  Длительность
+                  {t('grimoire.duration', 'Длительность')}
                 </span>
                 <ForgedDropdown
                   id="duration"
@@ -1195,7 +1203,7 @@ export default function GrimoireModal({
                   onChange={(v) => setAdvFilters((p) => ({ ...p, duration: v }))}
                   openId={openDropdownId}
                   setOpenId={setOpenDropdownId}
-                  ariaLabel="Длительность"
+                  ariaLabel={t('grimoire.duration', 'Длительность')}
                   menuAlign="right"
                   minWidth="min-w-0"
                   menuMinWidth="min-w-[160px]"
@@ -1204,7 +1212,7 @@ export default function GrimoireModal({
 
               <div className="flex flex-col gap-1 min-w-0">
                 <span className="text-[10px] uppercase tracking-[0.1em] text-[#c9b084]/80">
-                  Источник
+                  {t('grimoire.source', 'Источник')}
                 </span>
                 <ForgedDropdown
                   id="source"
@@ -1213,7 +1221,7 @@ export default function GrimoireModal({
                   onChange={(v) => setAdvFilters((p) => ({ ...p, source: v }))}
                   openId={openDropdownId}
                   setOpenId={setOpenDropdownId}
-                  ariaLabel="Источник"
+                  ariaLabel={t('grimoire.source', 'Источник')}
                   menuAlign="right"
                   minWidth="min-w-0"
                   menuMinWidth="min-w-[205px]"
@@ -1232,7 +1240,7 @@ export default function GrimoireModal({
               onClick={() => setSchoolFilter('all')}
               className="ud-homm-tab-sm shrink-0 px-2.5 py-1 rounded text-[11px] font-semibold"
             >
-              Все школы
+              {t('grimoire.allSchools', 'Все школы')}
             </button>
             {SPELL_SCHOOLS.map((sc) => (
               <button
@@ -1257,7 +1265,7 @@ export default function GrimoireModal({
               onClick={() => setCircleFilter('all')}
               className="ud-homm-tab-sm shrink-0 px-2.5 py-1 text-[11px] font-bold"
             >
-              Все кр.
+              {t('grimoire.allCirclesShort', 'Все кр.')}
             </button>
             {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((lvl) => (
               <button
@@ -1278,7 +1286,7 @@ export default function GrimoireModal({
         <div className="relative flex-1 min-h-0 flex items-stretch lg:pl-[11.5rem] lg:pr-[3.25rem]">
           {/* LEFT EDGE — School of Magic Bookmarks (Все + 8 D&D schools) */}
           <nav
-            aria-label="Закладки по школам магии"
+            aria-label={t('grimoire.schoolTabsAria', 'Закладки по школам магии')}
             className="hidden lg:flex flex-col justify-center gap-1.5 absolute left-0 top-5 bottom-5 w-[11.5rem] z-20"
           >
             <button
@@ -1290,7 +1298,7 @@ export default function GrimoireModal({
             >
               <span className="flex items-center gap-2 whitespace-nowrap">
                 <BookOpen className="ud-homm-school-icon w-3.5 h-3.5 shrink-0" />
-                <span>Все школы</span>
+                <span>{t('grimoire.allSchools', 'Все школы')}</span>
               </span>
               <span className="ud-homm-tab-count text-[10px] font-mono shrink-0">{schoolCounts.all}</span>
             </button>
@@ -1337,13 +1345,13 @@ export default function GrimoireModal({
                   />
                 )}
                 <span className="ud-homm-section-heading text-sm sm:text-base font-bold truncate">
-                  {schoolFilter === 'all' ? 'Все школы магии' : schoolFilter}
+                  {schoolFilter === 'all' ? t('grimoire.allSchoolsFull', 'Все школы магии') : schoolFilter}
                   {' · '}
                   {circleFilter === 'all'
-                    ? 'Все круги'
+                    ? t('grimoire.allCircles', 'Все круги')
                     : Number(circleFilter) === 0
-                    ? 'Заговоры (0 круг)'
-                    : `${circleFilter} круг`}
+                    ? t('grimoire.cantripsFull', 'Заговоры (0 круг)')
+                    : `${circleFilter} ${t('grimoire.circleLabel', 'круг').toLowerCase()}`}
                 </span>
               </div>
 
@@ -1351,7 +1359,7 @@ export default function GrimoireModal({
                 <div
                   className="ud-bestiary-view-switch inline-flex items-center p-0.5 gap-0.5"
                   role="group"
-                  aria-label="Источник заклинаний"
+                  aria-label={t('grimoire.sourceScopeAria', 'Источник заклинаний')}
                 >
                   <button
                     type="button"
@@ -1359,7 +1367,7 @@ export default function GrimoireModal({
                     onClick={() => setSourceScope('all')}
                     className="ud-bestiary-view-btn px-2 py-1 text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap"
                   >
-                    Все ({spells.length})
+                    {t('grimoire.scopeAll', 'Все')} ({spells.length})
                   </button>
                   <button
                     type="button"
@@ -1367,7 +1375,7 @@ export default function GrimoireModal({
                     onClick={() => setSourceScope('base')}
                     className="ud-bestiary-view-btn px-2 py-1 text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap"
                   >
-                    Базовые ({baseSpells.length})
+                    {t('grimoire.scopeBase', 'Базовые')} ({baseSpells.length})
                   </button>
                   <button
                     type="button"
@@ -1376,7 +1384,7 @@ export default function GrimoireModal({
                     className="ud-bestiary-view-btn px-2 py-1 text-[11px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap"
                   >
                     <User className="w-3 h-3" />
-                    <span>Мои ({normalizedCustomSpells.length})</span>
+                    <span>{t('grimoire.scopeCustom', 'Мои')} ({normalizedCustomSpells.length})</span>
                   </button>
                 </div>
 
@@ -1385,17 +1393,17 @@ export default function GrimoireModal({
                     type="button"
                     onClick={openCreateCustomSpell}
                     className="ud-homm-filter-btn px-2.5 py-1 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap"
-                    title="Создать своё заклинание"
+                    title={t('grimoire.createCustomTip', 'Создать своё заклинание')}
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Своё</span>
+                    <span className="hidden sm:inline">{t('grimoire.customShort', 'Своё')}</span>
                   </button>
                 )}
 
                 <span className="text-[11px] text-[#c9b288] font-mono shrink-0 hidden md:inline">
                   {filteredSpells.length > visibleCount
                     ? `${visibleCount}/${filteredSpells.length}`
-                    : `Найдено: ${filteredSpells.length}`}
+                    : `${t('grimoire.found', 'Найдено:')} ${filteredSpells.length}`}
                 </span>
               </div>
             </div>
@@ -1408,7 +1416,7 @@ export default function GrimoireModal({
               {isLoadingSpells ? (
                 <div className="h-full min-h-[260px] flex flex-col items-center justify-center text-center gap-3 text-[#d9c496]">
                   <BookOpen className="w-9 h-9 text-[#dfb45e] animate-pulse" />
-                  <p className="text-sm font-semibold">Открываем страницы Гримуара…</p>
+                  <p className="text-sm font-semibold">{t('grimoire.loading', 'Открываем страницы Гримуара…')}</p>
                 </div>
               ) : loadError ? (
                 <div className="h-full min-h-[260px] flex flex-col items-center justify-center text-center gap-2 text-[#e6b3b8]">
@@ -1420,13 +1428,13 @@ export default function GrimoireModal({
                   <BookOpen className="w-9 h-9 text-[#c4964a]/40" />
                   <p className="text-sm font-semibold text-[#f0d9a2]">
                     {sourceScope === 'custom' && normalizedCustomSpells.length === 0
-                      ? 'У вас пока нет своих заклинаний'
-                      : 'Заклинаний не найдено'}
+                      ? t('grimoire.noCustomTitle', 'У вас пока нет своих заклинаний')
+                      : t('grimoire.noFoundTitle', 'Заклинаний не найдено')}
                   </p>
                   <p className="text-xs text-[#9c8f7d] max-w-xs">
                     {sourceScope === 'custom' && normalizedCustomSpells.length === 0
-                      ? 'Создайте авторское заклинание прямо здесь или в листе персонажа — его можно будет свободно редактировать.'
-                      : 'Попробуйте сбросить поиск или изменить школу, класс, круг или фильтры.'}
+                      ? t('grimoire.noCustomDesc', 'Создайте авторское заклинание прямо здесь или в листе персонажа — его можно будет свободно редактировать.')
+                      : t('grimoire.noFoundDesc', 'Попробуйте сбросить поиск или изменить школу, класс, круг или фильтры.')}
                   </p>
                   <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
                     {sourceScope === 'custom' && onSaveCustomSpell && (
@@ -1436,7 +1444,7 @@ export default function GrimoireModal({
                         className="ud-homm-btn-primary px-3.5 py-1.5 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
-                        <span>Создать заклинание</span>
+                        <span>{t('grimoire.createSpell', 'Создать заклинание')}</span>
                       </button>
                     )}
                     {activeAdvCount > 0 && (
@@ -1446,7 +1454,7 @@ export default function GrimoireModal({
                         className="ud-homm-reset-btn px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
-                        <span>Сбросить фильтры</span>
+                        <span>{t('grimoire.resetFilters', 'Сбросить фильтры')}</span>
                       </button>
                     )}
                   </div>
@@ -1466,7 +1474,7 @@ export default function GrimoireModal({
                           style={getSchoolStyle(sp.school)}
                           onClick={() => setActiveSpell(sp)}
                           className="ud-homm-tile group relative flex flex-col items-center text-center p-1.5 transition-colors focus:outline-none"
-                          title={`${sp.name} (${sp.school}, ${Number(sp.level) === 0 ? 'Заговор' : `${sp.level} круг`})`}
+                          title={`${sp.name} (${sp.school}, ${Number(sp.level) === 0 ? t('compendium.detailCantrip', 'Заговор') : `${sp.level} ${t('grimoire.circleLabel', 'круг').toLowerCase()}`})`}
                         >
                           {/* Compact framed icon box */}
                           <div className="ud-homm-tile-frame relative w-full h-[68px] sm:h-[74px] flex items-center justify-center overflow-hidden">
@@ -1482,7 +1490,7 @@ export default function GrimoireModal({
                             {known && (
                               <span
                                 className="ud-homm-known-badge absolute top-1 right-1 w-[1.15rem] h-[1.15rem] rounded-full flex items-center justify-center"
-                                title="Добавлено в лист"
+                                title={t('grimoire.addedInSheet', 'Добавлено в лист')}
                               >
                                 <Check className="w-3 h-3 stroke-[3]" />
                               </span>
@@ -1498,10 +1506,10 @@ export default function GrimoireModal({
                             {sp.isCustom && (
                               <span
                                 className="absolute bottom-1 left-1 px-1.5 h-[1.1rem] rounded-[3px] bg-amber-500/25 border border-amber-400/55 text-[#fce8b2] text-[9px] font-bold inline-flex items-center gap-0.5 leading-none"
-                                title="Ваше личное заклинание (можно редактировать)"
+                                title={t('grimoire.customBadgeTip', 'Ваше личное заклинание (можно редактировать)')}
                               >
                                 <User className="w-2.5 h-2.5" />
-                                <span>Моё</span>
+                                <span>{t('grimoire.customBadge', 'Моё')}</span>
                               </span>
                             )}
 
@@ -1511,17 +1519,17 @@ export default function GrimoireModal({
                                 {sp.concentration && (
                                   <span
                                     className="ud-homm-tag-conc min-w-[1.15rem] h-[1.1rem] px-1 text-[9.5px] font-bold flex items-center justify-center leading-none"
-                                    title="Концентрация"
+                                    title={t('grimoire.concentration', 'Концентрация')}
                                   >
-                                    К
+                                    {t('grimoire.concShort', 'К')}
                                   </span>
                                 )}
                                 {sp.ritual && (
                                   <span
                                     className="ud-homm-tag-ritual min-w-[1.15rem] h-[1.1rem] px-1 text-[9.5px] font-bold flex items-center justify-center leading-none"
-                                    title="Ритуал"
+                                    title={t('grimoire.ritual', 'Ритуал')}
                                   >
-                                    Р
+                                    {t('grimoire.ritualShort', 'Р')}
                                   </span>
                                 )}
                               </span>
@@ -1559,7 +1567,7 @@ export default function GrimoireModal({
                         }
                         className="ud-homm-btn-primary px-5 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer"
                       >
-                        <span>Показать ещё</span>
+                        <span>{t('grimoire.showMore', 'Показать ещё')}</span>
                       </button>
                     </div>
                   )}
@@ -1570,7 +1578,7 @@ export default function GrimoireModal({
 
           {/* RIGHT EDGE — Vertical Circle Bookmark Tabs (0–9 + Все) */}
           <nav
-            aria-label="Закладки по кругам магии"
+            aria-label={t('grimoire.circleTabsAria', 'Закладки по кругам магии')}
             className="hidden lg:flex flex-col justify-center gap-1.5 absolute right-0 top-5 bottom-5 w-[3.25rem] z-20"
           >
             <button
@@ -1578,9 +1586,9 @@ export default function GrimoireModal({
               data-active={circleFilter === 'all' ? 'true' : 'false'}
               onClick={() => setCircleFilter('all')}
               className="ud-homm-circle-tab py-1.5 px-1 text-[10px] font-bold tracking-wider"
-              title={`Все круги (${circleCounts.all})`}
+              title={`${t('grimoire.allCircles', 'Все круги')} (${circleCounts.all})`}
             >
-              Все
+              {t('grimoire.scopeAll', 'Все')}
             </button>
             {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((lvl) => (
               <button
@@ -1592,8 +1600,8 @@ export default function GrimoireModal({
                 className="ud-homm-circle-tab py-1.5 px-1 text-[11px] font-bold font-mono"
                 title={
                   lvl === 0
-                    ? `0 круг — Заговоры (${circleCounts[0]})`
-                    : `${lvl} круг (${circleCounts[lvl]})`
+                    ? `${t('grimoire.cantripZeroTitle', '0 круг — Заговоры')} (${circleCounts[0]})`
+                    : `${lvl} ${t('grimoire.circleLabel', 'круг').toLowerCase()} (${circleCounts[lvl]})`
                 }
               >
                 {lvl === 0 ? '0' : ROMAN_CIRCLES[lvl]}
@@ -1635,8 +1643,8 @@ export default function GrimoireModal({
                     <div className="ud-homm-sheet-school text-[10px] uppercase tracking-[0.16em] font-semibold">
                       {activeSpell.school} ·{' '}
                       {Number(activeSpell.level) === 0
-                        ? 'Заговор (0 круг)'
-                        : `${activeSpell.level} круг`}
+                        ? t('grimoire.cantripsFull', 'Заговор (0 круг)')
+                        : `${activeSpell.level} ${t('grimoire.circleLabel', 'круг').toLowerCase()}`}
                     </div>
                     <h3 className="ud-homm-sheet-title text-xl sm:text-2xl font-bold leading-tight mt-0.5">
                       {activeSpell.name}
@@ -1661,8 +1669,8 @@ export default function GrimoireModal({
                     setConfirmDeleteId('');
                   }}
                   className="ud-homm-icon-btn w-7 h-7 flex items-center justify-center shrink-0"
-                  title="Закрыть лист"
-                  aria-label="Закрыть лист"
+                  title={t('grimoire.closeSheet', 'Закрыть лист')}
+                  aria-label={t('grimoire.closeSheet', 'Закрыть лист')}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1673,25 +1681,25 @@ export default function GrimoireModal({
                 <div className="grid grid-cols-2 gap-2.5 text-xs">
                   <div className="ud-homm-meta-box p-2.5">
                     <div className="ud-homm-meta-label text-[10px] uppercase tracking-wider flex items-center gap-1 mb-0.5">
-                      <Clock className="w-3 h-3" /> Время накладывания
+                      <Clock className="w-3 h-3" /> {t('grimoire.castingTime', 'Время накладывания')}
                     </div>
                     <div className="text-[#eee5d6] font-semibold">{activeSpell.castingTime}</div>
                   </div>
                   <div className="ud-homm-meta-box p-2.5">
                     <div className="ud-homm-meta-label text-[10px] uppercase tracking-wider flex items-center gap-1 mb-0.5">
-                      <Crosshair className="w-3 h-3" /> Дистанция
+                      <Crosshair className="w-3 h-3" /> {t('grimoire.range', 'Дистанция')}
                     </div>
                     <div className="text-[#eee5d6] font-semibold">{activeSpell.range}</div>
                   </div>
                   <div className="ud-homm-meta-box p-2.5">
                     <div className="ud-homm-meta-label text-[10px] uppercase tracking-wider flex items-center gap-1 mb-0.5">
-                      <FlaskConical className="w-3 h-3" /> Компоненты
+                      <FlaskConical className="w-3 h-3" /> {t('grimoire.components', 'Компоненты')}
                     </div>
                     <div className="text-[#eee5d6] font-semibold">{activeSpell.components}</div>
                   </div>
                   <div className="ud-homm-meta-box p-2.5">
                     <div className="ud-homm-meta-label text-[10px] uppercase tracking-wider flex items-center gap-1 mb-0.5">
-                      <Hourglass className="w-3 h-3" /> Длительность
+                      <Hourglass className="w-3 h-3" /> {t('grimoire.duration', 'Длительность')}
                     </div>
                     <div className="text-[#eee5d6] font-semibold">{activeSpell.duration}</div>
                   </div>
@@ -1702,12 +1710,12 @@ export default function GrimoireModal({
                     {activeSpell.isCustom && (
                       <span className="px-2 py-0.5 text-[11px] font-bold rounded-[3px] bg-amber-500/20 border border-amber-400/50 text-[#fce8b2] inline-flex items-center gap-1">
                         <User className="w-3 h-3" />
-                        <span>Моё заклинание</span>
+                        <span>{t('grimoire.mySpell', 'Моё заклинание')}</span>
                       </span>
                     )}
                     {activeSpell.damageDice && (
                       <span className="ud-homm-formula-chip px-2.5 py-0.5 text-[11px] font-mono font-bold">
-                        Формула: {activeSpell.damageDice}
+                        {t('grimoire.formula', 'Формула:')} {activeSpell.damageDice}
                       </span>
                     )}
                     {activeSpell.damageType && (
@@ -1717,22 +1725,22 @@ export default function GrimoireModal({
                     )}
                     {activeSpell.isAttack && (
                       <span className="ud-homm-class-chip px-2 py-0.5 text-[11px]">
-                        Атака заклинанием
+                        {t('grimoire.spellAttack', 'Атака заклинанием')}
                       </span>
                     )}
                     {activeSpell.concentration && (
                       <span className="ud-homm-class-chip px-2 py-0.5 text-[11px]">
-                        Концентрация
+                        {t('grimoire.concentration', 'Концентрация')}
                       </span>
                     )}
                     {activeSpell.ritual && (
                       <span className="ud-homm-class-chip px-2 py-0.5 text-[11px]">
-                        Ритуал
+                        {t('grimoire.ritual', 'Ритуал')}
                       </span>
                     )}
                     {activeSpell.source && (
                       <span className="ud-homm-class-chip px-2 py-0.5 text-[11px] text-[#e6c98a]">
-                        Источник: {SOURCE_LABELS[activeSpell.source] || activeSpell.source}
+                        {t('grimoire.source', 'Источник')}: {SOURCE_LABELS[activeSpell.source] || activeSpell.source}
                       </span>
                     )}
                   </div>
@@ -1745,7 +1753,7 @@ export default function GrimoireModal({
                 {activeSpell.higherLevels && (
                   <div className="ud-homm-meta-box p-3 space-y-1">
                     <div className="ud-homm-meta-label text-[10px] uppercase tracking-wider font-semibold">
-                      На более высоких кругах
+                      {t('grimoire.higherLevels', 'На более высоких кругах')}
                     </div>
                     <p className="text-xs text-[#e5dccd] leading-relaxed">
                       {activeSpell.higherLevels}
@@ -1766,7 +1774,7 @@ export default function GrimoireModal({
                           className="ud-homm-btn-primary px-3.5 py-2 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
-                          <span>Изменить</span>
+                          <span>{t('common.edit', 'Изменить')}</span>
                         </button>
                       )}
                       {onDeleteCustomSpell && (
@@ -1781,7 +1789,7 @@ export default function GrimoireModal({
                             className="ud-btn-danger px-3 py-2 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
-                            <span>Подтвердить удаление</span>
+                            <span>{t('grimoire.confirmDelete', 'Подтвердить удаление')}</span>
                           </button>
                         ) : (
                           <button
@@ -1790,7 +1798,7 @@ export default function GrimoireModal({
                             className="ud-homm-btn-danger px-3.5 py-2 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
-                            <span>Удалить</span>
+                            <span>{t('common.delete', 'Удалить')}</span>
                           </button>
                         )
                       )}
@@ -1803,13 +1811,13 @@ export default function GrimoireModal({
                       }}
                       className="ud-homm-btn-secondary px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer"
                     >
-                      Закрыть
+                      {t('common.close', 'Закрыть')}
                     </button>
                   </>
                 ) : activeSpellKnown ? (
                   <>
                     <span className="ud-homm-added-badge px-3.5 py-2 text-xs font-bold flex items-center gap-1.5">
-                      Добавлено ✓
+                      {t('grimoire.addedCheck', 'Добавлено ✓')}
                     </span>
 
                     <div className="flex items-center gap-2">
@@ -1820,7 +1828,7 @@ export default function GrimoireModal({
                           className="ud-homm-btn-danger px-3.5 py-2 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
-                          <span>Убрать</span>
+                          <span>{t('grimoire.remove', 'Убрать')}</span>
                         </button>
                       )}
                       <button
@@ -1828,7 +1836,7 @@ export default function GrimoireModal({
                         onClick={() => setActiveSpell(null)}
                         className="ud-homm-btn-secondary px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer"
                       >
-                        Закрыть
+                        {t('common.close', 'Закрыть')}
                       </button>
                     </div>
                   </>
@@ -1839,14 +1847,14 @@ export default function GrimoireModal({
                       onClick={() => setActiveSpell(null)}
                       className="ud-homm-btn-secondary px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer"
                     >
-                      Закрыть
+                      {t('common.close', 'Закрыть')}
                     </button>
                     <button
                       type="button"
                       onClick={() => onAddSpell?.(activeSpell)}
                       className="ud-homm-btn-primary px-4 py-2 text-xs font-bold transition-colors cursor-pointer"
                     >
-                      + Добавить в лист
+                      {t('grimoire.addToSheet', '+ Добавить в лист')}
                     </button>
                   </>
                 )}
@@ -1885,10 +1893,12 @@ export default function GrimoireModal({
                   </div>
                   <div className="min-w-0">
                     <div className="ud-homm-sheet-school text-[10px] uppercase tracking-[0.16em] font-semibold">
-                      Личный Гримуар
+                      {t('grimoire.personalTitle', 'Личный Гримуар')}
                     </div>
                     <h3 className="ud-homm-sheet-title text-lg sm:text-xl font-bold truncate">
-                      {editingSpell.id ? 'Редактировать заклинание' : 'Новое заклинание'}
+                      {editingSpell.id
+                        ? t('grimoire.editSpellTitle', 'Редактировать заклинание')
+                        : t('grimoire.newSpellTitle', 'Новое заклинание')}
                     </h3>
                   </div>
                 </div>
@@ -1896,7 +1906,7 @@ export default function GrimoireModal({
                   type="button"
                   onClick={() => setEditingSpell(null)}
                   className="ud-homm-icon-btn w-7 h-7 flex items-center justify-center shrink-0 cursor-pointer"
-                  aria-label="Закрыть редактор"
+                  aria-label={t('common.close', 'Закрыть')}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1906,27 +1916,27 @@ export default function GrimoireModal({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <label className="sm:col-span-2 flex flex-col gap-1">
                     <span className="text-[10px] uppercase tracking-[0.12em] text-[#c9b084]">
-                      Название *
+                      {t('grimoire.nameReq', 'Название *')}
                     </span>
                     <input
                       type="text"
                       required
                       value={editingSpell.name}
                       onChange={(e) => setEditingSpell((p) => ({ ...p, name: e.target.value }))}
-                      placeholder="Например, Копьё заката"
+                      placeholder={t('grimoire.namePh', 'Например, Копьё заката')}
                       className="ud-homm-input w-full px-3 py-2 text-sm font-semibold text-[#f8e7bc] focus:outline-none"
                     />
                   </label>
 
                   <div className="flex flex-col gap-1">
                     <span className="text-[10px] uppercase tracking-[0.12em] text-[#c9b084]">
-                      Круг
+                      {t('grimoire.circleLabel', 'Круг')}
                     </span>
                     <FantasySelect
                       value={editingSpell.level}
                       options={SPELL_LEVEL_OPTIONS}
                       onChange={(val) => setEditingSpell((p) => ({ ...p, level: Number(val) }))}
-                      title="Круг заклинания"
+                      title={t('grimoire.circleLabel', 'Круг')}
                       accent="gold"
                       triggerClassName="py-2 rounded"
                     />
@@ -1934,13 +1944,13 @@ export default function GrimoireModal({
 
                   <div className="flex flex-col gap-1">
                     <span className="text-[10px] uppercase tracking-[0.12em] text-[#c9b084]">
-                      Школа магии
+                      {t('grimoire.schoolLabel', 'Школа магии')}
                     </span>
                     <FantasySelect
                       value={editingSpell.school}
                       options={SPELL_SCHOOL_OPTIONS}
                       onChange={(val) => setEditingSpell((p) => ({ ...p, school: val }))}
-                      title="Школа магии"
+                      title={t('grimoire.schoolLabel', 'Школа магии')}
                       accent="gold"
                       triggerClassName="py-2 rounded"
                     />
@@ -1948,7 +1958,7 @@ export default function GrimoireModal({
 
                   <label className="flex flex-col gap-1">
                     <span className="text-[10px] uppercase tracking-[0.12em] text-[#c9b084]">
-                      Время накладывания
+                      {t('grimoire.castingTime', 'Время накладывания')}
                     </span>
                     <input
                       type="text"
@@ -1960,7 +1970,7 @@ export default function GrimoireModal({
 
                   <label className="flex flex-col gap-1">
                     <span className="text-[10px] uppercase tracking-[0.12em] text-[#c9b084]">
-                      Дистанция
+                      {t('grimoire.range', 'Дистанция')}
                     </span>
                     <input
                       type="text"
@@ -1972,7 +1982,7 @@ export default function GrimoireModal({
 
                   <label className="flex flex-col gap-1">
                     <span className="text-[10px] uppercase tracking-[0.12em] text-[#c9b084]">
-                      Компоненты
+                      {t('grimoire.components', 'Компоненты')}
                     </span>
                     <input
                       type="text"
@@ -1984,7 +1994,7 @@ export default function GrimoireModal({
 
                   <label className="flex flex-col gap-1">
                     <span className="text-[10px] uppercase tracking-[0.12em] text-[#c9b084]">
-                      Длительность
+                      {t('grimoire.duration', 'Длительность')}
                     </span>
                     <input
                       type="text"
@@ -1996,26 +2006,26 @@ export default function GrimoireModal({
 
                   <label className="flex flex-col gap-1">
                     <span className="text-[10px] uppercase tracking-[0.12em] text-[#c9b084]">
-                      Формула урона / лечения
+                      {t('grimoire.formulaLabel', 'Формула урона / лечения')}
                     </span>
                     <input
                       type="text"
                       value={editingSpell.damageDice}
                       onChange={(e) => setEditingSpell((p) => ({ ...p, damageDice: e.target.value }))}
-                      placeholder="Например, 3d6 или 2d8+4"
+                      placeholder={t('grimoire.formulaPh', 'Например, 3d6 или 2d8+4')}
                       className="ud-homm-input w-full px-3 py-1.5 text-xs font-mono focus:outline-none"
                     />
                   </label>
 
                   <div className="flex flex-col gap-1">
                     <span className="text-[10px] uppercase tracking-[0.12em] text-[#c9b084]">
-                      Тип урона / стихия
+                      {t('grimoire.dmgElement', 'Тип урона / стихия')}
                     </span>
                     <FantasySelect
                       value={editingSpell.damageType || ''}
                       options={SPELL_DAMAGE_TYPE_OPTIONS}
                       onChange={(val) => setEditingSpell((p) => ({ ...p, damageType: val }))}
-                      title="Тип урона или стихия"
+                      title={t('grimoire.dmgElement', 'Тип урона / стихия')}
                       accent="gold"
                       triggerClassName="py-1.5 rounded"
                     />
@@ -2024,9 +2034,9 @@ export default function GrimoireModal({
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   {[
-                    { key: 'concentration', label: 'Концентрация (К)' },
-                    { key: 'ritual', label: 'Ритуал (Р)' },
-                    { key: 'isAttack', label: 'Бросок атаки' }
+                    { key: 'concentration', label: `${t('grimoire.concentration', 'Концентрация')} (${t('grimoire.concShort', 'К')})` },
+                    { key: 'ritual', label: `${t('grimoire.ritual', 'Ритуал')} (${t('grimoire.ritualShort', 'Р')})` },
+                    { key: 'isAttack', label: t('grimoire.flagAttack', 'Бросок атаки') }
                   ].map((flag) => (
                     <button
                       key={flag.key}
@@ -2044,7 +2054,7 @@ export default function GrimoireModal({
 
                 <div className="space-y-1.5">
                   <span className="text-[10px] uppercase tracking-[0.12em] text-[#c9b084]">
-                    Классы (если не выбрано — доступно в любом фильтре)
+                    {t('grimoire.classesHint', 'Классы (если не выбрано — доступно в любом фильтре)')}
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {SPELL_CLASSES.map((cls) => {
@@ -2066,26 +2076,26 @@ export default function GrimoireModal({
 
                 <label className="flex flex-col gap-1">
                   <span className="text-[10px] uppercase tracking-[0.12em] text-[#c9b084]">
-                    Описание
+                    {t('grimoire.descLabel', 'Описание')}
                   </span>
                   <textarea
                     rows={4}
                     value={editingSpell.description}
                     onChange={(e) => setEditingSpell((p) => ({ ...p, description: e.target.value }))}
-                    placeholder="Подробное описание эффекта заклинания..."
+                    placeholder={t('grimoire.descPh', 'Подробное описание эффекта заклинания...')}
                     className="ud-homm-input w-full px-3 py-2 text-xs leading-relaxed focus:outline-none resize-y"
                   />
                 </label>
 
                 <label className="flex flex-col gap-1">
                   <span className="text-[10px] uppercase tracking-[0.12em] text-[#c9b084]">
-                    На более высоких кругах
+                    {t('grimoire.higherLevels', 'На более высоких кругах')}
                   </span>
                   <textarea
                     rows={2}
                     value={editingSpell.higherLevels}
                     onChange={(e) => setEditingSpell((p) => ({ ...p, higherLevels: e.target.value }))}
-                    placeholder="Как усиливается заклинание при использовании ячейки более высокого круга..."
+                    placeholder={t('grimoire.higherLevelsPh', 'Как усиливается заклинание при использовании ячейки более высокого круга...')}
                     className="ud-homm-input w-full px-3 py-2 text-xs leading-relaxed focus:outline-none resize-y"
                   />
                 </label>
@@ -2097,14 +2107,18 @@ export default function GrimoireModal({
                   onClick={() => setEditingSpell(null)}
                   className="ud-homm-btn-secondary px-4 py-2 text-xs font-semibold cursor-pointer"
                 >
-                  Отмена
+                  {t('common.cancel', 'Отмена')}
                 </button>
                 <button
                   type="submit"
                   className="ud-homm-btn-primary px-4 py-2 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>{editingSpell.id ? 'Сохранить изменения' : 'Создать'}</span>
+                  <span>
+                    {editingSpell.id
+                      ? t('grimoire.saveChanges', 'Сохранить изменения')
+                      : t('grimoire.createBtn', 'Создать')}
+                  </span>
                 </button>
               </div>
             </form>
@@ -2122,7 +2136,7 @@ export default function GrimoireModal({
       className="fixed inset-0 z-[10000] bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 md:p-6"
       role="dialog"
       aria-modal="true"
-      aria-label="Гримуар заклинаний"
+      aria-label={t('grimoire.title', 'Гримуар заклинаний')}
       onMouseDown={onClose}
     >
       {shellContent}

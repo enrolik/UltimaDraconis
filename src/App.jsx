@@ -190,6 +190,7 @@ export default function App() {
   const charWriteTimersRef = useRef(new Map());
   const charWriteChainRef = useRef(new Map());
   const creatingDefaultCharForUidRef = useRef('');
+  const lastSyncedPartySheetSigRef = useRef(new Map());
 
   useEffect(() => {
     charactersRef.current = characters;
@@ -675,6 +676,74 @@ export default function App() {
     };
   }, [user, gateAuthenticated, effectiveUid]);
 
+  // Синхронизация снимков листов персонажей в общую коллекцию мира lore_party_{worldKey},
+  // чтобы Мастер мог просматривать их в режиме только чтения без доступа к личным документам игрока.
+  const joinedWorldKeys = useMemo(() => {
+    if (!effectiveUid) return [];
+    const keys = new Set();
+    worldsList.forEach((w) => {
+      if (
+        w &&
+        w.hostId !== effectiveUid &&
+        Array.isArray(w.memberIds) &&
+        w.memberIds.includes(effectiveUid)
+      ) {
+        const key = w.code || w.id;
+        if (key) keys.add(key);
+      }
+    });
+    return Array.from(keys);
+  }, [worldsList, effectiveUid]);
+
+  useEffect(() => {
+    lastSyncedPartySheetSigRef.current.clear();
+  }, [effectiveUid]);
+
+  useEffect(() => {
+    if (!user || !gateAuthenticated || !effectiveUid) return;
+    if (joinedWorldKeys.length === 0 || characters.length === 0) return;
+
+    const ownerName = profile?.displayName || 'Игрок';
+    const timer = setTimeout(() => {
+      joinedWorldKeys.forEach((worldKey) => {
+        characters.forEach((charItem) => {
+          if (!charItem?.id) return;
+          const cacheKey = `${worldKey}::${charItem.id}`;
+          const snapshotPayload = {
+            ...charItem,
+            rawId: charItem.id,
+            ownerUid: effectiveUid,
+            ownerName,
+            worldKey
+          };
+          let sig = '';
+          try {
+            sig = JSON.stringify(snapshotPayload);
+          } catch {
+            return;
+          }
+          if (lastSyncedPartySheetSigRef.current.get(cacheKey) === sig) return;
+          lastSyncedPartySheetSigRef.current.set(cacheKey, sig);
+          const snapRef = doc(
+            db,
+            'artifacts',
+            appId,
+            'public',
+            'data',
+            `lore_party_${worldKey}`,
+            `${effectiveUid}__${charItem.id}`
+          );
+          setDoc(snapRef, { ...snapshotPayload, updatedAt: Date.now() }).catch((err) => {
+            lastSyncedPartySheetSigRef.current.delete(cacheKey);
+            console.warn('Не удалось синхронизировать снимок листа игрока:', err?.code || err?.message);
+          });
+        });
+      });
+    }, 800);
+
+    return () => clearTimeout(timer);
+  }, [user, gateAuthenticated, effectiveUid, joinedWorldKeys, characters, profile?.displayName]);
+
   // 3. Подписка на Хронологию и Бестиарий кампании
   useEffect(() => {
     if (!user || !gateAuthenticated) return;
@@ -821,7 +890,8 @@ export default function App() {
         'tokenImageY',
         'tokenImageFit',
         'tokenShowName',
-        'tokenShowHp'
+        'tokenShowHp',
+        'isSpecial'
       ]),
     []
   );
@@ -851,7 +921,7 @@ export default function App() {
             await setDoc(charRef, pendingPatch, { merge: true });
 
             const needsTokenSync = Object.keys(pendingPatch).some((k) => TOKEN_SYNC_FIELDS.has(k));
-            if (needsTokenSync && roomCode && roomHostId !== effectiveUid) {
+            if (needsTokenSync && roomCode) {
               const latestChar =
                 charactersRef.current.find((c) => c.id === targetCharId) || activeCharRef.current;
               if (latestChar) {
@@ -882,7 +952,8 @@ export default function App() {
                     tokenImageY: latestChar.tokenImageY ?? 0,
                     tokenImageFit: latestChar.tokenImageFit || 'contain',
                     tokenShowName: latestChar.tokenShowName ?? true,
-                    tokenShowHp: latestChar.tokenShowHp ?? true
+                    tokenShowHp: latestChar.tokenShowHp ?? true,
+                    isSpecial: Boolean(latestChar.isSpecial)
                   });
                 }
               }
@@ -918,7 +989,7 @@ export default function App() {
       charWriteChainRef.current.set(targetCharId, nextChain);
       await nextChain;
     },
-    [user, effectiveUid, roomCode, roomHostId, TOKEN_SYNC_FIELDS]
+    [user, effectiveUid, roomCode, TOKEN_SYNC_FIELDS]
   );
 
   const flushAllCharacterWrites = useCallback(async () => {
@@ -1318,6 +1389,20 @@ export default function App() {
     pendingCharPatchesRef.current.delete(charId);
     inFlightCharPatchesRef.current.delete(charId);
     await deleteDoc(doc(db, 'artifacts', appId, 'users', effectiveUid, 'characters', charId));
+    joinedWorldKeys.forEach((worldKey) => {
+      lastSyncedPartySheetSigRef.current.delete(`${worldKey}::${charId}`);
+      deleteDoc(
+        doc(
+          db,
+          'artifacts',
+          appId,
+          'public',
+          'data',
+          `lore_party_${worldKey}`,
+          `${effectiveUid}__${charId}`
+        )
+      ).catch(() => {});
+    });
     const remaining = characters.filter((c) => c.id !== charId);
     if (remaining[0]) {
       await updateProfile({ activeCharId: remaining[0].id });
@@ -1669,6 +1754,7 @@ export default function App() {
                   inspirationMode={profile?.inspirationMode || 'standard'}
                   abilitiesLayout={profile?.abilitiesLayout || 'single'}
                   levelUpMode={profile?.levelUpMode || 'wizard'}
+                  isDM={profile?.role === 'dm'}
                   showToast={showToast}
                 />
               )}
@@ -1726,6 +1812,7 @@ export default function App() {
                   profile={profile}
                   updateProfile={updateProfile}
                   activeChar={activeChar}
+                  characters={characters}
                   bestiaryEntries={mergedBestiaryEntries}
                   roomCode={roomCode}
                   setRoomCode={setRoomCode}

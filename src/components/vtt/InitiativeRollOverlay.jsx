@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Dices, Pencil, Sword, X } from 'lucide-react';
+import { useI18n } from '../../i18n/useI18n.js';
 
 function resolveModifierText(bonus) {
   const n = Number(bonus) || 0;
@@ -19,6 +20,7 @@ export default function InitiativeRollOverlay({
   onStartCombat,
   onClose
 }) {
+  const { t } = useI18n();
   const entries = useMemo(() => {
     const raw = Array.isArray(rollEvent?.entries) ? rollEvent.entries : [];
     const results = rollEvent?.results && typeof rollEvent.results === 'object'
@@ -167,7 +169,7 @@ export default function InitiativeRollOverlay({
       className="fixed inset-0 z-[10010] bg-black/78 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 font-serif"
       role="dialog"
       aria-modal="true"
-      aria-label="Бросок инициативы"
+      aria-label={t('initOverlay.aria')}
     >
       <div
         className="ud-ornate w-full max-w-2xl max-h-[88dvh] flex flex-col overflow-hidden bg-gradient-to-b from-[#161210]/96 to-[#0c0a09]/98 border border-amber-400/45 rounded-2xl shadow-[0_24px_80px_rgba(0,0,0,0.85),0_0_40px_rgba(245,158,11,0.14)] text-slate-100"
@@ -185,18 +187,18 @@ export default function InitiativeRollOverlay({
             </div>
             <div className="min-w-0">
               <div className="text-[10px] font-bold uppercase tracking-[0.28em] text-amber-300/80">
-                Начало боя
+                {t('initOverlay.eyebrow')}
               </div>
               <h2 className="text-lg sm:text-xl font-bold text-[#ebd39c] tracking-wide truncate">
-                {allReady ? 'Порядок инициативы готов' : 'Бросок инициативы'}
+                {allReady ? t('initOverlay.titleReady') : t('initOverlay.titleRolling')}
               </h2>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Закрыть"
-            title={isDM ? 'Отменить подготовку боя' : 'Скрыть окно'}
+            aria-label={t('common.close')}
+            title={isDM ? t('initOverlay.closeDm') : t('initOverlay.closePlayer')}
             className="ud-modal-close w-8 h-8 flex items-center justify-center shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -278,34 +280,36 @@ export default function InitiativeRollOverlay({
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="text-sm font-bold text-slate-100 truncate">
-                      {entry.name || 'Боец'}
+                      {entry.name || t('initOverlay.defaultName')}
                     </span>
                     {isCrit && (
                       <span className="text-[10px] font-mono font-bold text-amber-300 shrink-0">
-                        КРИТ!
+                        {t('initOverlay.crit')}
                       </span>
                     )}
                     {isFumble && (
                       <span className="text-[10px] font-mono font-bold text-rose-300 shrink-0">
-                        ПРОВАЛ
+                        {t('initOverlay.fumble')}
                       </span>
                     )}
                     {isLanded && isManual && (
                       <span className="text-[10px] font-mono text-amber-200/80 shrink-0">
-                        вручную
+                        {t('initOverlay.manualTag')}
                       </span>
                     )}
                   </div>
                   <div className="text-[11px] font-mono text-slate-400 tabular-nums">
                     {isLanded
                       ? isManual
-                        ? `Итог задан вручную (мод. ${resolveModifierText(bonus)})`
-                        : `к20 (${nat}) ${resolveModifierText(bonus)}`
+                        ? t('initOverlay.manualNote').replace('{mod}', resolveModifierText(bonus))
+                        : t('initOverlay.rolledNote')
+                            .replace('{nat}', String(nat))
+                            .replace('{mod}', resolveModifierText(bonus))
                       : isSpinning
-                      ? `Бросаем к20 ${resolveModifierText(bonus)}…`
+                      ? t('initOverlay.spinningNote').replace('{mod}', resolveModifierText(bonus))
                       : canEdit
-                      ? `Бросьте к20 (${resolveModifierText(bonus)}) или введите число`
-                      : `Ожидание броска (${resolveModifierText(bonus)})…`}
+                      ? t('initOverlay.promptNote').replace('{mod}', resolveModifierText(bonus))
+                      : t('initOverlay.waitingNote').replace('{mod}', resolveModifierText(bonus))}
                   </div>
                 </div>
 
@@ -324,11 +328,11 @@ export default function InitiativeRollOverlay({
                           });
                           onRollEntry?.(entry.id);
                         }}
-                        title="Бросить к20"
+                        title={t('initOverlay.rollD20')}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/55 text-amber-200 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
                       >
                         <Dices className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">к20</span>
+                        <span className="hidden sm:inline">{t('initOverlay.d20Short')}</span>
                       </button>
 
                       <form
@@ -351,13 +355,13 @@ export default function InitiativeRollOverlay({
                             }))
                           }
                           placeholder={total !== null ? String(total) : '15'}
-                          aria-label={`Инициатива для ${entry.name || 'бойца'}`}
+                          aria-label={t('initOverlay.inputAria').replace('{name}', entry.name || t('initOverlay.defaultName'))}
                           className="w-12 px-1.5 py-1.5 rounded-lg bg-slate-950/90 border border-slate-700 focus:border-amber-400 text-center font-mono text-xs font-bold text-slate-100 placeholder:text-slate-600 focus:outline-none tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                         />
                         <button
                           type="submit"
-                          title="Применить значение"
-                          aria-label="Применить значение"
+                          title={t('initOverlay.applyValue')}
+                          aria-label={t('initOverlay.applyValue')}
                           className="p-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-200 transition-colors cursor-pointer"
                         >
                           <Check className="w-3.5 h-3.5" />
@@ -371,8 +375,8 @@ export default function InitiativeRollOverlay({
                       <button
                         type="button"
                         onClick={() => onRollEntry?.(entry.id)}
-                        title="Перебросить к20"
-                        aria-label="Перебросить к20"
+                        title={t('initOverlay.rerollD20')}
+                        aria-label={t('initOverlay.rerollD20')}
                         className="p-1.5 rounded-lg bg-slate-900/75 hover:bg-amber-500/20 border border-slate-700/80 hover:border-amber-400/50 text-slate-300 hover:text-amber-200 transition-colors cursor-pointer"
                       >
                         <Dices className="w-3.5 h-3.5" />
@@ -386,8 +390,8 @@ export default function InitiativeRollOverlay({
                           }));
                           setEditingIds((prev) => ({ ...prev, [entry.id]: true }));
                         }}
-                        title="Ввести вручную"
-                        aria-label="Ввести вручную"
+                        title={t('initOverlay.enterManual')}
+                        aria-label={t('initOverlay.enterManual')}
                         className="p-1.5 rounded-lg bg-slate-900/75 hover:bg-amber-500/20 border border-slate-700/80 hover:border-amber-400/50 text-slate-300 hover:text-amber-200 transition-colors cursor-pointer"
                       >
                         <Pencil className="w-3.5 h-3.5" />
@@ -439,10 +443,10 @@ export default function InitiativeRollOverlay({
         {/* Footer */}
         <footer className="px-4 sm:px-5 py-3.5 border-t border-amber-500/20 flex flex-wrap items-center justify-between gap-2.5">
           <div className="text-xs text-slate-400 font-mono tabular-nums">
-            Готово: <span className="text-amber-300 font-bold">{readyCount}</span> / {totalCount}
+            {t('initOverlay.readyCount')} <span className="text-amber-300 font-bold">{readyCount}</span> / {totalCount}
             {!isDM && (
               <span className="ml-2 font-serif text-slate-400">
-                · {allReady ? 'Ожидание Мастера…' : 'Бросьте или введите инициативу'}
+                · {allReady ? t('initOverlay.waitingDm') : t('initOverlay.playerPrompt')}
               </span>
             )}
           </div>
@@ -455,7 +459,7 @@ export default function InitiativeRollOverlay({
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 hover:border-amber-500/45 text-slate-200 hover:text-amber-200 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Dices className="w-3.5 h-3.5" />
-                <span>{allReady ? 'Перебросить всем' : 'Бросить оставшимся'}</span>
+                <span>{allReady ? t('initOverlay.rerollAll') : t('initOverlay.rollRemaining')}</span>
               </button>
               <button
                 type="button"
@@ -463,7 +467,7 @@ export default function InitiativeRollOverlay({
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400/70 text-amber-100 text-xs font-bold tracking-wide transition-colors cursor-pointer whitespace-nowrap shadow-[0_0_20px_rgba(245,158,11,0.18)]"
               >
                 <Sword className="w-3.5 h-3.5" />
-                <span>В бой!</span>
+                <span>{t('initOverlay.startCombat')}</span>
               </button>
             </div>
           )}

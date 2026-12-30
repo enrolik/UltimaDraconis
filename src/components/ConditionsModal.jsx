@@ -1,45 +1,61 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Eye, X, Check, Search, RotateCcw } from 'lucide-react';
 import { CHARACTER_CONDITIONS } from '../constants/dnd.js';
+import { lockBodyScroll } from '../utils/scrollLock.js';
+import { useI18n } from '../i18n/useI18n.js';
 
 export default function ConditionsModal({ open, activeConditions = [], onToggle, onClearAll, onClose }) {
+  const { t } = useI18n();
   const [query, setQuery] = useState('');
 
+  const onCloseRef = useRef(onClose);
   useEffect(() => {
-    if (!open || typeof document === 'undefined') return undefined;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    return lockBodyScroll();
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || typeof window === 'undefined') return undefined;
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') onClose?.();
+      if (e.key === 'Escape') onCloseRef.current?.();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open || typeof document === 'undefined') return null;
 
   const activeSet = new Set(Array.isArray(activeConditions) ? activeConditions : []);
+  const localizedConditions = CHARACTER_CONDITIONS.map((cond) => ({
+    ...cond,
+    displayLabel: t(`condition.${cond.id}.label`, cond.label),
+    displayHint: t(`condition.${cond.id}.hint`, cond.ruleHint)
+  }));
   const normalizedQuery = query.trim().toLowerCase();
-  const filtered = CHARACTER_CONDITIONS.filter((cond) => {
+  const filtered = localizedConditions.filter((cond) => {
     if (!normalizedQuery) return true;
     return (
-      cond.label.toLowerCase().includes(normalizedQuery) ||
-      cond.ruleHint.toLowerCase().includes(normalizedQuery)
+      cond.displayLabel.toLowerCase().includes(normalizedQuery) ||
+      cond.displayHint.toLowerCase().includes(normalizedQuery) ||
+      cond.label.toLowerCase().includes(normalizedQuery)
     );
   });
 
-  const activeList = CHARACTER_CONDITIONS.filter((c) => activeSet.has(c.id));
+  const activeList = localizedConditions.filter((c) => activeSet.has(c.id));
 
   return createPortal(
     <div
       className="fixed inset-0 z-[9995] bg-black/82 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 font-serif"
       role="dialog"
       aria-modal="true"
-      aria-label="Состояния персонажа"
+      aria-label={t('conditions.title', 'Состояния персонажа')}
       onMouseDown={() => onClose?.()}
     >
       <div
@@ -54,12 +70,15 @@ export default function ConditionsModal({ open, activeConditions = [], onToggle,
             </div>
             <div className="min-w-0">
               <h2 className="text-lg sm:text-xl font-bold text-amber-200 leading-tight">
-                Состояния персонажа
+                {t('conditions.title', 'Состояния персонажа')}
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
                 {activeList.length > 0
-                  ? `Активно состояний: ${activeList.length}. Нажмите на карточку, чтобы снять или добавить.`
-                  : 'Нажмите на состояние, чтобы наложить его на персонажа.'}
+                  ? t(
+                      'conditions.activeSummary',
+                      'Активно состояний: {count}. Нажмите на карточку, чтобы снять или добавить.'
+                    ).replace('{count}', String(activeList.length))
+                  : t('conditions.emptySummary', 'Нажмите на состояние, чтобы наложить его на персонажа.')}
               </p>
             </div>
           </div>
@@ -70,17 +89,17 @@ export default function ConditionsModal({ open, activeConditions = [], onToggle,
                 type="button"
                 onClick={() => onClearAll?.()}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700/80 bg-slate-900/70 text-xs font-semibold text-slate-300 hover:border-amber-400/45 hover:text-amber-200 transition-colors cursor-pointer"
-                title="Снять все активные состояния"
+                title={t('conditions.clearAllTitle', 'Снять все активные состояния')}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Снять все</span>
+                <span className="hidden sm:inline">{t('conditions.clearAll', 'Снять все')}</span>
               </button>
             )}
             <button
               type="button"
               onClick={() => onClose?.()}
               className="ud-modal-close w-8 h-8 flex items-center justify-center shrink-0 cursor-pointer"
-              aria-label="Закрыть"
+              aria-label={t('common.close', 'Закрыть')}
             >
               <X className="w-4 h-4" />
             </button>
@@ -95,14 +114,14 @@ export default function ConditionsModal({ open, activeConditions = [], onToggle,
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Найти состояние или эффект..."
+              placeholder={t('conditions.searchPlaceholder', 'Найти состояние или эффект...')}
               className="w-full pl-9 pr-8 py-1.5 rounded-lg bg-[#0b090c] border border-amber-500/25 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-teal-400/60 transition-colors"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
-                aria-label="Очистить поиск"
+                aria-label={t('common.clearSearch', 'Очистить поиск')}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-200 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
@@ -118,9 +137,9 @@ export default function ConditionsModal({ open, activeConditions = [], onToggle,
                   type="button"
                   onClick={() => onToggle?.(cond.id)}
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-teal-400/40 bg-teal-950/50 text-[11px] font-semibold text-teal-200 hover:bg-teal-900/60 transition-colors cursor-pointer"
-                  title="Нажмите, чтобы снять"
+                  title={t('conditions.clickToRemove', 'Нажмите, чтобы снять')}
                 >
-                  <span>{cond.label}</span>
+                  <span>{cond.displayLabel}</span>
                   <X className="w-3 h-3 opacity-80" />
                 </button>
               ))}
@@ -132,7 +151,7 @@ export default function ConditionsModal({ open, activeConditions = [], onToggle,
         <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-4 bg-[#0d0a0e]">
           {filtered.length === 0 ? (
             <p className="py-10 text-center text-sm text-slate-400">
-              По запросу «{query}» ничего не найдено.
+              {t('conditions.notFound', 'По запросу «{query}» ничего не найдено.').replace('{query}', query)}
             </p>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -156,7 +175,7 @@ export default function ConditionsModal({ open, activeConditions = [], onToggle,
                           isActive ? 'text-teal-200' : 'text-amber-100'
                         }`}
                       >
-                        {cond.label}
+                        {cond.displayLabel}
                       </span>
 
                       <span
@@ -167,12 +186,12 @@ export default function ConditionsModal({ open, activeConditions = [], onToggle,
                         }`}
                       >
                         {isActive && <Check className="w-3 h-3" />}
-                        <span>{isActive ? 'Активно' : 'Выбрать'}</span>
+                        <span>{isActive ? t('conditions.active', 'Активно') : t('conditions.select', 'Выбрать')}</span>
                       </span>
                     </div>
 
                     <p className="text-[13px] text-slate-200/90 leading-relaxed whitespace-normal break-words">
-                      {cond.ruleHint}
+                      {cond.displayHint}
                     </p>
                   </button>
                 );

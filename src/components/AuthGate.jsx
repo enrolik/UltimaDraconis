@@ -1,6 +1,8 @@
 import { KeyRound, Lock, Mail, User } from 'lucide-react';
+import { useI18n } from '../i18n/useI18n.js';
 
 export function AuthLoadingScreen() {
+  const { t } = useI18n();
   return (
     <div className="min-h-screen font-serif bg-gradient-to-t from-slate-950 to-slate-900 text-slate-200 flex flex-col items-center justify-center p-4">
       <div className="w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center animate-pulse mb-3">
@@ -11,7 +13,7 @@ export function AuthLoadingScreen() {
         />
       </div>
       <p className="text-xs uppercase tracking-widest text-amber-400 font-bold text-center">
-        Открываем врата ULTIMA DRACONIS...
+        {t('auth.loading', 'Открываем врата ULTIMA DRACONIS...')}
       </p>
     </div>
   );
@@ -31,6 +33,7 @@ export default function AuthGate({
   onManualAuthSubmit,
   onPasswordReset
 }) {
+  const { t } = useI18n();
   return (
     <div className="ud-app-root h-[100dvh] font-serif bg-gradient-to-t from-slate-950 to-slate-900 text-slate-100 relative overflow-hidden flex items-center justify-center px-4 py-3 sm:py-5">
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(245,158,11,0.14),_transparent_55%),radial-gradient(circle_at_bottom_right,_rgba(168,85,247,0.12),_transparent_50%)] pointer-events-none" />
@@ -46,7 +49,7 @@ export default function AuthGate({
             ULTIMA DRACONIS
           </h1>
           <p className="text-[11px] sm:text-xs font-serif text-slate-400 leading-snug max-w-sm">
-            Виртуальный стол D&D 5e: листы персонажей, бестиарий, хроника мира и тактические бои
+            {t('auth.tagline', 'Виртуальный стол D&D 5e: листы персонажей, бестиарий, хроника мира и тактические бои')}
           </p>
         </div>
 
@@ -75,14 +78,14 @@ export default function AuthGate({
                 d="M12 4.75c1.79 0 3.41.62 4.68 1.82l3.51-3.51C18.07 1.19 15.3 0 12 0 7.24 0 3.05 2.8 1.02 6.82l4.01 3.14c.98-2.94 3.73-5.21 6.97-5.21Z"
               />
             </svg>
-            <span>Войти через Google аккаунт</span>
+            <span>{t('auth.googleSignIn', 'Войти через Google аккаунт')}</span>
           </button>
         </div>
 
         <div className="relative flex items-center justify-center gap-3">
           <div className="border-t border-amber-500/20 flex-1" />
           <span className="font-serif text-[11px] uppercase tracking-wider text-slate-500 shrink-0">
-            или
+            {t('auth.or', 'или')}
           </span>
           <div className="border-t border-amber-500/20 flex-1" />
         </div>
@@ -102,7 +105,7 @@ export default function AuthGate({
                   : 'border-transparent text-slate-400 font-serif hover:text-slate-200'
               }`}
             >
-              Вход
+              {t('auth.tabLogin', 'Вход')}
             </button>
             <button
               type="button"
@@ -117,7 +120,7 @@ export default function AuthGate({
                   : 'border-transparent text-slate-400 font-serif hover:text-slate-200'
               }`}
             >
-              Регистрация
+              {t('auth.tabRegister', 'Регистрация')}
             </button>
           </div>
 
@@ -136,13 +139,15 @@ export default function AuthGate({
           <form onSubmit={onManualAuthSubmit} className="space-y-2.5">
             {authTab === 'register' && (
               <div>
-                <label className="text-[11px] text-slate-400 block mb-0.5">Ваше имя в игре</label>
+                <label className="text-[11px] text-slate-400 block mb-0.5">
+                  {t('auth.displayName', 'Ваше имя в игре')}
+                </label>
                 <div className="relative">
                   <User className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     required
-                    placeholder="Напр. Торин или Мастер Эльминстер"
+                    placeholder={t('auth.displayNamePlaceholder', 'Напр. Торин или Мастер Эльминстер')}
                     value={authForm.displayName}
                     onChange={(e) => setAuthForm({ ...authForm, displayName: e.target.value })}
                     className="w-full font-serif pl-9 pr-3 py-2 rounded-xl bg-slate-950/75 border border-slate-800/90 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
@@ -153,7 +158,7 @@ export default function AuthGate({
 
             <div>
               <label className="text-[11px] text-slate-400 font-serif block mb-0.5">
-                Электронная почта (Email)
+                {t('auth.email', 'Электронная почта (Email)')}
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -170,7 +175,9 @@ export default function AuthGate({
 
             <div>
               <div className="flex items-center justify-between mb-0.5">
-                <label className="text-[11px] text-slate-400 block">Пароль</label>
+                <label className="text-[11px] text-slate-400 block">
+                  {t('auth.password', 'Пароль')}
+                </label>
                 {authTab === 'login' && onPasswordReset && (
                   <button
                     type="button"
@@ -178,7 +185,7 @@ export default function AuthGate({
                     onClick={onPasswordReset}
                     className="text-[11px] text-amber-400/85 hover:text-amber-300 transition-colors cursor-pointer disabled:opacity-50"
                   >
-                    Забыли пароль?
+                    {t('auth.forgotPassword', 'Забыли пароль?')}
                   </button>
                 )}
               </div>
@@ -188,7 +195,7 @@ export default function AuthGate({
                   type="password"
                   required
                   minLength={6}
-                  placeholder="Минимум 6 символов"
+                  placeholder={t('auth.passwordPlaceholder', 'Минимум 6 символов')}
                   value={authForm.password}
                   onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
                   className="font-serif w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950/75 border border-slate-800/90 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
@@ -204,10 +211,10 @@ export default function AuthGate({
               <KeyRound className="w-4 h-4" />
               <span>
                 {authLoading
-                  ? 'Подождите...'
+                  ? t('auth.wait', 'Подождите...')
                   : authTab === 'register'
-                  ? 'Создать аккаунт и войти'
-                  : 'Войти в мир'}
+                  ? t('auth.submitRegister', 'Создать аккаунт и войти')
+                  : t('auth.submitLogin', 'Войти в мир')}
               </span>
             </button>
           </form>

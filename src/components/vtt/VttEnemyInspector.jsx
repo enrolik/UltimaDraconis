@@ -28,6 +28,7 @@ import {
   shouldUseBossEntrance
 } from '../../utils/bossEntrance.js';
 import { getBestiaryArtwork, getBestiaryCardImage } from '../../constants/bestiaryArt.js';
+import { useI18n } from '../../i18n/useI18n.js';
 
 export function TokenConditionIcon({ id, className = 'w-3 h-3' }) {
   switch (id) {
@@ -63,6 +64,7 @@ export default function VttEnemyInspector({
   showToast,
   onRoll
 }) {
+  const { t } = useI18n();
   const [bossConfigOpen, setBossConfigOpen] = useState(false);
 
   if (!et) return null;
@@ -117,14 +119,14 @@ export default function VttEnemyInspector({
               </h3>
               {sb?.cr && (
                 <span className="px-1.5 py-0.5 rounded bg-rose-950/80 border border-rose-500/40 text-rose-300 font-mono text-[10px] font-bold shrink-0">
-                  ПО {sb.cr}
+                  {t('enemyInsp.crShort')} {sb.cr}
                 </span>
               )}
             </div>
             <p className="text-[11px] italic text-slate-400 mt-0.5 truncate">
               {sb
                 ? `${sb.size} ${sb.creatureType}`
-                : 'Враг без шаблона Бестиария'}
+                : t('enemyInsp.noTemplate')}
             </p>
             <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
               <button
@@ -140,8 +142,8 @@ export default function VttEnemyInspector({
                   });
                   showToast(
                     nextHidden
-                      ? `Токен «${et.name}» скрыт для игроков`
-                      : `Токен «${et.name}» снова виден игрокам`
+                      ? t('enemyInsp.toastHidden').replace('{name}', et.name)
+                      : t('enemyInsp.toastVisible').replace('{name}', et.name)
                   );
                 }}
                 className={`px-2 py-0.5 rounded-lg border text-[10px] font-semibold flex items-center gap-1 transition-colors cursor-pointer ${
@@ -149,10 +151,10 @@ export default function VttEnemyInspector({
                     ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
                     : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-amber-300'
                 }`}
-                title={isHidden ? 'Показать игрокам' : 'Скрыть от игроков'}
+                title={isHidden ? t('enemyInsp.showPlayers') : t('enemyInsp.hidePlayers')}
               >
                 {isHidden ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                <span>{isHidden ? 'Скрыт' : 'Виден'}</span>
+                <span>{isHidden ? t('enemyInsp.hidden') : t('enemyInsp.visible')}</span>
               </button>
               <button
                 type="button"
@@ -166,8 +168,8 @@ export default function VttEnemyInspector({
                   else setBossConfigOpen(false);
                   showToast(
                     nextBoss
-                      ? `Анимация Босса включена для «${et.name}» (сработает при появлении)`
-                      : `Анимация Босса отключена для «${et.name}»`
+                      ? t('enemyInsp.bossOnToast').replace('{name}', et.name)
+                      : t('enemyInsp.bossOffToast').replace('{name}', et.name)
                   );
                 }}
                 className={`px-2 py-0.5 rounded-lg border text-[10px] font-semibold flex items-center gap-1 transition-colors cursor-pointer ${
@@ -175,10 +177,10 @@ export default function VttEnemyInspector({
                     ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
                     : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-amber-300'
                 }`}
-                title="Эпичная медленная анимация появления при раскрытии токена игрокам"
+                title={t('enemyInsp.bossTitle')}
               >
                 <Crown className="w-3 h-3" />
-                <span>Босс</span>
+                <span>{t('enemyInsp.boss')}</span>
               </button>
               {shouldUseBossEntrance(et) && (
                 <button
@@ -189,8 +191,8 @@ export default function VttEnemyInspector({
                       ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
                       : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-amber-300'
                   }`}
-                  title="Настроить цвет, форму и волны появления Босса"
-                  aria-label="Настроить анимацию Босса"
+                  title={t('enemyInsp.bossCfgTitle')}
+                  aria-label={t('enemyInsp.bossCfgAria')}
                 >
                   <SlidersHorizontal className="w-3 h-3" />
                 </button>
@@ -201,13 +203,13 @@ export default function VttEnemyInspector({
                   const removedName = et.name;
                   deleteToken(et.id);
                   setSelectedMapTokenId(null);
-                  showToast(`Токен «${removedName}» удалён с карты`);
+                  showToast(t('enemyInsp.removedToast').replace('{name}', removedName));
                 }}
                 className="px-2 py-0.5 rounded-lg border border-rose-500/40 bg-rose-950/60 hover:bg-rose-900/75 text-rose-300 text-[10px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
-                title="Удалить токен с карты"
+                title={t('enemyInsp.removeTitle')}
               >
                 <Trash2 className="w-3 h-3" />
-                <span>Удалить</span>
+                <span>{t('common.delete')}</span>
               </button>
             </div>
           </div>
@@ -215,7 +217,7 @@ export default function VttEnemyInspector({
             type="button"
             onClick={() => setSelectedMapTokenId(null)}
             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors shrink-0"
-            title="Закрыть лист врага"
+            title={t('enemyInsp.closeTitle')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -229,7 +231,7 @@ export default function VttEnemyInspector({
                 compact
                 value={resolveBossEntranceConfig(et)}
                 onChange={(nextCfg) => updateToken(et.id, { bossEntranceConfig: nextCfg })}
-                previewName={et.name || 'Босс'}
+                previewName={et.name || t('vttAdd.defaultBoss')}
               />
               <div className="h-px bg-gradient-to-r from-transparent via-amber-500/25 to-transparent mt-3" />
             </div>
@@ -237,7 +239,7 @@ export default function VttEnemyInspector({
           {/* КД, Инициатива, Скорость */}
           <div className="grid grid-cols-3 gap-1.5">
             <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-2 text-center">
-              <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">КД</div>
+              <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{t('enemyInsp.ac')}</div>
               <input
                 type="text"
                 inputMode="numeric"
@@ -250,7 +252,7 @@ export default function VttEnemyInspector({
               />
             </div>
             <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-2 text-center">
-              <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Иниц.</div>
+              <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{t('enemyInsp.init')}</div>
               <input
                 type="text"
                 inputMode="numeric"
@@ -265,9 +267,9 @@ export default function VttEnemyInspector({
               />
             </div>
             <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-2 text-center">
-              <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Скорость</div>
+              <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{t('enemyInsp.speed')}</div>
               <div className="font-semibold text-[11px] text-emerald-300 leading-5 truncate">
-                {sb?.speed || '30 фт.'}
+                {sb?.speed || t('enemyInsp.speedFallback')}
               </div>
             </div>
           </div>
@@ -276,14 +278,14 @@ export default function VttEnemyInspector({
           <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-bold text-rose-300 inline-flex items-center gap-1 flex-wrap">
-                <span>Хиты</span>
+                <span>{t('enemyInsp.hp')}</span>
                 {sb?.hpFormula && (
                   <span className="text-[10px] font-normal text-slate-400">
                     (
                     <DiceFormulaText
                       text={sb.hpFormula}
                       onRoll={onRoll}
-                      rollLabel={`${et.name}: Хиты`}
+                      rollLabel={`${et.name}: ${t('enemyInsp.hp')}`}
                     />
                     )
                   </span>
@@ -348,7 +350,7 @@ export default function VttEnemyInspector({
                       : [...condList, cond.id];
                     updateToken(et.id, { conditions: nextConds });
                   }}
-                  title={cond.label}
+                  title={t(`condition.${cond.id}.label`, cond.label)}
                   className={`px-1.5 py-0.5 rounded-lg border text-[10px] font-semibold flex items-center gap-1 transition-all ${
                     active
                       ? cond.badgeClass
@@ -356,7 +358,7 @@ export default function VttEnemyInspector({
                   }`}
                 >
                   <TokenConditionIcon id={cond.id} className="w-2.5 h-2.5" />
-                  <span>{cond.label}</span>
+                  <span>{t(`condition.${cond.id}.label`, cond.label)}</span>
                 </button>
               );
             })}
@@ -369,18 +371,19 @@ export default function VttEnemyInspector({
                 {ABILITIES.map((ab) => {
                   const score = Number(sb.stats?.[ab.key] ?? 10);
                   const mod = getModifier(score);
+                  const abLabel = t(`ability.${ab.key}`, ab.label);
                   return (
                     <button
                       key={ab.key}
                       type="button"
                       onClick={() =>
-                        onRoll?.(`${et.name} — ${ab.label}`, `1d20${formatMod(mod)}`)
+                        onRoll?.(`${et.name} — ${abLabel}`, `1d20${formatMod(mod)}`)
                       }
                       className="bg-slate-900/90 hover:bg-slate-800 border border-slate-800 hover:border-amber-500/50 rounded-xl py-1.5 px-1 text-center transition-colors"
-                      title={`Бросить проверку: ${ab.label}`}
+                      title={t('enemyInsp.abilityRollTitle').replace('{label}', abLabel)}
                     >
                       <span className="text-[9px] font-bold text-slate-400 block">
-                        {ab.short}
+                        {abLabel.slice(0, 3).toUpperCase()}
                       </span>
                       <span className="text-sm font-extrabold text-amber-400 font-mono block leading-tight">
                         {formatMod(mod)}
@@ -396,25 +399,25 @@ export default function VttEnemyInspector({
                 <div className="bg-slate-900/70 border border-slate-800 rounded-xl p-2.5 space-y-1 text-[11px] text-slate-300 leading-snug">
                   {sb.skills && (
                     <div>
-                      <span className="font-bold text-amber-400">Навыки / спасы:</span>{' '}
+                      <span className="font-bold text-amber-400">{t('enemyInsp.skills')}</span>{' '}
                       {sb.skills}
                     </div>
                   )}
                   {sb.resistances && (
                     <div>
-                      <span className="font-bold text-amber-400">Сопр. / имм.:</span>{' '}
+                      <span className="font-bold text-amber-400">{t('enemyInsp.resistances')}</span>{' '}
                       {sb.resistances}
                     </div>
                   )}
                   {sb.senses && (
                     <div>
-                      <span className="font-bold text-amber-400">Чувства:</span>{' '}
+                      <span className="font-bold text-amber-400">{t('enemyInsp.senses')}</span>{' '}
                       {sb.senses}
                     </div>
                   )}
                   {sb.languages && (
                     <div>
-                      <span className="font-bold text-amber-400">Языки:</span>{' '}
+                      <span className="font-bold text-amber-400">{t('enemyInsp.languages')}</span>{' '}
                       {sb.languages}
                     </div>
                   )}
@@ -425,13 +428,13 @@ export default function VttEnemyInspector({
               {sb.traits && (
                 <div className="space-y-1">
                   <h4 className="text-[10px] font-bold uppercase tracking-wider text-amber-400 border-b border-slate-800 pb-1">
-                    Особенности и Умения
+                    {t('enemyInsp.traits')}
                   </h4>
                   <p className="text-[11px] text-slate-300 leading-relaxed whitespace-pre-line">
                     <DiceFormulaText
                       text={sb.traits}
                       onRoll={onRoll}
-                      rollLabel={`${et.name} — Умение`}
+                      rollLabel={`${et.name} — ${t('enemyInsp.traitRollLabel')}`}
                     />
                   </p>
                 </div>
@@ -440,10 +443,10 @@ export default function VttEnemyInspector({
               {/* Действия */}
               <div className="space-y-1.5">
                 <h4 className="text-[10px] font-bold uppercase tracking-wider text-rose-400 border-b border-slate-800 pb-1">
-                  Действия
+                  {t('enemyInsp.actions')}
                 </h4>
                 {(sb.actions || []).length === 0 ? (
-                  <p className="text-[11px] text-slate-500">Действия не указаны.</p>
+                  <p className="text-[11px] text-slate-500">{t('enemyInsp.noActions')}</p>
                 ) : (
                   <div className="space-y-1.5">
                     {sb.actions.map((act, idx) => (
@@ -468,24 +471,24 @@ export default function VttEnemyInspector({
                                 type="button"
                                 onClick={() =>
                                   onRoll?.(
-                                    `${et.name}: ${act.name} (Попадание)`,
+                                    `${et.name}: ${act.name} (${t('enemyInsp.toHitTag')})`,
                                     `1d20${String(act.bonus).startsWith('+') || String(act.bonus).startsWith('-') ? act.bonus : `+${act.bonus}`}`
                                   )
                                 }
                                 className="px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 font-mono text-[11px] font-bold transition-colors"
                               >
-                                Попадание {act.bonus}
+                                {t('enemyInsp.toHitTag')} {act.bonus}
                               </button>
                             )}
                             {act.damage && (
                               <button
                                 type="button"
                                 onClick={() =>
-                                  onRoll?.(`${et.name}: ${act.name} (Урон)`, act.damage)
+                                  onRoll?.(`${et.name}: ${act.name} (${t('enemyInsp.damageTag')})`, act.damage)
                                 }
                                 className="px-2 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 hover:bg-rose-500/30 font-mono text-[11px] font-bold transition-colors"
                               >
-                                Урон {act.damage}
+                                {t('enemyInsp.damageTag')} {act.damage}
                               </button>
                             )}
                           </div>
@@ -508,10 +511,10 @@ export default function VttEnemyInspector({
                   <div className="ud-statblock-leg space-y-1.5 pt-1">
                     <div className="ud-statblock-leg-header flex items-center justify-between gap-2 border-b border-amber-500/35 pb-1">
                       <h4 className="text-[10px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1 ud-bestiary-leg-title">
-                        <Crown className="w-3 h-3 ud-bestiary-leg-icon" /> Легенд. действия
+                        <Crown className="w-3 h-3 ud-bestiary-leg-icon" /> {t('enemyInsp.legActions')}
                       </h4>
                       <div className="flex items-center gap-1.5">
-                        <div className="flex items-center gap-1" title="Нажмите на кристалл, чтобы отметить или вернуть очко">
+                        <div className="flex items-center gap-1" title={t('enemyInsp.legPipHint')}>
                           {Array.from({ length: maxLA }).map((_, i) => {
                             const filled = i < remLA;
                             return (
@@ -523,7 +526,7 @@ export default function VttEnemyInspector({
                                   updateToken(et.id, { legendaryActionsRemaining: nextVal });
                                 }}
                                 className="w-3.5 h-3.5 flex items-center justify-center transition-transform active:scale-90 cursor-pointer"
-                                title={`${filled ? 'Потратить' : 'Восстановить'} (${i + 1}/${maxLA})`}
+                                title={`${filled ? t('enemyInsp.spend') : t('enemyInsp.restore')} (${i + 1}/${maxLA})`}
                               >
                                 <span
                                   className={`ud-bestiary-leg-pip ${filled ? 'is-active' : ''}`}
@@ -542,7 +545,7 @@ export default function VttEnemyInspector({
                               updateToken(et.id, { legendaryActionsRemaining: maxLA })
                             }
                             className="p-0.5 text-slate-400 hover:text-amber-300"
-                            title="Восстановить все легендарные действия"
+                            title={t('enemyInsp.restoreAllLeg')}
                           >
                             <RotateCcw className="w-3 h-3" />
                           </button>
@@ -550,8 +553,7 @@ export default function VttEnemyInspector({
                       </div>
                     </div>
                     <p className="text-[10px] text-slate-500 leading-snug">
-                      {sb.legendaryActionsNote ||
-                        '1 действие за раз в конце хода другого существа. Восстанавливаются автоматически в начале хода этого монстра.'}
+                      {sb.legendaryActionsNote || t('enemyInsp.legDefaultNote')}
                     </p>
                     <div className="space-y-1.5">
                       {legActions.map((act, idx) => {
@@ -567,7 +569,7 @@ export default function VttEnemyInspector({
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-xs font-bold text-amber-200">{act.name}</span>
                               <span className="font-mono text-[10px] text-amber-400/90 shrink-0">
-                                цена: {cost}
+                                {t('enemyInsp.cost')} {cost}
                               </span>
                             </div>
                             {act.desc && (
@@ -585,19 +587,26 @@ export default function VttEnemyInspector({
                                 disabled={!canSpend}
                                 onClick={async () => {
                                   if (!canSpend) {
-                                    showToast(`Недостаточно легендарных действий (${remLA}/${maxLA})`);
+                                    showToast(
+                                      t('enemyInsp.notEnoughLeg')
+                                        .replace('{rem}', String(remLA))
+                                        .replace('{max}', String(maxLA))
+                                    );
                                     return;
                                   }
                                   const nextRem = Math.max(0, remLA - cost);
                                   await updateToken(et.id, { legendaryActionsRemaining: nextRem });
                                   if (act.bonus) {
                                     onRoll?.(
-                                      `${et.name}: ${act.name} [легенд.] (Попадание)`,
+                                      `${et.name}: ${act.name} [${t('enemyInsp.legActions')}] (${t('enemyInsp.toHitTag')})`,
                                       `1d20${String(act.bonus).startsWith('+') || String(act.bonus).startsWith('-') ? act.bonus : `+${act.bonus}`}`
                                     );
                                   }
                                   if (act.damage) {
-                                    onRoll?.(`${et.name}: ${act.name} [легенд.] (Урон)`, act.damage);
+                                    onRoll?.(
+                                      `${et.name}: ${act.name} [${t('enemyInsp.legActions')}] (${t('enemyInsp.damageTag')})`,
+                                      act.damage
+                                    );
                                   }
                                   try {
                                     await addDoc(
@@ -605,7 +614,11 @@ export default function VttEnemyInspector({
                                       {
                                         type: 'system',
                                         senderName: et.name,
-                                        text: `использует легендарное действие «${act.name}» (−${cost}, осталось ${nextRem}/${maxLA})`,
+                                        text: t('enemyInsp.legLogText')
+                                          .replace('{act}', act.name)
+                                          .replace('{cost}', String(cost))
+                                          .replace('{rem}', String(nextRem))
+                                          .replace('{max}', String(maxLA)),
                                         createdAt: getNowTimestamp()
                                       }
                                     );
@@ -613,13 +626,13 @@ export default function VttEnemyInspector({
                                 }}
                                 className="ud-bestiary-add-btn px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/55 disabled:opacity-40 text-amber-200 font-bold text-[10px] transition-colors cursor-pointer"
                               >
-                                Использовать (−{cost})
+                                {t('enemyInsp.useCost').replace('{cost}', String(cost))}
                               </button>
                               {act.damage && (
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    onRoll?.(`${et.name}: ${act.name} (Урон)`, act.damage)
+                                    onRoll?.(`${et.name}: ${act.name} (${t('enemyInsp.damageTag')})`, act.damage)
                                   }
                                   className="px-2 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 hover:bg-rose-500/30 font-mono text-[10px] font-bold transition-colors"
                                 >
@@ -655,10 +668,10 @@ export default function VttEnemyInspector({
                   <div className="ud-statblock-spells space-y-1.5 pt-1">
                     <div className="ud-statblock-spells-header flex items-center justify-between gap-2 border-b border-purple-500/35 pb-1">
                       <h4 className="text-[10px] font-bold uppercase tracking-wider text-purple-300 flex items-center gap-1 ud-bestiary-spells-title">
-                        <Wand2 className="w-3 h-3 ud-bestiary-spells-icon" /> Заклинания
+                        <Wand2 className="w-3 h-3 ud-bestiary-spells-icon" /> {t('enemyInsp.spells')}
                       </h4>
                       <div className="flex items-center gap-1.5 text-[10px] font-mono">
-                        <span className="text-purple-200 ud-bestiary-spells-accent">Сл {sc.saveDc ?? 13}</span>
+                        <span className="text-purple-200 ud-bestiary-spells-accent">{t('enemyInsp.dcShort')} {sc.saveDc ?? 13}</span>
                         {sc.attackBonus && <span className="text-amber-300">{sc.attackBonus}</span>}
                         {hasSpentAny && (
                           <button
@@ -670,7 +683,7 @@ export default function VttEnemyInspector({
                               })
                             }
                             className="p-0.5 text-slate-400 hover:text-purple-200"
-                            title="Сбросить все ячейки и использования заклинаний"
+                            title={t('enemyInsp.resetSlotsTitle')}
                           >
                             <RotateCcw className="w-3 h-3" />
                           </button>
@@ -682,7 +695,7 @@ export default function VttEnemyInspector({
                       <div className="space-y-1 bg-slate-900/60 border border-slate-800 rounded-xl p-2">
                         {activeSlots.map((slot) => (
                           <div key={slot.lvl} className="flex items-center justify-between gap-2 text-[10px]">
-                            <span className="font-mono text-slate-400">{slot.lvl} круг</span>
+                            <span className="font-mono text-slate-400">{slot.lvl} {t('enemyInsp.circle')}</span>
                             <div className="flex items-center gap-1">
                               {Array.from({ length: slot.max }).map((_, i) => {
                                 const rem = slot.max - slot.used;
@@ -705,7 +718,7 @@ export default function VttEnemyInspector({
                                     className={`ud-statblock-slot-pip w-3 h-3 border transition-all cursor-pointer ${
                                       available ? 'is-active' : ''
                                     }`}
-                                    title={`${slot.lvl} круг: ${available ? 'потратить' : 'вернуть'}`}
+                                    title={`${slot.lvl} ${t('enemyInsp.circle')}: ${available ? t('enemyInsp.slotSpend') : t('enemyInsp.slotRefund')}`}
                                   />
                                 );
                               })}
@@ -753,13 +766,13 @@ export default function VttEnemyInspector({
                                   {sp.name}
                                 </div>
                                 <div className="text-[10px] text-slate-400">
-                                  {lvl === 0 ? 'Заговор' : `${lvl} кр.`}
+                                  {lvl === 0 ? t('enemyInsp.cantrip') : `${lvl} ${t('enemyInsp.circleShort')}`}
                                   {isAtWill
-                                    ? ' · неогр.'
+                                    ? ` · ${t('enemyInsp.atWill')}`
                                     : isPerDay
-                                    ? ` · ${maxUses - usedCount}/${maxUses} д.`
+                                    ? ` · ${maxUses - usedCount}/${maxUses} ${t('enemyInsp.perDayShort')}`
                                     : slotMax > 0
-                                    ? ` · яч. ${slotMax - slotUsed}/${slotMax}`
+                                    ? ` · ${t('enemyInsp.slotShort')} ${slotMax - slotUsed}/${slotMax}`
                                     : ''}
                                 </div>
                               </div>
@@ -793,7 +806,7 @@ export default function VttEnemyInspector({
                                 disabled={!canCast}
                                 onClick={async () => {
                                   if (!canCast) {
-                                    showToast(`Нет доступных ячеек / использований для «${sp.name}»`);
+                                    showToast(t('enemyInsp.noSpellSlots').replace('{name}', sp.name));
                                     return;
                                   }
                                   if (isPerDay) {
@@ -813,12 +826,12 @@ export default function VttEnemyInspector({
                                   }
                                   if (sp.attackBonus) {
                                     onRoll?.(
-                                      `${et.name}: ${sp.name} (Атака)`,
+                                      `${et.name}: ${sp.name} (${t('enemyInsp.attackTag')})`,
                                       `1d20${String(sp.attackBonus).startsWith('+') || String(sp.attackBonus).startsWith('-') ? sp.attackBonus : `+${sp.attackBonus}`}`
                                     );
                                   }
                                   if (sp.damage) {
-                                    onRoll?.(`${et.name}: ${sp.name} (Урон)`, sp.damage);
+                                    onRoll?.(`${et.name}: ${sp.name} (${t('enemyInsp.damageTag')})`, sp.damage);
                                   }
                                   try {
                                     await addDoc(
@@ -826,7 +839,12 @@ export default function VttEnemyInspector({
                                       {
                                         type: 'system',
                                         senderName: et.name,
-                                        text: `творит заклинание «${sp.name}» (${lvl === 0 ? 'заговор' : `${lvl} круг`})`,
+                                        text: t('enemyInsp.castLogText')
+                                          .replace('{spell}', sp.name)
+                                          .replace(
+                                            '{circle}',
+                                            lvl === 0 ? t('enemyInsp.cantripLower') : `${lvl} ${t('enemyInsp.circle')}`
+                                          ),
                                         createdAt: getNowTimestamp()
                                       }
                                     );
@@ -834,13 +852,13 @@ export default function VttEnemyInspector({
                                 }}
                                 className="ud-bestiary-pick-btn px-2 py-1 rounded-lg bg-purple-500/20 hover:bg-purple-500/35 border border-purple-400/55 disabled:opacity-40 text-purple-100 font-bold text-[10px] transition-colors cursor-pointer"
                               >
-                                Сотворить
+                                {t('enemyInsp.castBtn')}
                               </button>
                               {sp.damage && (
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    onRoll?.(`${et.name}: ${sp.name} (Урон)`, sp.damage)
+                                    onRoll?.(`${et.name}: ${sp.name} (${t('enemyInsp.damageTag')})`, sp.damage)
                                   }
                                   className="px-2 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 hover:bg-rose-500/30 font-mono text-[10px] font-bold transition-colors"
                                 >
@@ -859,7 +877,7 @@ export default function VttEnemyInspector({
           ) : (
             <div className="bg-slate-900/70 border border-dashed border-slate-700 rounded-xl p-3 space-y-2">
               <p className="text-[11px] text-slate-400 leading-snug">
-                Этот враг добавлен без шаблона Бестиария. Привяжите существо, чтобы видеть его характеристики, умения и бросать атаки прямо с карты.
+                {t('enemyInsp.noTemplateHint')}
               </p>
               {(bestiaryEntries || []).length > 0 && (
                 <select
@@ -877,14 +895,14 @@ export default function VttEnemyInspector({
                         ? { avatar: monsterArtUrl, tokenImageFit: 'cover' }
                         : {})
                     });
-                    showToast(`Привязан шаблон «${monster.name}»`);
+                    showToast(t('enemyInsp.linkedToast').replace('{name}', monster.name));
                   }}
                   className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-amber-400"
                 >
-                  <option value="">Привязать из Бестиария...</option>
+                  <option value="">{t('enemyInsp.linkOption')}</option>
                   {(bestiaryEntries || []).map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.name} (ПО {m.cr || '1/4'})
+                      {m.name} ({t('enemyInsp.crShort')} {m.cr || '1/4'})
                     </option>
                   ))}
                 </select>

@@ -23,8 +23,8 @@ export const BESTIARY_ARTWORK = {
     opacity: 1
   },
   srd52_hell_hound: {
-    url: '/assets/bestiary/srd52_hell_hound.webp',
-    thumbUrl: '/assets/bestiary/thumbs/srd52_hell_hound.webp',
+    url: '/assets/bestiary/srd52_hell_hound.webp?v=2',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_hell_hound.webp?v=2',
     alt: 'Адская гончая',
     objectPosition: '50% 48%',
     opacity: 1
@@ -100,10 +100,10 @@ export const BESTIARY_ARTWORK = {
     opacity: 1
   },
   srd52_polar_bear: {
-    url: '/assets/bestiary/srd52_polar_bear.webp',
-    thumbUrl: '/assets/bestiary/thumbs/srd52_polar_bear.webp',
+    url: '/assets/bestiary/srd52_polar_bear.webp?v=2',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_polar_bear.webp?v=2',
     alt: 'Белый медведь',
-    objectPosition: '50% 42%',
+    objectPosition: '50% 46%',
     opacity: 1
   },
   srd52_pit_fiend: {
@@ -163,10 +163,10 @@ export const BESTIARY_ARTWORK = {
     opacity: 1
   },
   srd52_brown_bear: {
-    url: '/assets/bestiary/srd52_brown_bear.webp',
-    thumbUrl: '/assets/bestiary/thumbs/srd52_brown_bear.webp',
+    url: '/assets/bestiary/srd52_brown_bear.webp?v=2',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_brown_bear.webp?v=2',
     alt: 'Бурый медведь',
-    objectPosition: '50% 38%',
+    objectPosition: '50% 46%',
     opacity: 1
   },
   srd52_vampire: {
@@ -268,10 +268,10 @@ export const BESTIARY_ARTWORK = {
     opacity: 1
   },
   srd52_cat: {
-    url: '/assets/bestiary/srd52_cat.webp',
-    thumbUrl: '/assets/bestiary/thumbs/srd52_cat.webp',
+    url: '/assets/bestiary/srd52_cat.webp?v=2',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_cat.webp?v=2',
     alt: 'Кот',
-    objectPosition: '50% 32%',
+    objectPosition: '50% 40%',
     opacity: 1
   },
   srd52_nightmare: {
@@ -296,10 +296,10 @@ export const BESTIARY_ARTWORK = {
     opacity: 1
   },
   srd52_crocodile: {
-    url: '/assets/bestiary/srd52_crocodile.webp',
-    thumbUrl: '/assets/bestiary/thumbs/srd52_crocodile.webp',
+    url: '/assets/bestiary/srd52_crocodile.webp?v=2',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_crocodile.webp?v=2',
     alt: 'Крокодил',
-    objectPosition: '50% 54%',
+    objectPosition: '50% 52%',
     opacity: 1
   },
   srd52_rat: {
@@ -352,10 +352,10 @@ export const BESTIARY_ARTWORK = {
     opacity: 1
   },
   srd52_winter_wolf: {
-    url: '/assets/bestiary/srd52_winter_wolf.webp',
-    thumbUrl: '/assets/bestiary/thumbs/srd52_winter_wolf.webp',
+    url: '/assets/bestiary/srd52_winter_wolf.webp?v=2',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_winter_wolf.webp?v=2',
     alt: 'Зимний волк',
-    objectPosition: '50% 46%',
+    objectPosition: '50% 48%',
     opacity: 1
   },
   srd52_earth_elemental: {
@@ -748,6 +748,510 @@ export const BESTIARY_ARTWORK = {
     thumbUrl: '/assets/bestiary/thumbs/srd52_grimlock.webp',
     alt: 'Гримлок',
     objectPosition: '50% 22%',
+    opacity: 1
+  },
+  srd52_basilisk: {
+    url: '/assets/bestiary/srd52_basilisk.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_basilisk.webp',
+    alt: 'Василиск',
+    objectPosition: '50% 48%',
+    opacity: 1
+  },
+  srd52_riding_horse: {
+    url: '/assets/bestiary/srd52_riding_horse.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_riding_horse.webp',
+    alt: 'Верховой конь',
+    objectPosition: '50% 34%',
+    opacity: 1
+  },
+  srd52_warrior_veteran: {
+    url: '/assets/bestiary/srd52_warrior_veteran.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_warrior_veteran.webp',
+    alt: 'Ветеран',
+    objectPosition: '50% 18%',
+    opacity: 1
+  },
+  srd52_adult_white_dragon: {
+    url: '/assets/bestiary/srd52_adult_white_dragon.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_adult_white_dragon.webp',
+    alt: 'Взрослый белый дракон',
+    objectPosition: '50% 42%',
+    opacity: 1
+  },
+  srd52_adult_bronze_dragon: {
+    url: '/assets/bestiary/srd52_adult_bronze_dragon.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_adult_bronze_dragon.webp',
+    alt: 'Взрослый бронзовый дракон',
+    objectPosition: '50% 32%',
+    opacity: 1
+  },
+  srd52_adult_green_dragon: {
+    url: '/assets/bestiary/srd52_adult_green_dragon.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_adult_green_dragon.webp',
+    alt: 'Взрослый зелёный дракон',
+    objectPosition: '50% 34%',
+    opacity: 1
+  },
+  srd52_adult_red_dragon: {
+    url: '/assets/bestiary/srd52_adult_red_dragon.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_adult_red_dragon.webp',
+    alt: 'Взрослый красный дракон',
+    objectPosition: '50% 30%',
+    opacity: 1
+  },
+  srd52_adult_brass_dragon: {
+    url: '/assets/bestiary/srd52_adult_brass_dragon.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_adult_brass_dragon.webp',
+    alt: 'Взрослый латунный дракон',
+    objectPosition: '50% 30%',
+    opacity: 1
+  },
+  srd52_adult_copper_dragon: {
+    url: '/assets/bestiary/srd52_adult_copper_dragon.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_adult_copper_dragon.webp',
+    alt: 'Взрослый медный дракон',
+    objectPosition: '50% 32%',
+    opacity: 1
+  },
+  srd52_adult_silver_dragon: {
+    url: '/assets/bestiary/srd52_adult_silver_dragon.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_adult_silver_dragon.webp',
+    alt: 'Взрослый серебряный дракон',
+    objectPosition: '50% 30%',
+    opacity: 1
+  },
+  srd52_adult_blue_dragon: {
+    url: '/assets/bestiary/srd52_adult_blue_dragon.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_adult_blue_dragon.webp',
+    alt: 'Взрослый синий дракон',
+    objectPosition: '50% 34%',
+    opacity: 1
+  },
+  srd52_adult_black_dragon: {
+    url: '/assets/bestiary/srd52_adult_black_dragon.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_adult_black_dragon.webp',
+    alt: 'Взрослый чёрный дракон',
+    objectPosition: '50% 38%',
+    opacity: 1
+  },
+  srd52_wyvern: {
+    url: '/assets/bestiary/srd52_wyvern.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_wyvern.webp',
+    alt: 'Виверна',
+    objectPosition: '50% 36%',
+    opacity: 1
+  },
+  srd52_water_elemental: {
+    url: '/assets/bestiary/srd52_water_elemental.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_water_elemental.webp',
+    alt: 'Водяной элементаль',
+    objectPosition: '50% 26%',
+    opacity: 1
+  },
+  srd52_tough_boss: {
+    url: '/assets/bestiary/srd52_tough_boss.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_tough_boss.webp',
+    alt: 'Вожак громил',
+    objectPosition: '50% 18%',
+    opacity: 1
+  },
+  srd52_berserker_commander: {
+    url: '/assets/bestiary/srd52_berserker_commander.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_berserker_commander.webp',
+    alt: 'Вождь берсерков',
+    objectPosition: '50% 20%',
+    opacity: 1
+  },
+  srd52_air_elemental: {
+    url: '/assets/bestiary/srd52_air_elemental.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_air_elemental.webp',
+    alt: 'Воздушный элементаль',
+    objectPosition: '50% 26%',
+    opacity: 1
+  },
+  srd52_warrior_infantry: {
+    url: '/assets/bestiary/srd52_warrior_infantry.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_warrior_infantry.webp',
+    alt: 'Воин-пехотинец',
+    objectPosition: '50% 18%',
+    opacity: 1
+  },
+  srd52_wolf: {
+    url: '/assets/bestiary/srd52_wolf.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_wolf.webp',
+    alt: 'Волк',
+    objectPosition: '50% 34%',
+    opacity: 1
+  },
+  srd52_raven: {
+    url: '/assets/bestiary/srd52_raven.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_raven.webp',
+    alt: 'Ворон',
+    objectPosition: '50% 30%',
+    opacity: 1
+  },
+  srd52_vrock: {
+    url: '/assets/bestiary/srd52_vrock.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_vrock.webp',
+    alt: 'Врок',
+    objectPosition: '50% 24%',
+    opacity: 1
+  },
+  srd52_gargoyle: {
+    url: '/assets/bestiary/srd52_gargoyle.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_gargoyle.webp',
+    alt: 'Гаргулья',
+    objectPosition: '50% 28%',
+    opacity: 1
+  },
+  srd52_giant_shark: {
+    url: '/assets/bestiary/srd52_giant_shark.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_giant_shark.webp',
+    alt: 'Гигантская акула',
+    objectPosition: '50% 44%',
+    opacity: 1
+  },
+  srd52_giant_rat: {
+    url: '/assets/bestiary/srd52_giant_rat.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_giant_rat.webp',
+    alt: 'Гигантская крыса',
+    objectPosition: '50% 46%',
+    opacity: 1
+  },
+  srd52_giant_frog: {
+    url: '/assets/bestiary/srd52_giant_frog.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_giant_frog.webp',
+    alt: 'Гигантская лягушка',
+    objectPosition: '50% 42%',
+    opacity: 1
+  },
+  srd52_giant_ape: {
+    url: '/assets/bestiary/srd52_giant_ape.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_giant_ape.webp',
+    alt: 'Гигантская обезьяна',
+    objectPosition: '50% 28%',
+    opacity: 1
+  },
+  srd52_giant_wasp: {
+    url: '/assets/bestiary/srd52_giant_wasp.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_giant_wasp.webp',
+    alt: 'Гигантская оса',
+    objectPosition: '50% 38%',
+    opacity: 1
+  },
+  srd52_giant_owl: {
+    url: '/assets/bestiary/srd52_giant_owl.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_giant_owl.webp',
+    alt: 'Гигантская сова',
+    objectPosition: '50% 28%',
+    opacity: 1
+  },
+  srd52_giant_wolf_spider: {
+    url: '/assets/bestiary/srd52_giant_wolf_spider.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_giant_wolf_spider.webp',
+    alt: 'Гигантский волк-паук',
+    objectPosition: '50% 48%',
+    opacity: 1
+  },
+  srd52_giant_boar: {
+    url: '/assets/bestiary/srd52_giant_boar.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_giant_boar.webp',
+    alt: 'Гигантский кабан',
+    objectPosition: '50% 42%',
+    opacity: 1
+  },
+  srd52_giant_crocodile: {
+    url: '/assets/bestiary/srd52_giant_crocodile.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_giant_crocodile.webp',
+    alt: 'Гигантский крокодил',
+    objectPosition: '50% 48%',
+    opacity: 1
+  },
+  srd52_giant_elk: {
+    url: '/assets/bestiary/srd52_giant_elk.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_giant_elk.webp',
+    alt: 'Гигантский лось',
+    objectPosition: '50% 32%',
+    opacity: 1
+  },
+  srd52_giant_eagle: {
+    url: '/assets/bestiary/srd52_giant_eagle.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_giant_eagle.webp',
+    alt: 'Гигантский орёл',
+    objectPosition: '50% 28%',
+    opacity: 1
+  },
+  srd52_giant_spider: {
+    url: '/assets/bestiary/srd52_giant_spider.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_giant_spider.webp',
+    alt: 'Гигантский паук',
+    objectPosition: '50% 44%',
+    opacity: 1
+  },
+  srd52_giant_scorpion: {
+    url: '/assets/bestiary/srd52_giant_scorpion.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_giant_scorpion.webp',
+    alt: 'Гигантский скорпион',
+    objectPosition: '50% 44%',
+    opacity: 1
+  },
+  srd52_giant_constrictor: {
+    url: '/assets/bestiary/srd52_giant_constrictor.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_giant_constrictor.webp',
+    alt: 'Гигантский удав',
+    objectPosition: '50% 42%',
+    opacity: 1
+  },
+  srd52_hydra: {
+    url: '/assets/bestiary/srd52_hydra.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_hydra.webp',
+    alt: 'Гидра',
+    objectPosition: '50% 34%',
+    opacity: 1
+  },
+  srd52_hippogriff: {
+    url: '/assets/bestiary/srd52_hippogriff.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_hippogriff.webp',
+    alt: 'Гиппогриф',
+    objectPosition: '50% 30%',
+    opacity: 1
+  },
+  srd52_mule: {
+    url: '/assets/bestiary/srd52_mule.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_mule.webp',
+    alt: 'Мул',
+    objectPosition: '50% 34%',
+    opacity: 1
+  },
+  srd52_ghoul: {
+    url: '/assets/bestiary/srd52_ghoul.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_ghoul.webp',
+    alt: 'Упырь',
+    objectPosition: '50% 24%',
+    opacity: 1
+  },
+  srd52_lion: {
+    url: '/assets/bestiary/srd52_lion.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_lion.webp',
+    alt: 'Лев',
+    objectPosition: '50% 32%',
+    opacity: 1
+  },
+  srd52_frost_giant: {
+    url: '/assets/bestiary/srd52_frost_giant.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_frost_giant.webp',
+    alt: 'Ледяной великан',
+    objectPosition: '50% 18%',
+    opacity: 1
+  },
+  srd52_ice_devil: {
+    url: '/assets/bestiary/srd52_ice_devil.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_ice_devil.webp',
+    alt: 'Ледяной дьявол',
+    objectPosition: '50% 22%',
+    opacity: 1
+  },
+  srd52_ice_mephit: {
+    url: '/assets/bestiary/srd52_ice_mephit.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_ice_mephit.webp',
+    alt: 'Ледяной мефит',
+    objectPosition: '50% 28%',
+    opacity: 1
+  },
+  srd52_flying_sword: {
+    url: '/assets/bestiary/srd52_flying_sword.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_flying_sword.webp',
+    alt: 'Летающий меч',
+    objectPosition: '50% 42%',
+    opacity: 1
+  },
+  srd52_lich: {
+    url: '/assets/bestiary/srd52_lich.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_lich.webp',
+    alt: 'Лич',
+    objectPosition: '50% 18%',
+    opacity: 1
+  },
+  srd52_elk: {
+    url: '/assets/bestiary/srd52_elk.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_elk.webp',
+    alt: 'Лось',
+    objectPosition: '50% 30%',
+    opacity: 1
+  },
+  srd52_dire_wolf: {
+    url: '/assets/bestiary/srd52_dire_wolf.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_dire_wolf.webp',
+    alt: 'Лютый волк',
+    objectPosition: '50% 36%',
+    opacity: 1
+  },
+  srd52_frog: {
+    url: '/assets/bestiary/srd52_frog.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_frog.webp',
+    alt: 'Лягушка',
+    objectPosition: '50% 42%',
+    opacity: 1
+  },
+  srd52_mage: {
+    url: '/assets/bestiary/srd52_mage.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_mage.webp',
+    alt: 'Маг',
+    objectPosition: '50% 18%',
+    opacity: 1
+  },
+  srd52_magma_mephit: {
+    url: '/assets/bestiary/srd52_magma_mephit.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_magma_mephit.webp',
+    alt: 'Магмовый мефит',
+    objectPosition: '50% 30%',
+    opacity: 1
+  },
+  srd52_mammoth: {
+    url: '/assets/bestiary/srd52_mammoth.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_mammoth.webp',
+    alt: 'Мамонт',
+    objectPosition: '50% 34%',
+    opacity: 1
+  },
+  srd52_manticore: {
+    url: '/assets/bestiary/srd52_manticore.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_manticore.webp',
+    alt: 'Мантикора',
+    objectPosition: '50% 36%',
+    opacity: 1
+  },
+  srd52_marilith: {
+    url: '/assets/bestiary/srd52_marilith.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_marilith.webp',
+    alt: 'Марилит',
+    objectPosition: '50% 20%',
+    opacity: 1
+  },
+  srd52_mastiff: {
+    url: '/assets/bestiary/srd52_mastiff.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_mastiff.webp',
+    alt: 'Мастиф',
+    objectPosition: '50% 30%',
+    opacity: 1
+  },
+  srd52_medusa: {
+    url: '/assets/bestiary/srd52_medusa.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_medusa.webp',
+    alt: 'Медуза',
+    objectPosition: '50% 18%',
+    opacity: 1
+  },
+  srd52_merfolk: {
+    url: '/assets/bestiary/srd52_merfolk.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_merfolk.webp',
+    alt: 'Мерфолк-страж',
+    objectPosition: '50% 20%',
+    opacity: 1
+  },
+  srd52_blink_dog: {
+    url: '/assets/bestiary/srd52_blink_dog.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_blink_dog.webp',
+    alt: 'Мерцающий пёс',
+    objectPosition: '50% 30%',
+    opacity: 1
+  },
+  srd52_mimic: {
+    url: '/assets/bestiary/srd52_mimic.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_mimic.webp',
+    alt: 'Мимик',
+    objectPosition: '50% 38%',
+    opacity: 1
+  },
+  srd52_minotaur: {
+    url: '/assets/bestiary/srd52_minotaur.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_minotaur.webp',
+    alt: 'Минотавр',
+    objectPosition: '50% 22%',
+    opacity: 1
+  },
+  srd52_minotaur_skeleton: {
+    url: '/assets/bestiary/srd52_minotaur_skeleton.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_minotaur_skeleton.webp',
+    alt: 'Минотавр-скелет',
+    objectPosition: '50% 22%',
+    opacity: 1
+  },
+  srd52_young_white_dragon: {
+    url: '/assets/bestiary/srd52_young_white_dragon.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_young_white_dragon.webp',
+    alt: 'Молодой белый дракон',
+    objectPosition: '50% 42%',
+    opacity: 1
+  },
+  srd52_young_bronze_dragon: {
+    url: '/assets/bestiary/srd52_young_bronze_dragon.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_young_bronze_dragon.webp',
+    alt: 'Молодой бронзовый дракон',
+    objectPosition: '50% 34%',
+    opacity: 1
+  },
+  srd52_young_green_dragon: {
+    url: '/assets/bestiary/srd52_young_green_dragon.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_young_green_dragon.webp',
+    alt: 'Молодой зелёный дракон',
+    objectPosition: '50% 36%',
+    opacity: 1
+  },
+  srd52_young_gold_dragon: {
+    url: '/assets/bestiary/srd52_young_gold_dragon.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_young_gold_dragon.webp',
+    alt: 'Молодой золотой дракон',
+    objectPosition: '50% 36%',
+    opacity: 1
+  },
+  srd52_young_red_dragon: {
+    url: '/assets/bestiary/srd52_young_red_dragon.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_young_red_dragon.webp',
+    alt: 'Молодой красный дракон',
+    objectPosition: '50% 42%',
+    opacity: 1
+  },
+  srd52_young_brass_dragon: {
+    url: '/assets/bestiary/srd52_young_brass_dragon.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_young_brass_dragon.webp',
+    alt: 'Молодой латунный дракон',
+    objectPosition: '50% 38%',
+    opacity: 1
+  },
+  srd52_young_copper_dragon: {
+    url: '/assets/bestiary/srd52_young_copper_dragon.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_young_copper_dragon.webp',
+    alt: 'Молодой медный дракон',
+    objectPosition: '50% 34%',
+    opacity: 1
+  },
+  srd52_young_silver_dragon: {
+    url: '/assets/bestiary/srd52_young_silver_dragon.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_young_silver_dragon.webp',
+    alt: 'Молодой серебряный дракон',
+    objectPosition: '50% 34%',
+    opacity: 1
+  },
+  srd52_young_blue_dragon: {
+    url: '/assets/bestiary/srd52_young_blue_dragon.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_young_blue_dragon.webp',
+    alt: 'Молодой синий дракон',
+    objectPosition: '50% 42%',
+    opacity: 1
+  },
+  srd52_young_black_dragon: {
+    url: '/assets/bestiary/srd52_young_black_dragon.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_young_black_dragon.webp',
+    alt: 'Молодой чёрный дракон',
+    objectPosition: '50% 38%',
+    opacity: 1
+  },
+  srd52_sea_hag: {
+    url: '/assets/bestiary/srd52_sea_hag.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_sea_hag.webp',
+    alt: 'Морская ведьма',
+    objectPosition: '50% 24%',
     opacity: 1
   }
 };

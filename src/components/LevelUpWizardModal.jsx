@@ -29,6 +29,7 @@ import { formatMod, getModifier, DND_XP_THRESHOLDS, rollSingleDie } from '../uti
 import { DEFAULT_SPELL_SLOTS } from '../constants/dnd.js';
 import { FantasyCheckbox, FantasySelect } from './FantasyControls.jsx';
 import ClassRichText from './ClassRichText.jsx';
+import { useI18n } from '../i18n/useI18n.js';
 
 const STEPS = [
   { id: 'hp', label: 'Здоровье' },
@@ -39,8 +40,13 @@ const STEPS = [
 
 export default function LevelUpWizardModal(props) {
   if (!props.isOpen || !props.activeChar || typeof document === 'undefined') return null;
-  const fromLevel = Math.max(1, Math.min(20, Number(props.activeChar.level) || 1));
-  const toLevel = Math.max(fromLevel + 1, Math.min(20, Number(props.targetLevel) || fromLevel + 1));
+  const isSpecial = Boolean(props.activeChar.isSpecial);
+  const fromLevel = isSpecial
+    ? Math.max(1, Number(props.activeChar.level) || 1)
+    : Math.max(1, Math.min(20, Number(props.activeChar.level) || 1));
+  const toLevel = isSpecial
+    ? Math.max(fromLevel + 1, Number(props.targetLevel) || fromLevel + 1)
+    : Math.max(fromLevel + 1, Math.min(20, Number(props.targetLevel) || fromLevel + 1));
   return (
     <LevelUpWizardContent
       key={`${props.activeChar.id}_${fromLevel}_${toLevel}`}
@@ -62,16 +68,23 @@ function LevelUpWizardContent({
   onQuickManual,
   onRoll
 }) {
+  const { t } = useI18n();
   const classEntry = useMemo(
     () => findClassEntry(classesCatalog, activeChar?.classId, activeChar?.className),
     [classesCatalog, activeChar?.classId, activeChar?.className]
   );
 
+  const isSpecial = Boolean(activeChar?.isSpecial);
   const [step, setStep] = useState(0);
   const [hpMode, setHpMode] = useState('avg'); // 'avg' | 'roll'
   const [rolledDie, setRolledDie] = useState(null);
   const [applyClassResources, setApplyClassResources] = useState(true);
   const [selectedSubclassName, setSelectedSubclassName] = useState(activeChar?.subclassName || '');
+  const [selectedExtraSubclasses, setSelectedExtraSubclasses] = useState(() =>
+    Array.isArray(activeChar?.extraSubclasses)
+      ? activeChar.extraSubclasses.map((s) => String(s || '').trim()).filter(Boolean)
+      : []
+  );
   const [showSubclassPicker, setShowSubclassPicker] = useState(false);
   const [subclassSearch, setSubclassSearch] = useState('');
   const [asiMode, setAsiMode] = useState('skip'); // 'plus2' | 'plus1_1' | 'skip'
@@ -127,12 +140,13 @@ function LevelUpWizardContent({
   // Account for CON boost if ASI raises CON on this level!
   const statsBefore = activeChar.stats || { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
   const statsAfter = { ...statsBefore };
+  const statCap = isSpecial ? 99 : 20;
   if (preview.isAsiLevel && asiMode === 'plus2' && asiStatA) {
-    statsAfter[asiStatA] = Math.min(20, (Number(statsAfter[asiStatA]) || 10) + 2);
+    statsAfter[asiStatA] = Math.min(statCap, (Number(statsAfter[asiStatA]) || 10) + 2);
   } else if (preview.isAsiLevel && asiMode === 'plus1_1') {
-    if (asiStatA) statsAfter[asiStatA] = Math.min(20, (Number(statsAfter[asiStatA]) || 10) + 1);
+    if (asiStatA) statsAfter[asiStatA] = Math.min(statCap, (Number(statsAfter[asiStatA]) || 10) + 1);
     if (asiStatB && asiStatB !== asiStatA) {
-      statsAfter[asiStatB] = Math.min(20, (Number(statsAfter[asiStatB]) || 10) + 1);
+      statsAfter[asiStatB] = Math.min(statCap, (Number(statsAfter[asiStatB]) || 10) + 1);
     }
   }
   const conModBefore = getModifier(statsBefore.con);
@@ -259,6 +273,11 @@ function LevelUpWizardContent({
 
     if (selectedSubclassName !== (activeChar.subclassName || '')) {
       patch.subclassName = selectedSubclassName;
+    }
+    if (isSpecial) {
+      patch.extraSubclasses = selectedExtraSubclasses.filter(
+        (s) => s && s !== selectedSubclassName
+      );
     }
 
     if (preview.isAsiLevel && asiMode !== 'skip') {
@@ -664,22 +683,35 @@ function LevelUpWizardContent({
                 <div className="rounded-xl border border-amber-500/25 bg-slate-950/65 p-3.5 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <div className="text-sm font-bold text-amber-200">Подкласс (архетип)</div>
+                      <div className="text-sm font-bold text-amber-200 flex items-center gap-2">
+                        <span>
+                          {isSpecial
+                            ? t('special.wizardSubclassesTitle', 'Подклассы (Особый режим)')
+                            : t('special.wizardSubclassTitle', 'Подкласс (архетип)')}
+                        </span>
+                      </div>
                       <div className="text-[11px] text-slate-400">
-                        {selectedSubclassName
-                          ? `Выбран: ${selectedSubclassName}`
-                          : toLevel >= (preview.subclassUnlockLevel ?? 3)
-                          ? `Открывается на ${preview.subclassUnlockLevel} уровне — выберите подкласс`
-                          : `Станет доступен на ${preview.subclassUnlockLevel} уровне`}
+                        {(() => {
+                          const allPicked = [selectedSubclassName, ...(isSpecial ? selectedExtraSubclasses : [])].filter(Boolean);
+                          if (allPicked.length > 0) {
+                            return t('special.wizardPickedLabel', 'Выбрано: {list}').replace('{list}', allPicked.join(', '));
+                          }
+                          if (isSpecial) return t('special.wizardMultiHint', 'Можно выбрать сразу несколько подклассов');
+                          return toLevel >= (preview.subclassUnlockLevel ?? 3)
+                            ? t('special.wizardUnlockAt', 'Открывается на {level} уровне — выберите подкласс').replace('{level}', String(preview.subclassUnlockLevel))
+                            : t('special.wizardAvailableAt', 'Станет доступен на {level} уровне').replace('{level}', String(preview.subclassUnlockLevel));
+                        })()}
                       </div>
                     </div>
-                    {!canChooseSubclassNow && toLevel >= (preview.subclassUnlockLevel ?? 3) && (
+                    {!canChooseSubclassNow && (isSpecial || toLevel >= (preview.subclassUnlockLevel ?? 3)) && (
                       <button
                         type="button"
                         onClick={() => setShowSubclassPicker(true)}
                         className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-500/35 text-[11px] font-semibold text-amber-200 cursor-pointer"
                       >
-                        Изменить
+                        {isSpecial
+                          ? t('special.wizardPickSubclassesBtn', 'Выбрать подклассы')
+                          : t('special.wizardChangeBtn', 'Изменить')}
                       </button>
                     )}
                     {canChooseSubclassNow && selectedSubclassName && (
@@ -688,7 +720,7 @@ function LevelUpWizardContent({
                         onClick={() => setShowSubclassPicker(false)}
                         className="px-2.5 py-1 rounded-lg text-[11px] text-slate-400 hover:text-amber-200 cursor-pointer"
                       >
-                        Скрыть список
+                        {t('special.wizardHideListBtn', 'Скрыть список')}
                       </button>
                     )}
                   </div>
@@ -702,19 +734,37 @@ function LevelUpWizardContent({
                             type="text"
                             value={subclassSearch}
                             onChange={(e) => setSubclassSearch(e.target.value)}
-                            placeholder="Поиск подкласса..."
+                            placeholder={t('special.wizardSearchSubclass', 'Поиск подкласса...')}
                             className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
                           />
                         </div>
                       )}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-52 overflow-y-auto pr-1">
                         {filteredSubclasses.map((sub) => {
-                          const isPicked = selectedSubclassName === sub.name;
+                          const isPrimary = selectedSubclassName === sub.name;
+                          const isExtra = isSpecial && selectedExtraSubclasses.includes(sub.name);
+                          const isPicked = isPrimary || isExtra;
                           return (
                             <button
                               key={sub.name}
                               type="button"
-                              onClick={() => setSelectedSubclassName(sub.name)}
+                              onClick={() => {
+                                if (!isSpecial) {
+                                  setSelectedSubclassName(sub.name);
+                                  return;
+                                }
+                                if (isPrimary) {
+                                  const [nextPrimary = '', ...rest] = selectedExtraSubclasses;
+                                  setSelectedSubclassName(nextPrimary);
+                                  setSelectedExtraSubclasses(rest);
+                                } else if (isExtra) {
+                                  setSelectedExtraSubclasses((prev) => prev.filter((s) => s !== sub.name));
+                                } else if (!selectedSubclassName) {
+                                  setSelectedSubclassName(sub.name);
+                                } else {
+                                  setSelectedExtraSubclasses((prev) => [...prev, sub.name]);
+                                }
+                              }}
                               className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer space-y-1 ${
                                 isPicked
                                   ? 'bg-amber-500/18 border-amber-400/75 text-amber-100'
@@ -785,7 +835,7 @@ function LevelUpWizardContent({
                           accent="sky"
                           options={ABILITY_OPTIONS.map((a) => {
                             const cur = Number(statsBefore[a.key]) || 10;
-                            const next = Math.min(20, cur + (asiMode === 'plus2' ? 2 : 1));
+                            const next = Math.min(statCap, cur + (asiMode === 'plus2' ? 2 : 1));
                             return {
                               value: a.key,
                               label: a.label,
@@ -813,7 +863,7 @@ function LevelUpWizardContent({
                             accent="sky"
                             options={ABILITY_OPTIONS.filter((a) => a.key !== asiStatA).map((a) => {
                               const cur = Number(statsBefore[a.key]) || 10;
-                              const next = Math.min(20, cur + 1);
+                              const next = Math.min(statCap, cur + 1);
                               return {
                                 value: a.key,
                                 label: a.label,

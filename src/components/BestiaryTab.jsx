@@ -30,6 +30,7 @@ import {
   getBestiaryCardImage,
   getBestiaryDetailImage
 } from '../constants/bestiaryArt.js';
+import { lockBodyScroll } from '../utils/scrollLock.js';
 
 const EMPTY_SPELLCASTING = {
   enabled: false,
@@ -546,10 +547,15 @@ export default function BestiaryTab({
     ? bestiaryEntries.find((m) => m.id === selectedMonsterId) || null
     : null;
 
+  const isMonsterDetailOpen = Boolean(selectedMonster && !isEditing);
+
   useEffect(() => {
-    if (!selectedMonster || isEditing || typeof document === 'undefined') return undefined;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    if (!isMonsterDetailOpen) return undefined;
+    return lockBodyScroll();
+  }, [isMonsterDetailOpen]);
+
+  useEffect(() => {
+    if (!isMonsterDetailOpen || typeof window === 'undefined') return undefined;
 
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
@@ -563,10 +569,9 @@ export default function BestiaryTab({
     window.addEventListener('keydown', onKeyDown);
 
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [selectedMonster, isEditing, pickPopover]);
+  }, [isMonsterDetailOpen, pickPopover]);
 
   const openCreateForm = () => {
     setEditingId(null);
@@ -1129,6 +1134,9 @@ export default function BestiaryTab({
   }
 
   // ======================== FULLSCREEN DETAIL STATBLOCK VIEW ========================
+  // Rendered as a portal alongside the gallery/list so the underlying Bestiary
+  // DOM (and its exact scroll position) stays intact when the modal closes.
+  let monsterDetailOverlay = null;
   if (selectedMonster && typeof document !== 'undefined') {
     const crTier = getCrTier(selectedMonster.cr);
     const detailImg = getBestiaryDetailImage(selectedMonster);
@@ -1141,7 +1149,7 @@ export default function BestiaryTab({
         }
       : null;
 
-    return createPortal(
+    monsterDetailOverlay = createPortal(
       <div
         className="ud-comp-fullscreen ud-bestiary-scope fixed inset-0 z-[9990] flex flex-col font-serif text-slate-100 overflow-hidden"
         role="dialog"
@@ -1315,7 +1323,7 @@ export default function BestiaryTab({
                       onRoll(`${selectedMonster.name} — ${ab.label}`, `1d20${formatMod(mod)}`)
                     }
                     className="ud-comp-subclass-card hover:border-amber-400/65 p-3 text-center transition-all cursor-pointer"
-                    title={`Бросить проверку: ${ab.label}`}
+                    title={`${t('bestiary.rollCheckTip', 'Бросить проверку:')} ${ab.label}`}
                   >
                     <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 block">
                       {ab.short}
@@ -1338,7 +1346,7 @@ export default function BestiaryTab({
                 {selectedMonster.skills && (
                   <div>
                     <dt className="text-xs font-semibold uppercase tracking-wider text-amber-300/90">
-                      Навыки и спасброски
+                      {t('bestiary.skillsSaves', 'Навыки и спасброски')}
                     </dt>
                     <dd className="text-slate-200 mt-0.5">{selectedMonster.skills}</dd>
                   </div>
@@ -1346,7 +1354,7 @@ export default function BestiaryTab({
                 {selectedMonster.resistances && (
                   <div>
                     <dt className="text-xs font-semibold uppercase tracking-wider text-amber-300/90">
-                      Сопротивления / Иммунитеты
+                      {t('bestiary.resistances', 'Сопротивления / Иммунитеты')}
                     </dt>
                     <dd className="text-slate-200 mt-0.5">{selectedMonster.resistances}</dd>
                   </div>
@@ -1354,7 +1362,7 @@ export default function BestiaryTab({
                 {selectedMonster.senses && (
                   <div>
                     <dt className="text-xs font-semibold uppercase tracking-wider text-amber-300/90">
-                      Чувства
+                      {t('bestiary.senses', 'Чувства')}
                     </dt>
                     <dd className="text-slate-200 mt-0.5">{selectedMonster.senses}</dd>
                   </div>
@@ -1362,7 +1370,7 @@ export default function BestiaryTab({
                 {selectedMonster.languages && (
                   <div>
                     <dt className="text-xs font-semibold uppercase tracking-wider text-amber-300/90">
-                      Языки
+                      {t('bestiary.languages', 'Языки')}
                     </dt>
                     <dd className="text-slate-200 mt-0.5">{selectedMonster.languages}</dd>
                   </div>
@@ -1377,7 +1385,7 @@ export default function BestiaryTab({
                   <div className="space-y-1.5">
                     <h4 className="text-base font-bold text-amber-300 border-b border-amber-500/25 pb-2 flex items-center gap-2">
                       <BookOpen className="w-4 h-4 shrink-0" />
-                      <span>Описание</span>
+                      <span>{t('bestiary.description', 'Описание')}</span>
                     </h4>
                     <p className="text-sm sm:text-base text-slate-200 leading-relaxed whitespace-pre-line">
                       {selectedMonster.description}
@@ -1388,7 +1396,7 @@ export default function BestiaryTab({
                   <div className="space-y-1.5 pt-1">
                     <h4 className="text-base font-bold text-amber-200/95 border-b border-amber-500/15 pb-1.5 flex items-center gap-2">
                       <Sparkles className="w-4 h-4 shrink-0 text-amber-400" />
-                      <span>История и лор</span>
+                      <span>{t('bestiary.lore', 'История и лор')}</span>
                     </h4>
                     <p className="text-sm sm:text-base text-slate-300 leading-relaxed whitespace-pre-line italic">
                       {selectedMonster.lore}
@@ -1402,13 +1410,13 @@ export default function BestiaryTab({
             {selectedMonster.traits && (
               <section className="space-y-3">
                 <h4 className="text-base font-bold text-amber-300 border-b border-amber-500/25 pb-2">
-                  Особенности и умения
+                  {t('bestiary.traitsHeading', 'Особенности и умения')}
                 </h4>
                 <p className="text-sm sm:text-base text-slate-200 leading-relaxed whitespace-pre-line">
                   <DiceFormulaText
                     text={selectedMonster.traits}
                     onRoll={onRoll}
-                    rollLabel={`${selectedMonster.name} — Умение`}
+                    rollLabel={`${selectedMonster.name} — ${t('bestiary.traitRollLabel', 'Умение')}`}
                   />
                 </p>
               </section>
@@ -1418,10 +1426,10 @@ export default function BestiaryTab({
             <section className="space-y-3">
               <h4 className="text-base font-bold text-rose-300 border-b border-rose-500/25 pb-2 flex items-center gap-2">
                 <Swords className="w-4 h-4" />
-                <span>Действия</span>
+                <span>{t('bestiary.actionsHeading', 'Действия')}</span>
               </h4>
               {(selectedMonster.actions || []).length === 0 ? (
-                <p className="text-sm text-slate-500">Действия не указаны.</p>
+                <p className="text-sm text-slate-500">{t('bestiary.noActions', 'Действия не указаны.')}</p>
               ) : (
                 <div className="divide-y divide-amber-500/15">
                   {selectedMonster.actions.map((act) => (
@@ -1446,21 +1454,21 @@ export default function BestiaryTab({
                         {act.bonus && (
                           <button
                             onClick={() =>
-                              onRoll(`${selectedMonster.name}: ${act.name} (Попадание)`, `1d20${act.bonus}`)
+                              onRoll(`${selectedMonster.name}: ${act.name} (${t('bestiary.hitBtn', 'Попадание')})`, `1d20${act.bonus}`)
                             }
                             className="px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 hover:border-amber-400 hover:text-amber-200 font-mono text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
                           >
-                            Попадание {act.bonus}
+                            {t('bestiary.hitBtn', 'Попадание')} {act.bonus}
                           </button>
                         )}
                         {act.damage && (
                           <button
                             onClick={() =>
-                              onRoll(`${selectedMonster.name}: ${act.name} (Урон)`, act.damage)
+                              onRoll(`${selectedMonster.name}: ${act.name} (${t('bestiary.damageBtn', 'Урон')})`, act.damage)
                             }
                             className="px-3 py-1.5 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 hover:bg-rose-500/30 hover:border-rose-400 hover:text-rose-200 font-mono text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
                           >
-                            Урон {act.damage}
+                            {t('bestiary.damageBtn', 'Урон')} {act.damage}
                           </button>
                         )}
                       </div>
@@ -1475,7 +1483,7 @@ export default function BestiaryTab({
               <section className="space-y-3">
                 <h4 className="text-base font-bold text-emerald-300 border-b border-emerald-500/25 pb-2 flex items-center gap-2">
                   <Zap className="w-4 h-4" />
-                  <span>Бонусные действия</span>
+                  <span>{t('bestiary.bonusActions', 'Бонусные действия')}</span>
                 </h4>
                 <div className="divide-y divide-emerald-500/15">
                   {selectedMonster.bonusActions.map((ba, idx) => (
@@ -1501,7 +1509,7 @@ export default function BestiaryTab({
               <section className="space-y-3">
                 <h4 className="text-base font-bold text-sky-300 border-b border-sky-500/25 pb-2 flex items-center gap-2">
                   <Shield className="w-4 h-4" />
-                  <span>Реакции</span>
+                  <span>{t('bestiary.reactions', 'Реакции')}</span>
                 </h4>
                 <div className="divide-y divide-sky-500/15">
                   {selectedMonster.reactions.map((re, idx) => (
@@ -1527,7 +1535,7 @@ export default function BestiaryTab({
               <section className="ud-bestiary-leg-section space-y-3">
                 <div className="ud-bestiary-leg-header flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 pb-2">
                   <h4 className="text-base font-bold text-amber-300 flex items-center gap-2 ud-bestiary-leg-title">
-                    <Crown className="w-4 h-4 ud-bestiary-leg-icon" /> Легендарные действия
+                    <Crown className="w-4 h-4 ud-bestiary-leg-icon" /> {t('bestiary.legendaryActions', 'Легендарные действия')}
                   </h4>
                   <span className="font-mono text-xs text-amber-300 inline-flex items-center gap-1.5">
                     <span className="inline-flex items-center gap-1" aria-hidden="true">
@@ -1537,7 +1545,7 @@ export default function BestiaryTab({
                         )
                       )}
                     </span>
-                    {selectedMonster.legendaryActionsMax} за раунд
+                    {selectedMonster.legendaryActionsMax} {t('bestiary.perRound', 'за раунд')}
                   </span>
                 </div>
                 <p className="text-sm text-slate-300 leading-relaxed">
@@ -1785,21 +1793,23 @@ export default function BestiaryTab({
 
   // ======================== MAIN GALLERY / LIST VIEW ========================
   return (
-    <div className="ud-bestiary-scope space-y-5">
-      {renderBattlePickBanner()}
-      {renderBattlePickPopover()}
+    <>
+      {monsterDetailOverlay}
+      <div className="ud-bestiary-scope space-y-5">
+        {renderBattlePickBanner()}
+        {!selectedMonster && renderBattlePickPopover()}
       {/* Ornate Header + Filters + View Mode Switch */}
       <div className="ud-ornate ud-bestiary-toolbar rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex flex-col items-center sm:items-start text-center sm:text-left">
             <h2 className="ud-bestiary-main-title text-lg sm:text-xl font-bold text-amber-300 flex items-center gap-2.5">
               <Skull className="w-5 h-5 text-rose-400 shrink-0" />
-              <span>Бестиарий</span>
+              <span>{t('compendium.bestiary', 'Бестиарий')}</span>
             </h2>
             <p className="text-[11px] text-slate-400 mt-0.5">
-              Общий каталог ({baseCount}) + ваши личные существа ({personalCount}, видны только вам)
+              {t('bestiary.subtitleBase', 'Общий каталог')} ({baseCount}) + {t('bestiary.subtitlePersonal', 'ваши личные существа')} ({personalCount}, {t('bestiary.subtitleOnlyYou', 'видны только вам')})
               {filteredMonsters.length !== bestiaryEntries.length
-                ? ` · Показано: ${filteredMonsters.length}`
+                ? ` · ${t('bestiary.shownCount', 'Показано:')} ${filteredMonsters.length}`
                 : ''}
             </p>
           </div>
@@ -1847,7 +1857,7 @@ export default function BestiaryTab({
               <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
-                placeholder="Поиск по имени, типу, атакам, заклинаниям..."
+                placeholder={t('bestiary.searchPh', 'Поиск по имени, типу, атакам, заклинаниям...')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="ud-bestiary-input w-full pl-8 pr-8 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs focus:outline-none focus:border-amber-500"
@@ -1857,7 +1867,7 @@ export default function BestiaryTab({
                   type="button"
                   onClick={() => setSearchQuery('')}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 cursor-pointer"
-                  aria-label="Очистить поиск"
+                  aria-label={t('common.clearSearch', 'Очистить поиск')}
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -1871,7 +1881,7 @@ export default function BestiaryTab({
                 options={typeFilterOptions}
                 onChange={setTypeFilter}
                 triggerClassName="py-2 rounded-xl"
-                title="Фильтр по типу существа"
+                title={t('bestiary.filterTypeTip', 'Фильтр по типу существа')}
               />
             </div>
 
@@ -1882,7 +1892,7 @@ export default function BestiaryTab({
                 options={CR_FILTER_OPTIONS}
                 onChange={setCrFilter}
                 triggerClassName="py-2 rounded-xl"
-                title="Фильтр по показателю опасности (ПО)"
+                title={t('bestiary.filterCrTip', 'Фильтр по показателю опасности (ПО)')}
               />
             </div>
 
@@ -1893,7 +1903,7 @@ export default function BestiaryTab({
                 options={sizeFilterOptions}
                 onChange={setSizeFilter}
                 triggerClassName="py-2 rounded-xl"
-                title="Фильтр по размеру существа"
+                title={t('bestiary.filterSizeTip', 'Фильтр по размеру существа')}
               />
             </div>
 
@@ -1905,7 +1915,7 @@ export default function BestiaryTab({
                 onChange={setSortBy}
                 triggerClassName="py-2 rounded-xl"
                 align="right"
-                title="Сортировка списка"
+                title={t('bestiary.sortTip', 'Сортировка списка')}
               />
             </div>
           </div>
@@ -1915,7 +1925,7 @@ export default function BestiaryTab({
               <span className="text-[10.5px] uppercase tracking-wider text-slate-500 inline-flex items-center gap-1 mr-1">
                 <Filter className="w-3 h-3" /> {t('common.filters', 'Фильтры')}:
               </span>
-              <div className="ud-bestiary-view-switch inline-flex items-center p-0.5 gap-0.5" role="group" aria-label="Источник существ">
+              <div className="ud-bestiary-view-switch inline-flex items-center p-0.5 gap-0.5" role="group" aria-label={t('bestiary.sourceAria', 'Источник существ')}>
                 <button
                   type="button"
                   data-active={sourceFilter === 'all' ? 'true' : 'false'}
@@ -1930,7 +1940,7 @@ export default function BestiaryTab({
                   onClick={() => setSourceFilter('base')}
                   className="ud-bestiary-view-btn px-2.5 py-1 text-[11px] font-bold transition-all cursor-pointer"
                 >
-                  Базовые ({baseCount})
+                  {t('bestiary.base', 'Базовые')} ({baseCount})
                 </button>
                 <button
                   type="button"
@@ -1950,7 +1960,7 @@ export default function BestiaryTab({
                 className="ud-bestiary-filter-chip px-2.5 py-1 text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer"
               >
                 <Crown className="w-3 h-3" />
-                <span>Легендарные</span>
+                <span>{t('bestiary.legendary', 'Легендарные')}</span>
               </button>
               <button
                 type="button"
@@ -1960,7 +1970,7 @@ export default function BestiaryTab({
                 className="ud-bestiary-filter-chip px-2.5 py-1 text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer"
               >
                 <Wand2 className="w-3 h-3" />
-                <span>С заклинаниями</span>
+                <span>{t('bestiary.withSpells', 'С заклинаниями')}</span>
               </button>
             </div>
 
@@ -1971,7 +1981,7 @@ export default function BestiaryTab({
                 className="text-[11px] font-semibold text-amber-300/85 hover:text-amber-200 inline-flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3" />
-                <span>Сбросить фильтры</span>
+                <span>{t('bestiary.resetFilters', 'Сбросить фильтры')}</span>
               </button>
             )}
           </div>
@@ -1983,15 +1993,15 @@ export default function BestiaryTab({
         <div className="ud-ornate rounded-2xl p-14 flex flex-col items-center justify-center gap-3 text-slate-400">
           <div className="w-8 h-8 rounded-full border-2 border-amber-500/30 border-t-amber-400 animate-spin" />
           <span className="text-xs uppercase tracking-wider text-amber-300/90">
-            Загрузка базы существ SRD 5.2 (2024/2025)...
+            {t('bestiary.loadingBase', 'Загрузка базы существ SRD 5.2 (2024/2025)...')}
           </span>
         </div>
       ) : bestiaryEntries.length === 0 ? (
         <div className="ud-ornate rounded-2xl p-14 text-center space-y-3">
           <Skull className="w-12 h-12 text-rose-400/40 mx-auto" />
-          <p className="text-base font-bold text-amber-200">Ваш Бестиарий пока пуст</p>
+          <p className="text-base font-bold text-amber-200">{t('bestiary.emptyTitle', 'Ваш Бестиарий пока пуст')}</p>
           <p className="text-xs text-slate-400 max-w-md mx-auto">
-            Добавляйте собственных монстров, боссов и NPC — все созданные записи сохраняются лично для вашего аккаунта и не попадают в общую базу сайта.
+            {t('bestiary.emptyDesc', 'Добавляйте собственных монстров, боссов и NPC — все созданные записи сохраняются лично для вашего аккаунта и не попадают в общую базу сайта.')}
           </p>
           <div className="pt-2">
             <button
@@ -2000,21 +2010,21 @@ export default function BestiaryTab({
               className="ud-bestiary-create-btn inline-flex items-center gap-1.5 px-5 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>Создать первое существо</span>
+              <span>{t('bestiary.createFirst', 'Создать первое существо')}</span>
             </button>
           </div>
         </div>
       ) : filteredMonsters.length === 0 ? (
         <div className="ud-ornate rounded-2xl p-12 text-center space-y-2.5">
           <Search className="w-9 h-9 text-slate-600 mx-auto" />
-          <p className="text-sm font-bold text-slate-300">По выбранным фильтрам ничего не найдено</p>
+          <p className="text-sm font-bold text-slate-300">{t('bestiary.notFound', 'По выбранным фильтрам ничего не найдено')}</p>
           <button
             type="button"
             onClick={resetFilters}
             className="text-xs font-bold text-amber-300 hover:text-amber-200 inline-flex items-center gap-1.5 mt-1 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Сбросить все фильтры</span>
+            <span>{t('bestiary.resetFilters', 'Сбросить все фильтры')}</span>
           </button>
         </div>
       ) : viewMode === 'gallery' ? (
@@ -2165,8 +2175,8 @@ export default function BestiaryTab({
                           type="button"
                           onClick={() => openEditForm(m, true)}
                           className="p-1.5 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
-                          title="Скопировать в свой личный бестиарий"
-                          aria-label="Скопировать себе"
+                          title={t('bestiary.copyToMineTip', 'Скопировать в свой личный бестиарий')}
+                          aria-label={t('bestiary.copyToMineTip', 'Скопировать себе')}
                         >
                           <Copy className="w-3.5 h-3.5" />
                         </button>
@@ -2176,8 +2186,8 @@ export default function BestiaryTab({
                             type="button"
                             onClick={() => openEditForm(m)}
                             className="p-1.5 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
-                            title="Редактировать"
-                            aria-label="Редактировать"
+                            title={t('common.edit', 'Редактировать')}
+                            aria-label={t('common.edit', 'Редактировать')}
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
@@ -2185,8 +2195,8 @@ export default function BestiaryTab({
                             type="button"
                             onClick={() => handleDeleteMonster(m.id)}
                             className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-950/60 transition-colors cursor-pointer"
-                            title="Удалить"
-                            aria-label="Удалить"
+                            title={t('common.delete', 'Удалить')}
+                            aria-label={t('common.delete', 'Удалить')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -2203,13 +2213,13 @@ export default function BestiaryTab({
         /* ======================== LIST VIEW ======================== */
         <div className="ud-ornate ud-bestiary-list-panel rounded-2xl overflow-hidden">
           <div className="hidden md:grid grid-cols-12 gap-3 px-4 py-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 ud-bestiary-list-head">
-            <div className="col-span-4">Существо</div>
-            <div className="col-span-2">Тип / Размер</div>
-            <div className="col-span-1 text-center">ПО</div>
-            <div className="col-span-1 text-center">КД</div>
-            <div className="col-span-1 text-center">Хиты</div>
-            <div className="col-span-2">Особенности</div>
-            <div className="col-span-1 text-right">Действия</div>
+            <div className="col-span-4">{t('bestiary.colCreature', 'Существо')}</div>
+            <div className="col-span-2">{t('bestiary.colTypeSize', 'Тип / Размер')}</div>
+            <div className="col-span-1 text-center">{t('bestiary.colCr', 'ПО')}</div>
+            <div className="col-span-1 text-center">{t('bestiary.colAc', 'КД')}</div>
+            <div className="col-span-1 text-center">{t('bestiary.colHp', 'Хиты')}</div>
+            <div className="col-span-2">{t('bestiary.colTraits', 'Особенности')}</div>
+            <div className="col-span-1 text-right">{t('bestiary.colActions', 'Действия')}</div>
           </div>
 
           <div className="divide-y divide-slate-800/70 ud-bestiary-list-body">
@@ -2262,14 +2272,14 @@ export default function BestiaryTab({
                         {m.size || 'Средний'} · {m.creatureType || m.type} · ПО {m.cr || '1/4'}
                       </div>
                       <div className="text-[10.5px] text-slate-500 truncate hidden md:block">
-                        {m.speed || '30 фт.'} · атак: {actCount}
+                        {m.speed || '30 фт.'} · {t('bestiary.attacksShort', 'атак:')} {actCount}
                       </div>
                     </div>
                   </div>
 
                   <div className="hidden md:block md:col-span-2 min-w-0">
                     <div className="text-xs text-slate-200 truncate">
-                      {m.creatureType || m.type || 'Существо'}
+                      {m.creatureType || m.type || t('bestiary.colCreature', 'Существо')}
                     </div>
                     <div className="text-[10.5px] text-slate-500 truncate">
                       {m.size || 'Средний'}
@@ -2324,10 +2334,10 @@ export default function BestiaryTab({
                         type="button"
                         onClick={(e) => openPickPopover(m, e.currentTarget)}
                         className="ud-bestiary-pick-btn px-2 py-1 rounded-lg text-[10.5px] font-bold flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap shrink-0"
-                        title="Выбрать количество, видимость и отправить на стол"
+                        title={t('bestiary.toMap', 'На карту')}
                       >
                         <MapPin className="w-3 h-3 shrink-0" />
-                        <span className="md:hidden">На карту</span>
+                        <span className="md:hidden">{t('bestiary.toMap', 'На карту')}</span>
                       </button>
                     )}
                     {!battlePickMode && (m.isBase ? (
@@ -2335,8 +2345,8 @@ export default function BestiaryTab({
                         type="button"
                         onClick={() => openEditForm(m, true)}
                         className="p-1.5 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
-                        title="Скопировать в свой личный бестиарий"
-                        aria-label="Скопировать себе"
+                        title={t('bestiary.copyToMineTip', 'Скопировать в свой личный бестиарий')}
+                        aria-label={t('bestiary.copyToMineTip', 'Скопировать себе')}
                       >
                         <Copy className="w-3.5 h-3.5" />
                       </button>
@@ -2346,8 +2356,8 @@ export default function BestiaryTab({
                           type="button"
                           onClick={() => openEditForm(m)}
                           className="p-1.5 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
-                          title="Редактировать"
-                          aria-label="Редактировать"
+                          title={t('common.edit', 'Редактировать')}
+                          aria-label={t('common.edit', 'Редактировать')}
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                         </button>
@@ -2355,8 +2365,8 @@ export default function BestiaryTab({
                           type="button"
                           onClick={() => handleDeleteMonster(m.id)}
                           className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-950/60 transition-colors cursor-pointer"
-                          title="Удалить"
-                          aria-label="Удалить"
+                          title={t('common.delete', 'Удалить')}
+                          aria-label={t('common.delete', 'Удалить')}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -2374,7 +2384,7 @@ export default function BestiaryTab({
       {!isLoadingBase && filteredMonsters.length > 0 && (
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
           <span className="text-[11px] font-mono text-slate-400 tabular-nums">
-            Показано <strong className="text-amber-300">{visibleMonsters.length}</strong> из{' '}
+            {t('bestiary.shown', 'Показано')} <strong className="text-amber-300">{visibleMonsters.length}</strong> {t('compendium.of', 'из')}{' '}
             <strong className="text-slate-200">{filteredMonsters.length}</strong>
           </span>
           {remainingCount > 0 && (
@@ -2389,11 +2399,12 @@ export default function BestiaryTab({
               className="ud-bestiary-back-btn px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer"
             >
               <ChevronDown className="w-4 h-4" />
-              <span>Показать ещё ({Math.min(PAGE_SIZE, remainingCount)})</span>
+              <span>{t('bestiary.showMore', 'Показать ещё')} ({Math.min(PAGE_SIZE, remainingCount)})</span>
             </button>
           )}
         </div>
       )}
-    </div>
+      </div>
+    </>
   );
 }

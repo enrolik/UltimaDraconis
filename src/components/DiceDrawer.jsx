@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ChevronsDown, ChevronsUp, Minus, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { formatMod, getBreakdownSegmentStyle } from '../utils/dndHelpers.js';
+import { useI18n } from '../i18n/useI18n.js';
 
 function DieVectorIcon({ sides = 20, className = 'w-5 h-5' }) {
   if (sides === 4) {
@@ -162,6 +163,8 @@ export default function DiceDrawer({
   onRollQuickPool,
   battleActive = false
 }) {
+  const { language, t } = useI18n();
+  const timeLocale = language === 'uk' ? 'uk-UA' : language === 'en' ? 'en-US' : 'ru-RU';
   const [quickModifier, setQuickModifier] = useState(0);
 
   const selectedEntries = Object.entries(quickDiceCounts).filter(([, qty]) => qty > 0);
@@ -190,7 +193,7 @@ export default function DiceDrawer({
 
   return (
     <div
-      className={`fixed right-3 sm:right-4 z-40 flex flex-col items-end gap-2 ${
+      className={`fixed right-3 sm:right-4 z-[130] flex flex-col items-end gap-2 ${
         battleActive
           ? 'bottom-[max(146px,calc(env(safe-area-inset-bottom)+140px))] sm:bottom-4'
           : 'bottom-[max(12px,env(safe-area-inset-bottom))] sm:bottom-4'
@@ -205,7 +208,7 @@ export default function DiceDrawer({
                 className="w-4 h-4 text-amber-400 drop-shadow-[0_0_6px_rgba(251,191,36,0.45)] shrink-0"
               />
               <span className="text-[11px] font-serif font-bold uppercase tracking-wider text-amber-300">
-                Журнал бросков
+                {t('dice.logTitle', 'Журнал бросков')}
               </span>
             </div>
             <div className="flex items-center gap-1">
@@ -214,17 +217,17 @@ export default function DiceDrawer({
                   type="button"
                   onClick={onClearRolls}
                   className="px-2 py-1 rounded-lg text-[10px] font-serif font-semibold text-slate-400 hover:text-rose-300 hover:bg-rose-950/50 transition-colors flex items-center gap-1"
-                  title="Очистить журнал бросков"
+                  title={t('dice.clearLogTitle', 'Очистить журнал бросков')}
                 >
                   <Trash2 className="w-3 h-3" />
-                  <span>Очистить</span>
+                  <span>{t('dice.clear', 'Очистить')}</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setRollFeedOpen(false)}
                 className="ud-modal-close p-1.5 sm:p-1"
-                title="Скрыть журнал"
+                title={t('dice.hideLog', 'Скрыть журнал')}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -237,7 +240,7 @@ export default function DiceDrawer({
               const hasRolls = Array.isArray(r.rolls) && r.rolls.length > 0;
               const hasBreakdown = Array.isArray(r.damageBreakdown) && r.damageBreakdown.length > 0;
               const timeStr = r.timestamp
-                ? new Date(r.timestamp).toLocaleTimeString('ru-RU', {
+                ? new Date(r.timestamp).toLocaleTimeString(timeLocale, {
                     hour: '2-digit',
                     minute: '2-digit'
                   })
@@ -395,7 +398,7 @@ export default function DiceDrawer({
                       </span>
                       {(r.isCrit || r.isFumble) && (
                         <span className="text-[9px] font-serif font-bold uppercase tracking-wider mt-0.5 leading-none">
-                          {r.isCrit ? 'Крит' : 'Провал'}
+                          {r.isCrit ? t('dice.crit', 'Крит') : t('dice.fumble', 'Провал')}
                         </span>
                       )}
                     </div>
@@ -413,7 +416,7 @@ export default function DiceDrawer({
             <div className="flex items-center gap-2">
               <DieVectorIcon sides={20} className="w-4 h-4 text-amber-400 shrink-0" />
               <span className="text-xs font-serif font-bold uppercase tracking-wider text-amber-300">
-                Быстрые кубы
+                {t('dice.quickTitle', 'Быстрые кубы')}
               </span>
             </div>
 
@@ -426,17 +429,17 @@ export default function DiceDrawer({
                     setQuickModifier(0);
                   }}
                   className="ud-btn-obsidian px-2.5 py-1 text-[11px] flex items-center gap-1"
-                  title="Очистить выбранные кубы и модификатор"
+                  title={t('dice.resetTitle', 'Очистить выбранные кубы и модификатор')}
                 >
                   <RotateCcw className="w-3 h-3" />
-                  <span>Сброс</span>
+                  <span>{t('dice.reset', 'Сброс')}</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setDiceDrawerOpen(false)}
                 className="ud-modal-close p-1.5 sm:p-1"
-                title="Закрыть"
+                title={t('common.close', 'Закрыть')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -466,8 +469,8 @@ export default function DiceDrawer({
                       }}
                       title={
                         isSelected
-                          ? `d${sides} (выбрано: ${count}) — ЛКМ: +1, ПКМ или «−»: убрать`
-                          : `Добавить d${sides} в бросок`
+                          ? `d${sides} (${t('dice.selectedCount', 'выбрано:')} ${count}) — ${t('dice.dieHelp', 'ЛКМ: +1, ПКМ или «−»: убрать')}`
+                          : `${t('dice.addDie', 'Добавить')} d${sides} ${t('dice.toRoll', 'в бросок')}`
                       }
                       className="w-full h-full flex flex-col items-center justify-center gap-1 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                     >
@@ -495,7 +498,7 @@ export default function DiceDrawer({
                             e.stopPropagation();
                             decrementDie(sides);
                           }}
-                          title={`Убрать один d${sides}`}
+                          title={`${t('dice.removeOneDie', 'Убрать один')} d${sides}`}
                           className="absolute top-1 left-1 w-4 h-4 rounded-md bg-slate-950/90 hover:bg-rose-950 border border-slate-700/80 hover:border-rose-500/60 text-slate-300 hover:text-rose-200 flex items-center justify-center text-[10px] leading-none transition-colors"
                         >
                           <Minus className="w-2.5 h-2.5" />
@@ -529,8 +532,8 @@ export default function DiceDrawer({
                       }}
                       title={
                         isSelected
-                          ? `d${sides} (выбрано: ${count}) — ЛКМ: +1, ПКМ или «−»: убрать`
-                          : `Добавить d${sides} в бросок`
+                          ? `d${sides} (${t('dice.selectedCount', 'выбрано:')} ${count}) — ${t('dice.dieHelp', 'ЛКМ: +1, ПКМ или «−»: убрать')}`
+                          : `${t('dice.addDie', 'Добавить')} d${sides} ${t('dice.toRoll', 'в бросок')}`
                       }
                       className="w-full h-full flex flex-col items-center justify-center gap-1 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                     >
@@ -558,7 +561,7 @@ export default function DiceDrawer({
                             e.stopPropagation();
                             decrementDie(sides);
                           }}
-                          title={`Убрать один d${sides}`}
+                          title={`${t('dice.removeOneDie', 'Убрать один')} d${sides}`}
                           className="absolute top-1 left-1 w-4 h-4 rounded-md bg-slate-950/90 hover:bg-rose-950 border border-slate-700/80 hover:border-rose-500/60 text-slate-300 hover:text-rose-200 flex items-center justify-center text-[10px] leading-none transition-colors"
                         >
                           <Minus className="w-2.5 h-2.5" />
@@ -580,13 +583,13 @@ export default function DiceDrawer({
                   modifier: quickModifier
                 })
               }
-              title={`Бросить 2d20 с преимуществом (выбирается больший)${
+              title={`${t('dice.advTitle', 'Бросить 2d20 с преимуществом (выбирается больший)')}${
                 quickModifier !== 0 ? ` ${formatMod(quickModifier)}` : ''
               }`}
               className="h-10 sm:h-9 px-2.5 rounded-md bg-emerald-950/45 hover:bg-emerald-900/55 border border-emerald-500/40 hover:border-emerald-400 text-emerald-300 text-xs font-serif font-bold flex items-center justify-center gap-1.5 transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
             >
               <ChevronsUp className="w-4 h-4 shrink-0" />
-              <span className="truncate">Преимущество</span>
+              <span className="truncate">{t('dice.advantage', 'Преимущество')}</span>
             </button>
 
             <button
@@ -597,13 +600,13 @@ export default function DiceDrawer({
                   modifier: quickModifier
                 })
               }
-              title={`Бросить 2d20 с помехой (выбирается меньший)${
+              title={`${t('dice.disTitle', 'Бросить 2d20 с помехой (выбирается меньший)')}${
                 quickModifier !== 0 ? ` ${formatMod(quickModifier)}` : ''
               }`}
               className="h-10 sm:h-9 px-2.5 rounded-md bg-rose-950/45 hover:bg-rose-900/55 border border-rose-500/40 hover:border-rose-400 text-rose-300 text-xs font-serif font-bold flex items-center justify-center gap-1.5 transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
             >
               <ChevronsDown className="w-4 h-4 shrink-0" />
-              <span className="truncate">Помеха</span>
+              <span className="truncate">{t('dice.disadvantage', 'Помеха')}</span>
             </button>
           </div>
 
@@ -612,7 +615,7 @@ export default function DiceDrawer({
               <button
                 type="button"
                 onClick={() => setQuickModifier((m) => Math.max(-20, m - 1))}
-                title="Уменьшить модификатор"
+                title={t('dice.modDec', 'Уменьшить модификатор')}
                 className="w-8 h-8 sm:w-7 sm:h-7 rounded hover:bg-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-colors"
               >
                 <Minus className="w-3.5 h-3.5" />
@@ -620,7 +623,7 @@ export default function DiceDrawer({
               <button
                 type="button"
                 onClick={() => setQuickModifier(0)}
-                title="Модификатор к броску (нажмите для сброса в 0)"
+                title={t('dice.modReset', 'Модификатор к броску (нажмите для сброса в 0)')}
                 className={`min-w-[44px] px-1.5 text-center font-mono tabular-nums text-xs font-bold transition-colors ${
                   quickModifier === 0
                     ? 'text-slate-400'
@@ -634,7 +637,7 @@ export default function DiceDrawer({
               <button
                 type="button"
                 onClick={() => setQuickModifier((m) => Math.min(30, m + 1))}
-                title="Увеличить модификатор"
+                title={t('dice.modInc', 'Увеличить модификатор')}
                 className="w-8 h-8 sm:w-7 sm:h-7 rounded hover:bg-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -647,7 +650,7 @@ export default function DiceDrawer({
               onClick={() => onRollQuickPool({ modifier: quickModifier })}
               className="ud-btn-gold flex-1 h-10 sm:h-9 px-3 active:scale-[0.98] disabled:opacity-45 font-serif font-bold text-xs truncate transition-all"
             >
-              {hasSelection ? `Кинуть · ${poolSummary}` : 'Выберите кубы'}
+              {hasSelection ? `${t('dice.rollPool', 'Кинуть')} · ${poolSummary}` : t('dice.pickDice', 'Выберите кубы')}
             </button>
           </div>
         </div>
@@ -660,7 +663,7 @@ export default function DiceDrawer({
             onClick={() => setRollFeedOpen(!rollFeedOpen)}
             className="px-3.5 py-2 rounded-2xl bg-slate-950/85 backdrop-blur-xl border border-amber-400/35 hover:border-amber-300/70 text-xs font-serif font-bold text-amber-200 shadow-2xl transition-colors flex items-center gap-2"
           >
-            <span className="text-slate-400 font-normal">Бросок:</span>
+            <span className="text-slate-400 font-normal">{t('dice.lastRoll', 'Бросок:')}</span>
             <span className="font-mono tabular-nums font-extrabold text-amber-300">
               {localRolls[0].total}
             </span>
@@ -674,8 +677,8 @@ export default function DiceDrawer({
               ? 'text-amber-200 drop-shadow-[0_0_10px_rgba(253,224,71,0.9)] drop-shadow-[0_0_22px_rgba(245,158,11,0.75)]'
               : 'text-amber-300 hover:text-amber-200 drop-shadow-[0_0_8px_rgba(251,191,36,0.75)] drop-shadow-[0_0_18px_rgba(245,158,11,0.55)] hover:drop-shadow-[0_0_12px_rgba(253,224,71,0.95)]'
           }`}
-          title="Быстрые кубы"
-          aria-label="Быстрые кубы"
+          title={t('dice.quickTitle', 'Быстрые кубы')}
+          aria-label={t('dice.quickTitle', 'Быстрые кубы')}
         >
           <DieVectorIcon sides={20} className="w-11 h-11" />
         </button>

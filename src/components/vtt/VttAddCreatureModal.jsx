@@ -24,6 +24,7 @@ import { rollSingleDie } from '../../utils/dndHelpers.js';
 import TokenFrameVisual from '../TokenFrameVisual.jsx';
 import BossEntranceConfigEditor from '../BossEntranceConfigEditor.jsx';
 import { DEFAULT_BOSS_ENTRANCE_CONFIG } from '../../utils/bossEntrance.js';
+import { useI18n } from '../../i18n/useI18n.js';
 
 export default function VttAddCreatureModal({
   open,
@@ -46,7 +47,11 @@ export default function VttAddCreatureModal({
   handleEnemyAvatarUpload,
   handleEnemyCustomFrameUpload
 }) {
+  const { t } = useI18n();
   if (!open || typeof document === 'undefined') return null;
+  const activeFrameId =
+    enemyForm.tokenFrame === 'default' ? 'none' : enemyForm.tokenFrame || 'none';
+  const activeFrameMeta = TOKEN_FRAMES.find((f) => f.id === activeFrameId);
 
   return createPortal(
     <div
@@ -66,13 +71,13 @@ export default function VttAddCreatureModal({
           <div className="relative flex items-center justify-center pt-0.5 pb-1">
             <h3 className="ud-enemy-modal-title w-full text-center text-sm sm:text-base font-bold uppercase tracking-[0.14em] text-amber-200 flex items-center justify-center gap-2">
               <Skull className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>Добавить существо</span>
+              <span>{t('vttAdd.title')}</span>
             </h3>
             <button
               type="button"
               onClick={onClose}
               className="absolute right-0 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-amber-200 hover:bg-slate-800/80 transition-colors cursor-pointer"
-              aria-label="Закрыть"
+              aria-label={t('common.close')}
             >
               <X className="w-4 h-4" />
             </button>
@@ -93,12 +98,12 @@ export default function VttAddCreatureModal({
               </div>
               <div className="min-w-0">
                 <div className="text-xs sm:text-sm font-bold text-amber-200 group-hover:text-amber-100 truncate">
-                  Выбрать из Бестиария
+                  {t('vttAdd.bestiaryCta')}
                 </div>
                 <div className="text-[11px] text-slate-400 truncate">
                   {bestiaryEntries.length > 0
-                    ? `${bestiaryEntries.length} существ · фильтры, количество и скрытое размещение`
-                    : 'Открыть общий Бестиарий SRD 5.2 и ваших существ'}
+                    ? t('vttAdd.bestiaryCount').replace('{n}', String(bestiaryEntries.length))
+                    : t('vttAdd.bestiaryEmpty')}
                 </div>
               </div>
             </div>
@@ -108,7 +113,7 @@ export default function VttAddCreatureModal({
           {/* Divider */}
           <div className="ud-enemy-divider flex items-center gap-3 text-[10px] uppercase tracking-[0.18em] text-slate-500">
             <span className="flex-1 h-px bg-slate-800/80 ud-enemy-divider-line" />
-            <span>или вручную</span>
+            <span>{t('vttAdd.orManual')}</span>
             <span className="flex-1 h-px bg-slate-800/80 ud-enemy-divider-line" />
           </div>
 
@@ -118,13 +123,13 @@ export default function VttAddCreatureModal({
               htmlFor="ud-enemy-name-input"
               className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-slate-400 block mb-1.5 text-center"
             >
-              Имя существа
+              {t('vttAdd.nameLabel')}
             </label>
             <input
               id="ud-enemy-name-input"
               type="text"
               required
-              placeholder="Например: Гоблин-лучник"
+              placeholder={t('vttAdd.namePlaceholder')}
               value={enemyForm.name}
               onChange={(e) => setEnemyForm({ ...enemyForm, name: e.target.value })}
               className="ud-enemy-name-input w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm font-semibold text-center text-amber-100 placeholder:text-slate-600 focus:outline-none focus:border-amber-500"
@@ -165,7 +170,7 @@ export default function VttAddCreatureModal({
                 className="mb-1.5 text-[11px] font-semibold text-slate-100 max-w-[160px] truncate"
                 style={{ textShadow: '0 1px 3px rgba(2,6,23,0.98)' }}
               >
-                {enemyForm.name || 'Враг'}
+                {enemyForm.name || t('vttAdd.defaultEnemy')}
               </div>
               <div
                 ref={enemyPreviewStageRef}
@@ -206,13 +211,13 @@ export default function VttAddCreatureModal({
                 }`}
                 title={
                   enemyForm.avatar
-                    ? 'Перетаскивайте картинку мышкой и крутите колёсико для масштаба'
-                    : 'Нажмите или перетащите файл сюда, чтобы загрузить картинку'
+                    ? t('vttAdd.dragTitle')
+                    : t('vttAdd.dropTitle')
                 }
               >
                 <TokenFrameVisual
                   avatar={enemyForm.avatar || ''}
-                  name={enemyForm.name || 'Вр'}
+                  name={enemyForm.name || t('vttAdd.defaultInitials')}
                   color={enemyForm.color || '#ef4444'}
                   tokenFrame={
                     enemyForm.tokenFrame === 'default'
@@ -237,8 +242,8 @@ export default function VttAddCreatureModal({
 
             <span className="relative z-10 text-[10px] text-slate-400 text-center">
               {enemyForm.avatar
-                ? 'Двигайте портрет в рамке мышкой и крутите колёсико для масштаба'
-                : 'Нажмите на токен или перетащите изображение существа сюда'}
+                ? t('vttAdd.dragHint')
+                : t('vttAdd.dropHint')}
             </span>
 
             <div className="relative z-10 w-full flex items-center gap-2 pt-0.5">
@@ -248,7 +253,7 @@ export default function VttAddCreatureModal({
                 className="flex-1 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-amber-500/50 text-xs font-semibold text-amber-300 flex items-center justify-center gap-2 cursor-pointer transition-colors"
               >
                 <Upload className="w-4 h-4" />
-                <span>{enemyForm.avatar ? 'Сменить фото' : 'Загрузить фото'}</span>
+                <span>{enemyForm.avatar ? t('vttAdd.changePhoto') : t('vttAdd.uploadPhoto')}</span>
               </button>
               {enemyForm.avatar && (
                 <button
@@ -265,7 +270,7 @@ export default function VttAddCreatureModal({
                     }));
                   }}
                   className="p-2 rounded-xl bg-slate-900 hover:bg-rose-950/70 border border-slate-700 hover:border-rose-500/40 text-slate-400 hover:text-rose-300 transition-colors"
-                  title="Убрать картинку"
+                  title={t('vttAdd.removePhoto')}
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -283,7 +288,7 @@ export default function VttAddCreatureModal({
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 group-hover:text-slate-200 transition-colors">
-                    Положение картинки
+                    {t('vttAdd.imgPos')}
                   </span>
                   <span className="text-[11px] font-mono text-amber-300/85">
                     {Number(enemyForm.tokenImageScale ?? 1).toFixed(2)}×
@@ -300,7 +305,7 @@ export default function VttAddCreatureModal({
                 <div className="pt-2.5 mt-2.5 border-t border-slate-800/80 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[10px] text-slate-500">
-                      Точная настройка приближения и сдвига
+                      {t('vttAdd.imgPosHint')}
                     </span>
                     <button
                       type="button"
@@ -314,15 +319,15 @@ export default function VttAddCreatureModal({
                         }))
                       }
                       className="text-[11px] text-amber-400 hover:text-amber-300 flex items-center gap-1 shrink-0"
-                      title="Сбросить положение и масштаб"
+                      title={t('vttAdd.resetPosTitle')}
                     >
-                      <RotateCcw className="w-3 h-3" /> Сброс
+                      <RotateCcw className="w-3 h-3" /> {t('vttAdd.resetShort')}
                     </button>
                   </div>
 
                   <div className="space-y-2 text-[11px]">
                     <div className="flex items-center justify-between gap-2 pb-1">
-                      <span className="text-slate-400">Отображение фото</span>
+                      <span className="text-slate-400">{t('vttAdd.fitLabel')}</span>
                       <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-lg p-0.5">
                         <button
                           type="button"
@@ -338,7 +343,7 @@ export default function VttAddCreatureModal({
                               : 'text-slate-400 hover:text-slate-200'
                           }`}
                         >
-                          Целиком
+                          {t('vttAdd.fitContain')}
                         </button>
                         <button
                           type="button"
@@ -354,12 +359,12 @@ export default function VttAddCreatureModal({
                               : 'text-slate-400 hover:text-slate-200'
                           }`}
                         >
-                          Заполнить
+                          {t('vttAdd.fitCover')}
                         </button>
                       </div>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span className="w-20 text-slate-400 shrink-0">Приближение</span>
+                      <span className="w-20 text-slate-400 shrink-0">{t('vttAdd.zoom')}</span>
                       <input
                         type="range"
                         min={0.5}
@@ -379,7 +384,7 @@ export default function VttAddCreatureModal({
                       </span>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span className="w-20 text-slate-400 shrink-0">Сдвиг X</span>
+                      <span className="w-20 text-slate-400 shrink-0">{t('vttAdd.shiftX')}</span>
                       <input
                         type="range"
                         min={-80}
@@ -399,7 +404,7 @@ export default function VttAddCreatureModal({
                       </span>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span className="w-20 text-slate-400 shrink-0">Сдвиг Y</span>
+                      <span className="w-20 text-slate-400 shrink-0">{t('vttAdd.shiftY')}</span>
                       <input
                         type="range"
                         min={-80}
@@ -433,16 +438,10 @@ export default function VttAddCreatureModal({
             >
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 group-hover:text-slate-200 transition-colors">
-                  Рамка токена
+                  {t('vttAdd.frameTitle')}
                 </span>
                 <span className="text-[11px] text-amber-300/85 truncate">
-                  {TOKEN_FRAMES.find(
-                    (f) =>
-                      f.id ===
-                      (enemyForm.tokenFrame === 'default'
-                        ? 'none'
-                        : enemyForm.tokenFrame || 'none')
-                  )?.label || 'Без рамки'}
+                  {t(`frame.${activeFrameId}.label`, activeFrameMeta?.label || t('frame.none.label'))}
                 </span>
               </div>
               <ChevronDown
@@ -481,7 +480,7 @@ export default function VttAddCreatureModal({
                         <div className="w-9 h-9 p-0.5 shrink-0">
                           <TokenFrameVisual
                             avatar={enemyForm.avatar || ''}
-                            name={enemyForm.name || 'Вр'}
+                            name={enemyForm.name || t('vttAdd.defaultInitials')}
                             color={enemyForm.color || '#ef4444'}
                             tokenFrame={frame.id}
                             customFrameUrl={enemyForm.tokenCustomFrame || ''}
@@ -495,9 +494,11 @@ export default function VttAddCreatureModal({
                           />
                         </div>
                         <div className="min-w-0">
-                          <div className="text-xs font-bold truncate">{frame.label}</div>
+                          <div className="text-xs font-bold truncate">
+                            {t(`frame.${frame.id}.label`, frame.label)}
+                          </div>
                           <div className="text-[10px] text-slate-400 truncate">
-                            {frame.description}
+                            {t(`frame.${frame.id}.desc`, frame.description)}
                           </div>
                         </div>
                       </button>
@@ -507,11 +508,11 @@ export default function VttAddCreatureModal({
 
                 <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] text-slate-400">
-                    Загрузите свою PNG-рамку с прозрачным фоном:
+                    {t('vttAdd.customPngHint')}
                   </span>
                   <label className="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold cursor-pointer flex items-center gap-1.5">
                     <Upload className="w-3.5 h-3.5" />
-                    <span>{enemyForm.tokenCustomFrame ? 'Заменить PNG' : 'Выбрать PNG'}</span>
+                    <span>{enemyForm.tokenCustomFrame ? t('vttAdd.replacePng') : t('vttAdd.choosePng')}</span>
                     <input
                       type="file"
                       accept="image/png,image/webp,image/*"
@@ -525,7 +526,7 @@ export default function VttAddCreatureModal({
                   (enemyForm.tokenFrame || 'none') !== 'none' && (
                     <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1.5">
                       <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-semibold text-slate-300">Размер рамки</span>
+                        <span className="font-semibold text-slate-300">{t('vttAdd.frameScale')}</span>
                         <div className="flex items-center gap-2">
                           <span className="font-mono text-amber-300">
                             {Math.round((enemyForm.tokenFrameScale ?? 1) * 100)}%
@@ -536,7 +537,7 @@ export default function VttAddCreatureModal({
                               setEnemyForm({ ...enemyForm, tokenFrameScale: 1 })
                             }
                             className="text-[10px] text-slate-400 hover:text-amber-300 flex items-center gap-0.5"
-                            title="Сбросить размер рамки"
+                            title={t('vttAdd.resetFrameScale')}
                           >
                             <RotateCcw className="w-3 h-3" /> 100%
                           </button>
@@ -564,11 +565,11 @@ export default function VttAddCreatureModal({
                   <div className="pt-2.5 border-t border-slate-800/80 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                        Цвет контура
+                        {t('vttAdd.borderColor')}
                       </span>
                       <span className="text-[10px] text-slate-500">
                         {enemyForm.color === 'transparent'
-                          ? 'Контур скрыт'
+                          ? t('vttAdd.borderHidden')
                           : enemyForm.color || '#ef4444'}
                       </span>
                     </div>
@@ -580,7 +581,7 @@ export default function VttAddCreatureModal({
                           <button
                             key={preset.id}
                             type="button"
-                            title={preset.label}
+                            title={t(`border.${preset.id}`, preset.label)}
                             onClick={() =>
                               setEnemyForm({ ...enemyForm, color: preset.hex })
                             }
@@ -597,12 +598,12 @@ export default function VttAddCreatureModal({
                                 : 'border-slate-700 hover:scale-105'
                             }`}
                           >
-                            {isTransparent ? 'Без контура' : null}
+                            {isTransparent ? t('border.none') : null}
                           </button>
                         );
                       })}
                       <label
-                        title="Выбрать произвольный цвет контура"
+                        title={t('vttAdd.borderCustomTitle')}
                         className="ml-auto px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-semibold text-slate-300 flex items-center gap-1.5 cursor-pointer"
                       >
                         <span>RGB</span>
@@ -629,7 +630,7 @@ export default function VttAddCreatureModal({
           {/* Sculpted Circular Stat Medallions (echoing Passive Senses) */}
           <div className="pt-1 space-y-2.5">
             <div className="ud-enemy-stats-title text-[10.5px] font-bold uppercase tracking-[0.16em] text-amber-200/90 text-center flex items-center justify-center gap-2">
-              <span>Параметры существа</span>
+              <span>{t('vttAdd.paramsTitle')}</span>
             </div>
 
             <div className="ud-enemy-medallion-grid grid grid-cols-4 gap-2 sm:gap-3 pt-1">
@@ -640,7 +641,7 @@ export default function VttAddCreatureModal({
                   <input
                     type="text"
                     inputMode="numeric"
-                    aria-label="Хиты существа"
+                    aria-label={t('vttAdd.hpAria')}
                     value={enemyForm.hp}
                     onChange={(e) =>
                       setEnemyForm({
@@ -651,7 +652,7 @@ export default function VttAddCreatureModal({
                     className="ud-enemy-med-input tabular-nums"
                   />
                 </div>
-                <span className="ud-enemy-med-label">Хиты</span>
+                <span className="ud-enemy-med-label">{t('vttAdd.hp')}</span>
               </div>
 
               {/* КД (AC) */}
@@ -661,7 +662,7 @@ export default function VttAddCreatureModal({
                   <input
                     type="text"
                     inputMode="numeric"
-                    aria-label="Класс доспеха существа"
+                    aria-label={t('vttAdd.acAria')}
                     value={enemyForm.ac}
                     onChange={(e) =>
                       setEnemyForm({
@@ -672,7 +673,7 @@ export default function VttAddCreatureModal({
                     className="ud-enemy-med-input tabular-nums"
                   />
                 </div>
-                <span className="ud-enemy-med-label">КД</span>
+                <span className="ud-enemy-med-label">{t('vttAdd.ac')}</span>
               </div>
 
               {/* Инициатива */}
@@ -682,7 +683,7 @@ export default function VttAddCreatureModal({
                   <input
                     type="text"
                     inputMode="numeric"
-                    aria-label="Инициатива существа"
+                    aria-label={t('vttAdd.initAria')}
                     value={enemyForm.initiative}
                     onChange={(e) =>
                       setEnemyForm({
@@ -703,9 +704,9 @@ export default function VttAddCreatureModal({
                     setEnemyForm((prev) => ({ ...prev, initiative: rolled }));
                   }}
                   className="ud-enemy-med-label ud-enemy-med-roll-btn inline-flex items-center gap-1 cursor-pointer"
-                  title="Бросить d20 на инициативу"
+                  title={t('vttAdd.initRollTitle')}
                 >
-                  <span>Иниц.</span>
+                  <span>{t('vttAdd.init')}</span>
                   <Dices className="w-3 h-3 opacity-80" />
                 </button>
               </div>
@@ -721,7 +722,7 @@ export default function VttAddCreatureModal({
                     }))
                   }
                   className="ud-enemy-med-disc cursor-pointer"
-                  title="Нажмите, чтобы сменить размер токена (1×1 / 2×2 / 3×3)"
+                  title={t('vttAdd.sizeTitle')}
                 >
                   <Maximize2 className="w-3.5 h-3.5 text-purple-300 ud-enemy-med-icon" />
                   <span className="ud-enemy-med-value tabular-nums">
@@ -729,7 +730,11 @@ export default function VttAddCreatureModal({
                   </span>
                 </button>
                 <span className="ud-enemy-med-label">
-                  {enemyForm.size === 3 ? 'Огромный' : enemyForm.size === 2 ? 'Большой' : 'Размер'}
+                  {enemyForm.size === 3
+                    ? t('vttAdd.sizeHuge')
+                    : enemyForm.size === 2
+                    ? t('vttAdd.sizeLarge')
+                    : t('vttAdd.size')}
                 </span>
               </div>
             </div>
@@ -739,7 +744,7 @@ export default function VttAddCreatureModal({
           <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-800/80">
             <div className="ud-bestiary-pick-stepper inline-flex items-center rounded-xl overflow-hidden">
               <span className="px-2.5 text-[10.5px] font-bold uppercase tracking-wider text-slate-400 select-none">
-                Кол-во
+                {t('vttAdd.qty')}
               </span>
               <button
                 type="button"
@@ -751,7 +756,7 @@ export default function VttAddCreatureModal({
                 }
                 disabled={(Number(enemyForm.quantity) || 1) <= 1}
                 className="w-8 h-8 flex items-center justify-center text-slate-300 hover:text-amber-200 disabled:opacity-35 transition-colors cursor-pointer"
-                aria-label="Уменьшить количество"
+                aria-label={t('vttAdd.qtyDec')}
               >
                 <Minus className="w-3.5 h-3.5" />
               </button>
@@ -768,7 +773,7 @@ export default function VttAddCreatureModal({
                 }
                 disabled={(Number(enemyForm.quantity) || 1) >= 12}
                 className="w-8 h-8 flex items-center justify-center text-slate-300 hover:text-amber-200 disabled:opacity-35 transition-colors cursor-pointer"
-                aria-label="Увеличить количество"
+                aria-label={t('vttAdd.qtyInc')}
               >
                 <Plus className="w-3.5 h-3.5" />
               </button>
@@ -788,12 +793,12 @@ export default function VttAddCreatureModal({
               {enemyForm.hiddenForPlayers !== false ? (
                 <>
                   <EyeOff className="w-3.5 h-3.5" />
-                  <span>Скрыто от игроков</span>
+                  <span>{t('vttAdd.hiddenForPlayers')}</span>
                 </>
               ) : (
                 <>
                   <Eye className="w-3.5 h-3.5" />
-                  <span>Видно всем</span>
+                  <span>{t('vttAdd.visibleAll')}</span>
                 </>
               )}
             </button>
@@ -807,7 +812,7 @@ export default function VttAddCreatureModal({
                   bossEntrance: !prev.bossEntrance
                 }))
               }
-              title="Эпичная медленная анимация появления на боевом столе (срабатывает, когда токен становится видимым)"
+              title={t('vttAdd.bossEntranceTitle')}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-all cursor-pointer whitespace-nowrap ${
                 enemyForm.bossEntrance
                   ? 'bg-amber-500/20 border-amber-400/70 text-amber-200 shadow-[0_0_12px_rgba(245,158,11,0.2)]'
@@ -815,7 +820,7 @@ export default function VttAddCreatureModal({
               }`}
             >
               <Crown className="w-3.5 h-3.5 shrink-0" />
-              <span>Появление Босса</span>
+              <span>{t('vttAdd.bossEntrance')}</span>
             </button>
           </div>
 
@@ -829,7 +834,7 @@ export default function VttAddCreatureModal({
                   bossEntranceConfig: nextCfg
                 }))
               }
-              previewName={enemyForm.name || 'Босс'}
+              previewName={enemyForm.name || t('vttAdd.defaultBoss')}
             />
           )}
 
@@ -840,7 +845,7 @@ export default function VttAddCreatureModal({
               onClick={onClose}
               className="px-4 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-300 transition-colors cursor-pointer"
             >
-              Отмена
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
@@ -852,7 +857,7 @@ export default function VttAddCreatureModal({
                 <MapPin className="w-3.5 h-3.5" />
               )}
               <span>
-                На карту
+                {t('vttAdd.toMap')}
                 {(Number(enemyForm.quantity) || 1) > 1
                   ? ` ×${Math.max(1, Math.min(12, Number(enemyForm.quantity) || 1))}`
                   : ''}

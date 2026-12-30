@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
@@ -31,6 +31,7 @@ import ClassArtworkBackdrop from './ClassArtworkBackdrop.jsx';
 import { getClassArtwork } from '../constants/classArt.js';
 import { getRaceArtwork } from '../constants/raceArt.js';
 import ClassRichText from './ClassRichText.jsx';
+import { lockBodyScroll } from '../utils/scrollLock.js';
 
 const RARITY_TIER_MAP = {
   Обычный: 'common',
@@ -47,13 +48,13 @@ function formatWeight(weightVal) {
   return `${n} фунт.`;
 }
 
-function renderSlotCircleHeaders(slotCircles) {
+function renderSlotCircleHeaders(slotCircles, t) {
   if (!slotCircles) return null;
   return Array.from({ length: slotCircles }, (_, i) => (
     <th
       key={`sl_${i + 1}`}
       className="px-2 py-2.5 text-center font-mono text-[10.5px] font-bold whitespace-nowrap"
-      title={`Ячейки ${i + 1}-го круга`}
+      title={t('compendium.detailSpellSlotsTitle', 'Ячейки {n}-го круга').replace('{n}', String(i + 1))}
     >
       {i + 1}
     </th>
@@ -97,6 +98,95 @@ function isSubclassPlaceholderFeature(label) {
   return /^(умение\s+(пути|коллегии|домена|школы|круга|ордена|клятвы|священной\s+клятвы|архетипа|воинского\s+архетипа|покровителя|происхождения|традиции|магической\s+традиции|ремесла|конклава|специализации|подкласса|охоты|академии|академической\s+дисциплины|бойцовского\s+клуба|военной\s+академии|поля\s+исследований|спиритизма|эзотерического\s+ордена|дисциплины)|первобытный\s+путь|коллегия\s+бардов|божественный\s+домен|круг\s+друидов|воинский\s+архетип|монашеская\s+традиция|священная\s+клятва|архетип\s+следопыта|архетип\s+плута|происхождение\s+чародея|потусторонний\s+покровитель|магическая\s+традиция|школа\s+тяжёлых\s+ударов)(?=$|[\s,(.:;–—-])/i.test(
     s
   );
+}
+
+function escapeRegExp(str) {
+  return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function normalizeSpellKey(str) {
+  return String(str || '')
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function buildSpellMatcher(spells) {
+  if (!Array.isArray(spells) || spells.length === 0) return null;
+  const map = new Map();
+  const multiWord = [];
+  const allNames = [];
+
+  for (const sp of spells) {
+    if (!sp || !sp.name) continue;
+    const key = normalizeSpellKey(sp.name);
+    if (!key || map.has(key)) continue;
+    map.set(key, sp);
+    const flexPattern = escapeRegExp(key).replace(/е/g, '[её]');
+    allNames.push(flexPattern);
+    if (key.includes(' ')) {
+      multiWord.push(flexPattern);
+    }
+  }
+
+  multiWord.sort((a, b) => b.length - a.length);
+  allNames.sort((a, b) => b.length - a.length);
+
+  // In regular prose: match multi-word spells anywhere, OR single-word spells after "заклинание/заговор" or inside «...»
+  const proseParts = [];
+  if (multiWord.length > 0) {
+    proseParts.push(`(?<![А-Яа-яЁёA-Za-z])(${multiWord.join('|')})(?![А-Яа-яЁёA-Za-z])`);
+  }
+  const singleOnly = allNames.filter((p) => !p.includes(' '));
+  if (singleOnly.length > 0) {
+    const singleGroup = singleOnly.join('|');
+    proseParts.push(`(?<=заклинан[а-яё]*\\s+|заговор[а-яё]*\\s+|«)(${singleGroup})(?![А-Яа-яЁёA-Za-z])`);
+  }
+
+  const regex = proseParts.length > 0 ? new RegExp(proseParts.join('|'), 'giu') : null;
+  // In spell tables: match any single- or multi-word spell name safely on word boundaries
+  const singleWordRegex =
+    allNames.length > 0
+      ? new RegExp(`(?<![А-Яа-яЁёA-Za-z])(${allNames.join('|')})(?![А-Яа-яЁёA-Za-z])`, 'giu')
+      : null;
+
+  // Normalize match regex so group 1 always holds the matched spell text
+  const safeProseRegex = (() => {
+    const parts = [];
+    if (multiWord.length > 0) parts.push(`(?:${multiWord.join('|')})`);
+    if (singleOnly.length > 0) parts.push(`(?<=заклинан[а-яё]*\\s+|заговор[а-яё]*\\s+|«)(?:${singleOnly.join('|')})`);
+    if (parts.length === 0) return null;
+    return new RegExp(`(?<![А-Яа-яЁёA-Za-z])(${parts.join('|')})(?![А-Яа-яЁёA-Za-z])`, 'giu');
+  })();
+
+  return {
+    map,
+    regex: safeProseRegex || regex,
+    singleWordRegex,
+    allowSingleWords: false
+  };
+}
+
+function parseStartingEquipmentLines(rawText) {
+  const str = String(rawText || '').replace(/\r\n/g, '\n').trim();
+  if (!str) return { bullets: [], notes: [] };
+  // Split on explicit newlines or inline bullet symbols "•"
+  const normalized = str.replace(/\s*•\s*/g, '\n• ');
+  const lines = normalized
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const bullets = [];
+  const notes = [];
+  for (const line of lines) {
+    if (line.startsWith('•') || line.startsWith('- ')) {
+      bullets.push(line.replace(/^[•-]\s*/, '').trim());
+    } else {
+      notes.push(line);
+    }
+  }
+  return { bullets, notes };
 }
 
 export default function CompendiumDetailModal({
@@ -149,6 +239,27 @@ export default function CompendiumDetailModal({
 
   const [tableSubclassMenuOpen, setTableSubclassMenuOpen] = useState(false);
   const [highlightedAnchorKey, setHighlightedAnchorKey] = useState('');
+  const [grimoireSpells, setGrimoireSpells] = useState([]);
+  const [activeSpell, setActiveSpell] = useState(null);
+
+  const isClassSection = sectionId === 'classes' && Array.isArray(item?.progression);
+
+  useEffect(() => {
+    if (!isClassSection || grimoireSpells.length > 0) return undefined;
+    let cancelled = false;
+    import('../data/spells.json')
+      .then((mod) => {
+        if (cancelled) return;
+        const list = Array.isArray(mod.default) ? mod.default : [];
+        setGrimoireSpells(list);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isClassSection, grimoireSpells.length]);
+
+  const spellMatcher = useMemo(() => buildSpellMatcher(grimoireSpells), [grimoireSpells]);
 
   const jumpToAnchor = (anchorId) => {
     if (!anchorId) return;
@@ -164,21 +275,35 @@ export default function CompendiumDetailModal({
     }, 2400);
   };
 
+  const isOpen = Boolean(item);
+  const onCloseRef = useRef(onClose);
   useEffect(() => {
-    if (!item || typeof document === 'undefined') return undefined;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    return lockBodyScroll();
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return undefined;
 
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') onClose?.();
+      if (e.key === 'Escape') {
+        if (activeSpell) {
+          setActiveSpell(null);
+        } else {
+          onCloseRef.current?.();
+        }
+      }
     };
     window.addEventListener('keydown', onKeyDown);
 
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [item, onClose]);
+  }, [isOpen, activeSpell]);
 
   if (!item || typeof document === 'undefined') return null;
 
@@ -439,6 +564,11 @@ export default function CompendiumDetailModal({
                         {item.hpAt1st && (
                           <div className="text-[11px] text-slate-400 mt-0.5">{item.hpAt1st}</div>
                         )}
+                        {item.hpAtHigher && (
+                          <div className="text-[11px] text-slate-400 mt-0.5">
+                            {t('compendium.detailPerLevel', 'За уровень:')} {item.hpAtHigher}
+                          </div>
+                        )}
                       </div>
 
                       <div>
@@ -471,11 +601,6 @@ export default function CompendiumDetailModal({
                         <div className="mt-1 text-base font-bold text-amber-300">
                           {item.source || 'PHB / SRD'}
                         </div>
-                        {item.hpAtHigher && (
-                          <div className="text-[11px] text-slate-400 mt-0.5">
-                            За уровень: {item.hpAtHigher}
-                          </div>
-                        )}
                       </div>
                     </div>
                   </div>
@@ -525,23 +650,32 @@ export default function CompendiumDetailModal({
                           <li key={idx}>{feat}</li>
                         ))}
                       </ul>
-                      {(equipmentDetails.length > 0 || item.startingEquipment) && (
-                        <div className="pt-3 border-t border-slate-800/80 text-sm space-y-2">
-                          <div className="text-xs text-amber-300/90 font-semibold flex items-center gap-1.5">
-                            <Package className="w-3.5 h-3.5" />
-                            <span>Стартовое снаряжение</span>
+                      {(equipmentDetails.length > 0 || item.startingEquipment) && (() => {
+                        const parsed = item.startingEquipment
+                          ? parseStartingEquipmentLines(item.startingEquipment)
+                          : { bullets: [], notes: [] };
+                        const bulletList = equipmentDetails.length > 0 ? equipmentDetails : parsed.bullets;
+                        return (
+                          <div className="pt-3 border-t border-slate-800/80 text-sm space-y-2">
+                            <div className="text-xs text-amber-300/90 font-semibold flex items-center gap-1.5">
+                              <Package className="w-3.5 h-3.5" />
+                              <span>Стартовое снаряжение</span>
+                            </div>
+                            {bulletList.length > 0 && (
+                              <ul className="space-y-1.5 text-slate-300 leading-relaxed list-disc list-inside marker:text-amber-400/80">
+                                {bulletList.map((eq, idx) => (
+                                  <li key={idx}>{eq}</li>
+                                ))}
+                              </ul>
+                            )}
+                            {parsed.notes.map((note, idx) => (
+                              <p key={`eq_note_${idx}`} className="text-slate-400 text-xs sm:text-sm leading-relaxed">
+                                {note}
+                              </p>
+                            ))}
                           </div>
-                          {equipmentDetails.length > 0 ? (
-                            <ul className="space-y-1.5 text-slate-300 leading-relaxed list-disc list-inside marker:text-amber-400/80">
-                              {equipmentDetails.map((eq, idx) => (
-                                <li key={idx}>{eq}</li>
-                              ))}
-                            </ul>
-                          ) : (
-                            <p className="text-slate-300 leading-relaxed">{item.startingEquipment}</p>
-                          )}
-                        </div>
-                      )}
+                        );
+                      })()}
                     </section>
                   </div>
 
@@ -575,7 +709,7 @@ export default function CompendiumDetailModal({
                           <dl className="space-y-2 text-sm leading-relaxed">
                             {item.multiclassing.requirements && (
                               <div>
-                                <dt className="text-xs font-semibold text-sky-300/90">Требования</dt>
+                                <dt className="text-xs font-semibold text-sky-300/90">{t('compendium.requirement', 'Требования')}</dt>
                                 <dd className="text-slate-200">{item.multiclassing.requirements}</dd>
                               </div>
                             )}
@@ -632,7 +766,7 @@ export default function CompendiumDetailModal({
                       className="ud-bestiary-back-btn px-4 py-2.5 text-xs font-bold flex items-center gap-2 cursor-pointer"
                     >
                       <GitBranch className="w-4 h-4" />
-                      <span>Подклассы ({subclasses.length})</span>
+                      <span>{t('compendium.classSubclasses', 'Подклассы')} ({subclasses.length})</span>
                     </button>
                   </div>
                 </div>
@@ -681,7 +815,11 @@ export default function CompendiumDetailModal({
                               </h4>
                             </div>
                             <div className="max-w-4xl">
-                              <ClassRichText text={feat.desc} />
+                              <ClassRichText
+                                text={feat.desc}
+                                spellMatcher={spellMatcher}
+                                onSpellClick={setActiveSpell}
+                              />
                             </div>
                           </div>
                         </article>
@@ -755,7 +893,7 @@ export default function CompendiumDetailModal({
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
                         <h3 className="text-lg font-bold text-amber-300">
-                          Развитие класса с 1 по 20 уровень
+                          {t('compendium.detailProgressionTitle', 'Развитие класса с 1 по 20 уровень')}
                         </h3>
                         {slotCircles > 0 && (
                           <span className="text-xs text-amber-200/75 block mt-0.5">
@@ -853,7 +991,7 @@ export default function CompendiumDetailModal({
                               </th>
                             ))}
                             <th className="px-3 py-2.5 min-w-[260px]">Умения уровня</th>
-                            {renderSlotCircleHeaders(slotCircles)}
+                            {renderSlotCircleHeaders(slotCircles, t)}
                           </tr>
                         </thead>
                         <tbody>
@@ -960,13 +1098,13 @@ export default function CompendiumDetailModal({
                   <div className="flex flex-col gap-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <h3 className="text-lg font-bold text-amber-300">
-                        Подклассы и специализации ({filteredSubclasses.length})
+                        {t('compendium.detailSubclassesTitle', 'Подклассы и специализации')} ({filteredSubclasses.length})
                       </h3>
 
-                      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Фильтр источников подклассов">
+                      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('compendium.detailFilterOriginAria', 'Фильтр источников подклассов')}>
                         {[
-                          { id: 'all', label: `Все (${subclasses.length})` },
-                          { id: 'official', label: `Официальные (${subclassCounts.official})` },
+                          { id: 'all', label: `${t('compendium.detailAll', 'Все')} (${subclasses.length})` },
+                          { id: 'official', label: `${t('compendium.detailOfficial', 'Официальные')} (${subclassCounts.official})` },
                           { id: 'ua', label: `UA (${subclassCounts.ua})` },
                           { id: 'homebrew', label: `Homebrew (${subclassCounts.homebrew})` }
                         ]
@@ -998,14 +1136,14 @@ export default function CompendiumDetailModal({
                           type="text"
                           value={subclassSearch}
                           onChange={(e) => setSubclassSearch(e.target.value)}
-                          placeholder="Поиск подкласса по названию или умению..."
+                          placeholder={t('compendium.detailSubclassSearch', 'Поиск подкласса по названию или умению...')}
                           className="w-full pl-9 pr-8 py-2 rounded-xl bg-slate-950/75 border border-amber-500/30 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400 transition-colors"
                         />
                         {subclassSearch && (
                           <button
                             type="button"
                             onClick={() => setSubclassSearch('')}
-                            aria-label="Очистить поиск"
+                            aria-label={t('common.clearSearch', 'Очистить поиск')}
                             className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-300 cursor-pointer"
                           >
                             <X className="w-4 h-4" />
@@ -1132,7 +1270,11 @@ export default function CompendiumDetailModal({
                               <div className="pb-6 pt-1 pl-1 sm:pl-4 space-y-4">
                                 {sc.description && (
                                   <div className="max-w-4xl">
-                                    <ClassRichText text={sc.description} />
+                                    <ClassRichText
+                                      text={sc.description}
+                                      spellMatcher={spellMatcher}
+                                      onSpellClick={setActiveSpell}
+                                    />
                                   </div>
                                 )}
                                 {featureCount > 0 && (
@@ -1157,14 +1299,20 @@ export default function CompendiumDetailModal({
                                               className="h-px w-full bg-gradient-to-r from-amber-500/20 via-amber-500/15 to-transparent"
                                             />
                                           )}
-                                          <div className="py-3 text-sm leading-relaxed space-y-1.5">
-                                            <div className="flex flex-wrap items-baseline gap-2">
-                                              <span className="font-mono text-xs text-amber-400 font-bold tabular-nums">
+                                          <div className="py-3.5 text-sm leading-relaxed space-y-2">
+                                            <div className="flex flex-wrap items-center gap-2.5 pb-1 border-b border-amber-500/18">
+                                              <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/40 font-mono text-[11px] text-amber-300 font-bold tabular-nums shrink-0">
                                                 {sf.level} ур.
                                               </span>
-                                              <span className="font-bold text-slate-100">{sf.name}</span>
+                                              <span className="text-[15px] font-bold text-amber-200 tracking-wide">
+                                                {sf.name}
+                                              </span>
                                             </div>
-                                            <ClassRichText text={sf.desc} />
+                                            <ClassRichText
+                                              text={sf.desc}
+                                              spellMatcher={spellMatcher}
+                                              onSpellClick={setActiveSpell}
+                                            />
                                           </div>
                                         </div>
                                       );
@@ -1256,7 +1404,7 @@ export default function CompendiumDetailModal({
                 <section className="space-y-2.5">
                   <h3 className="text-sm font-bold uppercase tracking-wider text-amber-300 flex items-center gap-2">
                     <ScrollText className="w-4 h-4" />
-                    <span>Описание</span>
+                    <span>{t('compendium.detailDesc', 'Описание')}</span>
                   </h3>
                   {item.description && item.summary && item.summary !== item.description && (
                     <p className="text-base text-amber-200/95 italic leading-relaxed">
@@ -1276,7 +1424,7 @@ export default function CompendiumDetailModal({
                     <section className="space-y-2">
                       <h3 className="text-sm font-bold uppercase tracking-wider text-amber-300 flex items-center gap-2">
                         <BookOpen className="w-4 h-4" />
-                        <span>История и культура</span>
+                        <span>{t('compendium.detailLore', 'История и культура')}</span>
                       </h3>
                       <p className="text-sm sm:text-base text-slate-300 leading-relaxed whitespace-pre-line">
                         {item.lore}
@@ -1287,7 +1435,7 @@ export default function CompendiumDetailModal({
                     <section className="space-y-2">
                       <h3 className="text-sm font-bold uppercase tracking-wider text-amber-300 flex items-center gap-2">
                         <Users className="w-4 h-4" />
-                        <span>Внешний вид</span>
+                        <span>{t('compendium.detailAppearance', 'Внешний вид')}</span>
                       </h3>
                       <p className="text-sm sm:text-base text-slate-300 leading-relaxed whitespace-pre-line">
                         {item.appearance}
@@ -1301,82 +1449,98 @@ export default function CompendiumDetailModal({
               <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4 pt-4 border-t border-slate-800/80 text-sm leading-relaxed">
                 {item.bonuses && (
                   <div>
-                    <dt className="text-xs font-semibold text-emerald-300">Бонусы характеристик</dt>
+                    <dt className="text-xs font-semibold text-emerald-300">{t('compendium.detailBonuses', 'Бонусы характеристик')}</dt>
                     <dd className="text-slate-200">{item.bonuses}</dd>
                   </div>
                 )}
                 {item.prerequisite && (
                   <div>
-                    <dt className="text-xs font-semibold text-rose-300">Требование</dt>
+                    <dt className="text-xs font-semibold text-rose-300">{t('compendium.requirement', 'Требование')}</dt>
                     <dd className="text-slate-200">{item.prerequisite}</dd>
                   </div>
                 )}
                 {item.age && (
                   <div>
-                    <dt className="text-xs font-semibold text-amber-300">Возраст</dt>
+                    <dt className="text-xs font-semibold text-amber-300">{t('compendium.detailAge', 'Возраст')}</dt>
                     <dd className="text-slate-200">{item.age}</dd>
                   </div>
                 )}
                 {item.alignment && (
                   <div>
-                    <dt className="text-xs font-semibold text-sky-300">Мировоззрение</dt>
+                    <dt className="text-xs font-semibold text-sky-300">{t('compendium.detailAlignment', 'Мировоззрение')}</dt>
                     <dd className="text-slate-200">{item.alignment}</dd>
                   </div>
                 )}
                 {item.names && (
                   <div className="sm:col-span-2">
-                    <dt className="text-xs font-semibold text-amber-300">Характерные имена</dt>
+                    <dt className="text-xs font-semibold text-amber-300">{t('compendium.detailNames', 'Характерные имена')}</dt>
                     <dd className="text-slate-200">{item.names}</dd>
                   </div>
                 )}
                 {item.skills && (
                   <div>
-                    <dt className="text-xs font-semibold text-sky-300">Навыки</dt>
+                    <dt className="text-xs font-semibold text-sky-300">{t('compendium.skills', 'Навыки')}</dt>
                     <dd className="text-slate-200">{item.skills}</dd>
                   </div>
                 )}
                 {item.tools && item.tools !== 'Нет' && (
                   <div>
-                    <dt className="text-xs font-semibold text-amber-300">Инструменты</dt>
+                    <dt className="text-xs font-semibold text-amber-300">{t('compendium.detailTools', 'Инструменты')}</dt>
                     <dd className="text-slate-200">{item.tools}</dd>
                   </div>
                 )}
                 {item.languages && item.languages !== 'Нет' && (
                   <div>
-                    <dt className="text-xs font-semibold text-amber-300">Языки</dt>
+                    <dt className="text-xs font-semibold text-amber-300">{t('compendium.detailLanguages', 'Языки')}</dt>
                     <dd className="text-slate-200">{item.languages}</dd>
                   </div>
                 )}
-                {item.equipment && (
-                  <div className="sm:col-span-2">
-                    <dt className="text-xs font-semibold text-amber-300 flex items-center gap-1.5">
-                      <Package className="w-3.5 h-3.5" />
-                      <span>Стартовое снаряжение</span>
-                    </dt>
-                    <dd className="text-slate-200 mt-0.5">{item.equipment}</dd>
-                  </div>
-                )}
+                {item.equipment && (() => {
+                  const parsed = parseStartingEquipmentLines(item.equipment);
+                  return (
+                    <div className="sm:col-span-2">
+                      <dt className="text-xs font-semibold text-amber-300 flex items-center gap-1.5">
+                        <Package className="w-3.5 h-3.5" />
+                        <span>{t('compendium.detailStartEquip', 'Стартовое снаряжение')}</span>
+                      </dt>
+                      <dd className="text-slate-200 mt-1 space-y-1.5">
+                        {parsed.bullets.length > 0 && (
+                          <ul className="space-y-1 list-disc list-inside marker:text-amber-400/80">
+                            {parsed.bullets.map((eq, i) => (
+                              <li key={i}>{eq}</li>
+                            ))}
+                          </ul>
+                        )}
+                        {parsed.notes.map((n, i) => (
+                          <p key={`bg_eq_${i}`} className="leading-relaxed">
+                            {n}
+                          </p>
+                        ))}
+                      </dd>
+                    </div>
+                  );
+                })()}
                 {item.feature && (
                   <div className="sm:col-span-2">
-                    <dt className="text-xs font-semibold text-amber-300">Умение предыстории</dt>
+                    <dt className="text-xs font-semibold text-amber-300">{t('compendium.detailBgFeature', 'Умение предыстории')}</dt>
                     <dd className="text-slate-200 mt-0.5">{item.feature}</dd>
                   </div>
                 )}
                 {item.properties && item.properties !== '—' && (
                   <div className="sm:col-span-2">
-                    <dt className="text-xs font-semibold text-amber-300">Особые свойства</dt>
+                    <dt className="text-xs font-semibold text-amber-300">{t('compendium.detailProps', 'Особые свойства')}</dt>
                     <dd className="text-slate-200">{item.properties}</dd>
                   </div>
                 )}
                 {item.strengthReq && item.strengthReq !== '—' && (
                   <div>
-                    <dt className="text-xs font-semibold text-amber-300">Требование к Силе</dt>
+                    <dt className="text-xs font-semibold text-amber-300">{t('compendium.detailStrReq', 'Требование к Силе')}</dt>
                     <dd className="text-slate-200">{item.strengthReq}</dd>
                   </div>
                 )}
                 {item.stealth && item.stealth !== '—' && (
                   <div>
-                    <dt className="text-xs font-semibold text-rose-300">Скрытность</dt>
+                    <dt className="text-xs font-semibold text-rose-300">{t('compendium.stealth', 'Скрытность')}</dt>
                     <dd className="text-slate-200">{item.stealth}</dd>
                   </div>
                 )}
@@ -1387,7 +1551,7 @@ export default function CompendiumDetailModal({
                 <section className="space-y-2.5 pt-4 border-t border-slate-800/80">
                   <h3 className="text-sm font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-2">
                     <ListChecks className="w-4 h-4" />
-                    <span>Механические эффекты</span>
+                    <span>{t('compendium.detailBenefits', 'Механические эффекты')}</span>
                   </h3>
                   <ul className="list-disc list-inside space-y-2 text-sm sm:text-base text-slate-200 marker:text-emerald-400">
                     {item.benefits.map((b, i) => (
@@ -1402,7 +1566,7 @@ export default function CompendiumDetailModal({
                 <section className="space-y-3 pt-4 border-t border-slate-800/80">
                   <h3 className="text-sm font-bold uppercase tracking-wider text-amber-300 flex items-center gap-2">
                     <GitBranch className="w-4 h-4" />
-                    <span>Подрасы и разновидности ({item.subraces.length})</span>
+                    <span>{t('compendium.detailSubraces', 'Подрасы и разновидности')} ({item.subraces.length})</span>
                   </h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {item.subraces.map((sr, i) => (
@@ -1419,14 +1583,14 @@ export default function CompendiumDetailModal({
                 <section className="space-y-3 pt-4 border-t border-slate-800/80">
                   <h3 className="text-sm font-bold uppercase tracking-wider text-amber-300 flex items-center gap-2">
                     <Feather className="w-4 h-4" />
-                    <span>Рекомендуемые черты характера</span>
+                    <span>{t('compendium.detailSuggestedChars', 'Рекомендуемые черты характера')}</span>
                   </h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                     {[
-                      { key: 'trait', label: 'Черта характера', color: 'text-amber-300' },
-                      { key: 'ideal', label: 'Идеал', color: 'text-sky-300' },
-                      { key: 'bond', label: 'Привязанность', color: 'text-emerald-300' },
-                      { key: 'flaw', label: 'Слабость', color: 'text-rose-300' }
+                      { key: 'trait', label: t('compendium.detailCharTrait', 'Черта характера'), color: 'text-amber-300' },
+                      { key: 'ideal', label: t('compendium.detailCharIdeal', 'Идеал'), color: 'text-sky-300' },
+                      { key: 'bond', label: t('compendium.detailCharBond', 'Привязанность'), color: 'text-emerald-300' },
+                      { key: 'flaw', label: t('compendium.detailCharFlaw', 'Слабость'), color: 'text-rose-300' }
                     ]
                       .filter((c) => item.suggestedCharacteristics[c.key])
                       .map((c) => (
@@ -1448,7 +1612,7 @@ export default function CompendiumDetailModal({
                 <section className="space-y-2.5 pt-4 border-t border-slate-800/80">
                   <h3 className="text-sm font-bold uppercase tracking-wider text-amber-300 flex items-center gap-2">
                     <Sparkles className="w-4 h-4" />
-                    <span>Особенности</span>
+                    <span>{t('compendium.detailFeatures', 'Особенности')}</span>
                   </h3>
                   <ul className="list-disc list-inside space-y-2 text-sm sm:text-base text-slate-200 marker:text-amber-400">
                     {item.traits.map((tr, i) => (
@@ -1461,6 +1625,116 @@ export default function CompendiumDetailModal({
           )}
         </div>
       </main>
+
+      {/* Grimoire Spell Quick-View Modal */}
+      {activeSpell && (
+        <div
+          onMouseDown={() => setActiveSpell(null)}
+          className="fixed inset-0 z-[10050] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 font-serif"
+          role="dialog"
+          aria-modal="true"
+          aria-label={activeSpell.name}
+        >
+          <div
+            onMouseDown={(e) => e.stopPropagation()}
+            className="ud-ornate ud-modal-polish relative w-full max-w-xl max-h-[86vh] flex flex-col rounded-xl border border-violet-400/40 bg-[#120f16] text-slate-100 shadow-[0_28px_80px_rgba(0,0,0,0.92),0_0_32px_rgba(139,92,246,0.16)] overflow-hidden"
+          >
+            <span aria-hidden="true" className="pointer-events-none absolute top-1.5 left-1.5 w-5 h-5 border-t-2 border-l-2 border-violet-400/55 rounded-tl-sm z-20" />
+            <span aria-hidden="true" className="pointer-events-none absolute top-1.5 right-1.5 w-5 h-5 border-t-2 border-r-2 border-violet-400/55 rounded-tr-sm z-20" />
+            <span aria-hidden="true" className="pointer-events-none absolute bottom-1.5 left-1.5 w-5 h-5 border-b-2 border-l-2 border-violet-400/55 rounded-bl-sm z-20" />
+            <span aria-hidden="true" className="pointer-events-none absolute bottom-1.5 right-1.5 w-5 h-5 border-b-2 border-r-2 border-violet-400/55 rounded-br-sm z-20" />
+
+            <div className="shrink-0 flex items-start justify-between gap-3 px-5 py-4 border-b border-violet-500/20 bg-gradient-to-r from-[#1f1628] via-[#15111a] to-[#1a141f]">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-violet-300 shrink-0" />
+                  <h3 className="text-base sm:text-lg font-bold text-violet-200 leading-tight">
+                    {activeSpell.name}
+                  </h3>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
+                  <span className="px-2 py-0.5 rounded bg-violet-500/15 border border-violet-400/35 text-violet-200 font-semibold">
+                    {Number(activeSpell.level) === 0
+                      ? t('compendium.detailCantrip', 'Заговор')
+                      : `${activeSpell.level} ${t('compendium.detailLevelSuffix', 'уровень')}`}
+                  </span>
+                  {activeSpell.school && <span>{activeSpell.school}</span>}
+                  {activeSpell.concentration && (
+                    <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/35 text-amber-200 font-semibold">
+                      {t('compendium.detailConc', 'Концентрация')}
+                    </span>
+                  )}
+                  {activeSpell.ritual && (
+                    <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 text-sky-200 font-semibold">
+                      {t('compendium.detailRitual', 'Ритуал')}
+                    </span>
+                  )}
+                  {activeSpell.source && (
+                    <span className="text-slate-400">· {activeSpell.source}</span>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveSpell(null)}
+                className="ud-modal-close p-1.5 rounded-lg text-slate-400 hover:text-violet-200 hover:bg-violet-500/10 cursor-pointer shrink-0 transition-colors"
+                aria-label={t('compendium.detailCloseSpell', 'Закрыть заклинание')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4 ud-homm-scroll">
+              <div className="grid grid-cols-2 gap-3 text-xs bg-[#0d0a10]/85 border border-violet-500/20 rounded-lg p-3">
+                {activeSpell.castingTime && (
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wider text-violet-300/80">Время накладывания</div>
+                    <div className="text-slate-100 mt-0.5">{activeSpell.castingTime}</div>
+                  </div>
+                )}
+                {activeSpell.range && (
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wider text-violet-300/80">Дистанция</div>
+                    <div className="text-slate-100 mt-0.5">{activeSpell.range}</div>
+                  </div>
+                )}
+                {activeSpell.components && (
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wider text-violet-300/80">Компоненты</div>
+                    <div className="text-slate-100 mt-0.5">{activeSpell.components}</div>
+                  </div>
+                )}
+                {activeSpell.duration && (
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wider text-violet-300/80">Длительность</div>
+                    <div className="text-slate-100 mt-0.5">{activeSpell.duration}</div>
+                  </div>
+                )}
+              </div>
+
+              {activeSpell.description && (
+                <p className="text-sm text-slate-200 leading-relaxed whitespace-pre-line">
+                  {activeSpell.description}
+                </p>
+              )}
+
+              {activeSpell.higherLevels && (
+                <div className="rounded-lg bg-amber-500/8 border border-amber-500/25 p-3 text-xs sm:text-sm text-amber-100/90 leading-relaxed">
+                  <span className="font-bold text-amber-300">На более высоких уровнях: </span>
+                  {activeSpell.higherLevels}
+                </div>
+              )}
+
+              {Array.isArray(activeSpell.classes) && activeSpell.classes.length > 0 && (
+                <div className="text-xs text-slate-400 pt-2 border-t border-slate-800/80">
+                  <span className="text-slate-300 font-semibold">Классы: </span>
+                  {activeSpell.classes.join(', ')}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>,
     document.body
   );

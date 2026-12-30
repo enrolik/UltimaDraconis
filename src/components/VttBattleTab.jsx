@@ -287,6 +287,7 @@ export default function VttBattleTab({
   profile,
   updateProfile,
   activeChar,
+  characters = [],
   bestiaryEntries,
   roomCode,
   setRoomCode,
@@ -1965,6 +1966,7 @@ export default function VttBattleTab({
           tokenImageFit: activeChar.tokenImageFit || 'contain',
           tokenShowName: activeChar.tokenShowName ?? true,
           tokenShowHp: activeChar.tokenShowHp ?? true,
+          isSpecial: Boolean(activeChar.isSpecial),
           size: 1,
           hpCurrent: activeChar.hpCurrent ?? 10,
           hpMax: activeChar.hpMax ?? 10,
@@ -1981,13 +1983,14 @@ export default function VttBattleTab({
     showToast(`Вы подключены к лобби ${code}`);
   };
 
-  const spawnMyActiveToken = async () => {
-    if (!user || !actorUid || !roomCode || !activeChar) return;
-    const tokenId = `player_${actorUid}_${activeChar.id}`;
+  const spawnMyActiveToken = async (charOverride = null) => {
+    const targetChar = charOverride && charOverride.id ? charOverride : activeChar;
+    if (!user || !actorUid || !roomCode || !targetChar) return;
+    const tokenId = `player_${actorUid}_${targetChar.id}`;
     const tokenRef = doc(db, 'artifacts', appId, 'public', 'data', `vtt_tokens_${roomCode}`, tokenId);
     const existing = await getDoc(tokenRef);
-    const dexMod = getModifier(activeChar.stats?.dex);
-    const autoInit = rollSingleDie(20) + dexMod + (Number(activeChar.initiativeBonus) || 0);
+    const dexMod = getModifier(targetChar.stats?.dex);
+    const autoInit = rollSingleDie(20) + dexMod + (Number(targetChar.initiativeBonus) || 0);
 
     let spawnPos = existing.exists()
       ? { x: existing.data().x ?? 100, y: existing.data().y ?? 100 }
@@ -2017,31 +2020,32 @@ export default function VttBattleTab({
       {
         ownerId: actorUid,
         type: 'player',
-        name: activeChar.name,
-        avatar: activeChar.avatar || '',
-        color: activeChar.tokenColor || '#38bdf8',
-        tokenFrame: activeChar.tokenFrame || 'default',
-        tokenFrameScale: activeChar.tokenFrameScale ?? 1,
-        tokenCustomFrame: activeChar.tokenCustomFrame || '',
-        tokenImageScale: activeChar.tokenImageScale ?? 1,
-        tokenImageX: activeChar.tokenImageX ?? 0,
-        tokenImageY: activeChar.tokenImageY ?? 0,
-        tokenImageFit: activeChar.tokenImageFit || 'contain',
-        tokenShowName: activeChar.tokenShowName ?? true,
-        tokenShowHp: activeChar.tokenShowHp ?? true,
+        name: targetChar.name,
+        avatar: targetChar.avatar || '',
+        color: targetChar.tokenColor || '#38bdf8',
+        tokenFrame: targetChar.tokenFrame || 'default',
+        tokenFrameScale: targetChar.tokenFrameScale ?? 1,
+        tokenCustomFrame: targetChar.tokenCustomFrame || '',
+        tokenImageScale: targetChar.tokenImageScale ?? 1,
+        tokenImageX: targetChar.tokenImageX ?? 0,
+        tokenImageY: targetChar.tokenImageY ?? 0,
+        tokenImageFit: targetChar.tokenImageFit || 'contain',
+        tokenShowName: targetChar.tokenShowName ?? true,
+        tokenShowHp: targetChar.tokenShowHp ?? true,
+        isSpecial: Boolean(targetChar.isSpecial),
         size: 1,
-        hpCurrent: activeChar.hpCurrent ?? 10,
-        hpMax: activeChar.hpMax ?? 10,
-        ac: activeChar.ac ?? 10,
-        speed: Number(activeChar.speed) || 30,
-        initBonus: dexMod + (Number(activeChar.initiativeBonus) || 0),
+        hpCurrent: targetChar.hpCurrent ?? 10,
+        hpMax: targetChar.hpMax ?? 10,
+        ac: targetChar.ac ?? 10,
+        speed: Number(targetChar.speed) || 30,
+        initBonus: dexMod + (Number(targetChar.initiativeBonus) || 0),
         initiative: existing.exists() ? existing.data().initiative : autoInit,
         x: spawnPos.x,
         y: spawnPos.y
       },
       { merge: true }
     );
-    showToast(`Токен «${activeChar.name}» добавлен на карту!`);
+    showToast(`Токен «${targetChar.name}» добавлен на карту!`);
   };
 
   const removeLobbyMember = async (memberUid) => {
@@ -3641,9 +3645,10 @@ export default function VttBattleTab({
       const rawNx = rawWorld.x - dragOffset.x;
       const rawNy = rawWorld.y - dragOffset.y;
       const draggedToken = mapScopedTokens.find((item) => item.id === draggingTokenId);
-      const speedFt = getTokenSpeedFt(draggedToken);
+      const shouldClampSpeed = draggedToken?.type !== 'player';
+      const speedFt = shouldClampSpeed ? getTokenSpeedFt(draggedToken) : null;
       const clampedPos =
-        dragOriginPos && speedFt !== null
+        shouldClampSpeed && dragOriginPos && speedFt !== null
           ? clampPosToSpeed(dragOriginPos, { x: rawNx, y: rawNy }, speedFt)
           : { x: rawNx, y: rawNy };
 
@@ -3726,7 +3731,8 @@ export default function VttBattleTab({
       const originForDrop = dragOriginPos;
       const id = draggingTokenId;
       const draggedToken = mapScopedTokens.find((item) => item.id === id);
-      const speedFt = getTokenSpeedFt(draggedToken);
+      const shouldClampSpeed = draggedToken?.type !== 'player';
+      const speedFt = shouldClampSpeed ? getTokenSpeedFt(draggedToken) : null;
       const clickInfo =
         tokenClickCandidateRef.current && tokenClickCandidateRef.current.id === id
           ? tokenClickCandidateRef.current
@@ -3751,11 +3757,11 @@ export default function VttBattleTab({
         }
       } else if (finalPos) {
         const clampedRaw =
-          originForDrop && speedFt !== null
+          shouldClampSpeed && originForDrop && speedFt !== null
             ? clampPosToSpeed(originForDrop, finalPos, speedFt)
             : finalPos;
         let snapped = getSnappedTokenPos(clampedRaw.x, clampedRaw.y);
-        if (originForDrop && speedFt !== null) {
+        if (shouldClampSpeed && originForDrop && speedFt !== null) {
           const check = getMoveDistanceMetrics(originForDrop, snapped);
           if (check.feet > speedFt) {
             const clampedSnapped = clampPosToSpeed(originForDrop, snapped, speedFt);
@@ -6756,10 +6762,15 @@ export default function VttBattleTab({
                                 )}
                               </div>
                               <div className="min-w-0 flex-1">
-                                <div className="text-xs font-bold text-slate-100 truncate">
-                                  {primaryLabel}
+                                <div className="text-xs font-bold text-slate-100 flex items-center gap-1.5 min-w-0">
+                                  {(playerToken?.isSpecial || (isSelf && activeChar?.isSpecial)) && (
+                                    <span className="px-1.5 py-0.5 rounded bg-purple-500/20 border border-purple-400/45 text-[9px] font-bold uppercase tracking-wider text-purple-200 shrink-0">
+                                      Особый
+                                    </span>
+                                  )}
+                                  <span className="truncate">{primaryLabel}</span>
                                   {isSelf && (
-                                    <span className="ml-1 text-[10px] font-normal text-sky-400">(вы)</span>
+                                    <span className="text-[10px] font-normal text-sky-400 shrink-0">(вы)</span>
                                   )}
                                 </div>
                                 {secondaryLabel && (
@@ -6803,11 +6814,82 @@ export default function VttBattleTab({
                   {!isRoomDM && activeChar && !hasActiveCharToken && (
                     <button
                       type="button"
-                      onClick={spawnMyActiveToken}
+                      onClick={() => spawnMyActiveToken()}
                       className="w-full py-1.5 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 text-xs font-bold transition-colors shrink-0 cursor-pointer"
                     >
                       Выставить «{activeChar.name}» на карту
                     </button>
+                  )}
+
+                  {isRoomDM && (characters.length > 0 || activeChar) && (
+                    <div className="pt-2.5 border-t border-slate-800/80 space-y-1.5 shrink-0">
+                      <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-amber-300/85">
+                        Мои персонажи
+                      </div>
+                      <div className="space-y-1 max-h-36 overflow-y-auto pr-0.5 ud-homm-scroll">
+                        {(characters.length > 0 ? characters : [activeChar]).filter(Boolean).map((char) => {
+                          const existingTok = tokens.find(
+                            (t) =>
+                              t.type === 'player' &&
+                              (t.id === `player_${actorUid}_${char.id}` ||
+                                (user?.uid && t.id === `player_${user.uid}_${char.id}`))
+                          );
+                          return (
+                            <div
+                              key={char.id}
+                              className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800/90"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => existingTok && !isDmPreviewingMap && focusTokenOnMap(existingTok)}
+                                disabled={!existingTok || isDmPreviewingMap}
+                                className={`flex items-center gap-2 min-w-0 flex-1 text-left ${
+                                  existingTok ? 'cursor-pointer hover:opacity-90' : 'cursor-default'
+                                }`}
+                                title={existingTok ? 'Показать токен на карте' : char.name}
+                              >
+                                <div className="w-6 h-6 rounded-full bg-slate-900 border border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
+                                  {char.avatar ? (
+                                    <img
+                                      src={char.avatar}
+                                      alt={char.name}
+                                      className="w-full h-full object-cover"
+                                    />
+                                  ) : (
+                                    <span className="text-[9px] font-bold text-amber-300 uppercase">
+                                      {(char.name || 'П').slice(0, 2)}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  {char.isSpecial && (
+                                    <span className="px-1.5 py-0.5 rounded bg-purple-500/20 border border-purple-400/45 text-[9px] font-bold uppercase tracking-wider text-purple-200 shrink-0">
+                                      Особый
+                                    </span>
+                                  )}
+                                  <span className="text-xs font-semibold text-slate-100 truncate">
+                                    {char.name || 'Персонаж'}
+                                  </span>
+                                </div>
+                              </button>
+                              {existingTok ? (
+                                <span className="text-[10px] font-semibold text-emerald-400 shrink-0 px-1.5">
+                                  На карте
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => spawnMyActiveToken(char)}
+                                  className="px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 text-[10.5px] font-bold transition-colors shrink-0 cursor-pointer"
+                                >
+                                  На карту
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
                   )}
                 </div>
               </div>

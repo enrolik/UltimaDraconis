@@ -1,4 +1,4 @@
-import { Fragment, useState, useEffect, useMemo, useRef } from 'react';
+import { Fragment, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   Library,
   Skull,
@@ -62,6 +62,24 @@ const STATIC_LOADERS = {
   handbook: () => import('../data/rulesHandbook.js')
 };
 
+const STATIC_LOADERS_UK = {
+  magic_items: () => import('../data/compendium/magic_items.uk.json'),
+  gear: () => import('../data/compendium/gear.uk.json'),
+  armor: () => import('../data/compendium/armor.uk.json'),
+  weapons: () => import('../data/compendium/weapons.uk.json'),
+  beginners: () => import('../data/beginnersGuide.uk.js'),
+  handbook: () => import('../data/rulesHandbook.uk.js')
+};
+
+const RARITY_KEY_MAP = {
+  Обычный: 'compendium.rarityCommon',
+  Необычный: 'compendium.rarityUncommon',
+  Редкий: 'compendium.rarityRare',
+  'Очень редкий': 'compendium.rarityVeryRare',
+  Легендарный: 'compendium.rarityLegendary',
+  Артефакт: 'compendium.rarityArtifact'
+};
+
 const SECTION_CACHE = new Map();
 
 const VIEW_STORAGE_KEY = 'ultima_draconis_compendium_view';
@@ -97,12 +115,16 @@ function isCoreClassSource(source) {
   return /(^|\b)(phb|srd)\b/i.test(String(source || ''));
 }
 
-function getSubclassPlural(count) {
+function getSubclassPlural(count, t) {
   const mod10 = count % 10;
   const mod100 = count % 100;
-  if (mod10 === 1 && mod100 !== 11) return `${count} подкласс`;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} подкласса`;
-  return `${count} подклассов`;
+  if (mod10 === 1 && mod100 !== 11) {
+    return `${count} ${t('compendium.subclassOne', 'подкласс')}`;
+  }
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    return `${count} ${t('compendium.subclassFew', 'подкласса')}`;
+  }
+  return `${count} ${t('compendium.subclassMany', 'подклассов')}`;
 }
 
 function getSectionMeta(sectionId) {
@@ -123,9 +145,9 @@ function canAddItemToBackpack(sectionId, item) {
   return false;
 }
 
-function formatWeight(weightVal) {
+function formatWeight(weightVal, lbLabel = 'фунт.') {
   const n = getNumericWeight({ weight: weightVal });
-  return Number.isInteger(n) ? `${n} фунт.` : `${n} фунт.`;
+  return `${n} ${lbLabel}`;
 }
 
 function getClassSourceGroup(item) {
@@ -200,9 +222,13 @@ export default function CompendiumTab({
   onRoll,
   showToast
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const isUk = language === 'uk';
+  const langTag = isUk ? 'uk' : 'ru';
+  const lbLabel = t('compendium.lb', 'фунт.');
   const [internalSection, setInternalSection] = useState('classes');
   const activeSection = controlledSection || internalSection;
+  const activeCacheKey = `${activeSection}_${isUk && STATIC_LOADERS_UK[activeSection] ? 'uk' : 'ru'}`;
   const [sectionDataMap, setSectionDataMap] = useState(() => {
     const init = {};
     SECTION_CACHE.forEach((val, key) => {
@@ -221,6 +247,7 @@ export default function CompendiumTab({
   const [recentlyAddedId, setRecentlyAddedId] = useState('');
   const [racePageState, setRacePageState] = useState({ key: '', count: RACES_PAGE_SIZE });
   const addedTimerRef = useRef(null);
+  const handleCloseDetail = useCallback(() => setDetailItem(null), []);
 
   const handleChangeViewMode = (mode) => {
     setViewMode(mode);
@@ -237,9 +264,11 @@ export default function CompendiumTab({
 
   // Lazy load JSON only when the active static section is opened
   useEffect(() => {
-    const loader = STATIC_LOADERS[activeSection];
+    const useUkLoader = isUk && Boolean(STATIC_LOADERS_UK[activeSection]);
+    const loader = useUkLoader ? STATIC_LOADERS_UK[activeSection] : STATIC_LOADERS[activeSection];
     if (!loader) return undefined;
-    if (SECTION_CACHE.has(activeSection)) return undefined;
+    const cacheKey = `${activeSection}_${useUkLoader ? 'uk' : 'ru'}`;
+    if (SECTION_CACHE.has(cacheKey)) return undefined;
 
     let cancelled = false;
 
@@ -253,9 +282,9 @@ export default function CompendiumTab({
               : Array.isArray(mod?.default)
                 ? mod.default
                 : [];
-        SECTION_CACHE.set(activeSection, rows);
+        SECTION_CACHE.set(cacheKey, rows);
         if (!cancelled) {
-          setSectionDataMap((prev) => ({ ...prev, [activeSection]: rows }));
+          setSectionDataMap((prev) => ({ ...prev, [cacheKey]: rows }));
           setLoadError('');
         }
       })
@@ -269,7 +298,7 @@ export default function CompendiumTab({
     return () => {
       cancelled = true;
     };
-  }, [activeSection]);
+  }, [activeSection, isUk]);
 
   const handleSelectSection = (nextId) => {
     if (onSectionChange) {
@@ -286,19 +315,19 @@ export default function CompendiumTab({
   };
 
   const currentItems = useMemo(
-    () => sectionDataMap[activeSection] || [],
-    [sectionDataMap, activeSection]
+    () => sectionDataMap[activeCacheKey] || [],
+    [sectionDataMap, activeCacheKey]
   );
 
   const rarityOptions = useMemo(
     () => [
       { value: 'all', label: t('compendium.anyRarity', 'Любая редкость') },
-      { value: 'Обычный', label: 'Обычный' },
-      { value: 'Необычный', label: 'Необычный' },
-      { value: 'Редкий', label: 'Редкий' },
-      { value: 'Очень редкий', label: 'Очень редкий' },
-      { value: 'Легендарный', label: 'Легендарный' },
-      { value: 'Артефакт', label: 'Артефакт' }
+      { value: 'Обычный', label: t('compendium.rarityCommon', 'Обычный') },
+      { value: 'Необычный', label: t('compendium.rarityUncommon', 'Необычный') },
+      { value: 'Редкий', label: t('compendium.rarityRare', 'Редкий') },
+      { value: 'Очень редкий', label: t('compendium.rarityVeryRare', 'Очень редкий') },
+      { value: 'Легендарный', label: t('compendium.rarityLegendary', 'Легендарный') },
+      { value: 'Артефакт', label: t('compendium.rarityArtifact', 'Артефакт') }
     ],
     [t]
   );
@@ -330,12 +359,12 @@ export default function CompendiumTab({
     for (const item of currentItems) {
       if (item?.category) set.add(item.category);
     }
-    const sorted = Array.from(set).sort((a, b) => a.localeCompare(b, 'ru'));
+    const sorted = Array.from(set).sort((a, b) => a.localeCompare(b, langTag));
     return [
       { value: 'all', label: t('compendium.allCategories', 'Все категории') },
       ...sorted.map((c) => ({ value: c, label: c }))
     ];
-  }, [currentItems, t]);
+  }, [currentItems, t, langTag]);
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -408,17 +437,23 @@ export default function CompendiumTab({
       list.sort(
         (a, b) =>
           (RARITY_ORDER[a.rarity] || 99) - (RARITY_ORDER[b.rarity] || 99) ||
-          (a.name || '').localeCompare(b.name || '', 'ru')
+          (a.name || '').localeCompare(b.name || '', langTag)
+      );
+    } else if (activeSection === 'classes') {
+      list.sort(
+        (a, b) =>
+          getClassSourceGroup(a).order - getClassSourceGroup(b).order ||
+          (a.name || '').localeCompare(b.name || '', langTag)
       );
     } else if (activeSection === 'races') {
       list.sort(
         (a, b) =>
           getRaceSourceGroup(a).order - getRaceSourceGroup(b).order ||
-          (a.name || '').localeCompare(b.name || '', 'ru')
+          (a.name || '').localeCompare(b.name || '', langTag)
       );
     }
     return list;
-  }, [currentItems, searchQuery, categoryFilter, rarityFilter, sourceFilter, activeSection]);
+  }, [currentItems, searchQuery, categoryFilter, rarityFilter, sourceFilter, activeSection, langTag]);
 
   const hasActiveFilters = Boolean(
     searchQuery.trim() ||
@@ -491,7 +526,7 @@ export default function CompendiumTab({
   const sectionMeta = getSectionMeta(activeSection);
   const sectionLabel = t(`compendium.${activeSection}`, sectionMeta.label);
   const SectionIcon = sectionMeta.icon;
-  const isLoading = Boolean(STATIC_LOADERS[activeSection]) && !sectionDataMap[activeSection] && !loadError;
+  const isLoading = Boolean(STATIC_LOADERS[activeSection]) && !sectionDataMap[activeCacheKey] && !loadError;
 
   return (
     <div className="ud-compendium-scope space-y-5 font-serif">
@@ -575,7 +610,7 @@ export default function CompendiumTab({
           </div>
         ) : (
           <CompendiumReferenceView
-            key={activeSection}
+            key={`${activeSection}_${langTag}`}
             mode={activeSection}
             title={
               activeSection === 'beginners'
@@ -584,8 +619,8 @@ export default function CompendiumTab({
             }
             subtitle={
               activeSection === 'beginners'
-                ? 'Быстрый старт в D&D 5e: как играть, как работают характеристики, все основные формулы и ответы на частые вопросы.'
-                : 'Удобный справочник по ключевым правилам: движения и действия, окружение, урон, хиты/смерть/отдых, характеристики, происхождение, состояния и болезни.'
+                ? t('compendium.beginnersSubtitle', 'Быстрый старт в D&D 5e: как играть, как работают характеристики, все основные формулы и ответы на частые вопросы.')
+                : t('compendium.handbookSubtitle', 'Удобный справочник по ключевым правилам: движения и действия, окружение, урон, хиты/смерть/отдых, характеристики, происхождение, состояния и болезни.')
             }
             categories={currentItems}
           />
@@ -758,10 +793,10 @@ export default function CompendiumTab({
                   </svg>
                 </div>
                 <p className="text-base font-bold text-rose-200">
-                  Ой! Это был мимик!
+                  {t('compendium.mimicTitle', 'Ой! Это был мимик!')}
                 </p>
                 <p className="text-xs text-slate-300/90 leading-relaxed">
-                  Сундук клацнул зубами и проглотил все результаты в этом разделе. Поищи настоящего мимика в Бестиарии!
+                  {t('compendium.mimicDesc', 'Сундук клацнул зубами и проглотил все результаты в этом разделе. Поищи настоящего мимика в Бестиарии!')}
                 </p>
                 <button
                   type="button"
@@ -769,7 +804,7 @@ export default function CompendiumTab({
                   className="ud-btn-obsidian px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Skull className="w-3.5 h-3.5 text-rose-300" />
-                  <span>Заглянуть в Бестиарий</span>
+                  <span>{t('compendium.mimicBtn', 'Заглянуть в Бестиарий')}</span>
                 </button>
               </div>
             ) : (
@@ -848,7 +883,7 @@ export default function CompendiumTab({
                     >
                     {isMimicSearch && idx === 0 && (
                       <div className="px-2.5 py-1 rounded-lg bg-rose-950/90 border border-rose-400/60 text-[10.5px] font-bold text-rose-200 self-start">
-                        Ой! Это был мимик!
+                        {t('compendium.mimicTitle', 'Ой! Это был мимик!')}
                       </div>
                     )}
                     {cardImg && (
@@ -881,17 +916,17 @@ export default function CompendiumTab({
                                 className="ud-rarity-pill px-1.5 py-0.5 rounded font-bold"
                                 data-rarity={rarityTier}
                               >
-                                {item.rarity}
+                                {RARITY_KEY_MAP[item.rarity] ? t(RARITY_KEY_MAP[item.rarity], item.rarity) : item.rarity}
                               </span>
                             )}
                             {item.attunement && (
-                              <span className="text-purple-300/90">· настройка</span>
+                              <span className="text-purple-300/90">· {t('compendium.attunementShort', 'настройка')}</span>
                             )}
                           </div>
                         </div>
                         {item.ac && (
                           <span className="ud-compendium-stat-tag font-mono text-[11px] font-bold px-2 py-0.5 shrink-0 text-sky-300">
-                            КД {item.ac}
+                            {t('compendium.ac', 'КД')} {item.ac}
                           </span>
                         )}
                         {item.damage && (
@@ -905,7 +940,7 @@ export default function CompendiumTab({
                       <div className="space-y-1 text-xs text-slate-300">
                         {item.primaryAbility && (
                           <div className="text-[11px] text-slate-400">
-                            Ключевая: <span className="text-amber-200">{item.primaryAbility}</span>
+                            {t('compendium.primaryAbility', 'Ключевая:')} <span className="text-amber-200">{item.primaryAbility}</span>
                           </div>
                         )}
                         {item.bonuses && (
@@ -915,17 +950,17 @@ export default function CompendiumTab({
                         )}
                         {item.prerequisite && item.prerequisite !== 'Нет' && (
                           <div className="text-[11px] text-rose-300/90">
-                            Требование: {item.prerequisite}
+                            {t('compendium.requirement', 'Требование:')} {item.prerequisite}
                           </div>
                         )}
                         {item.skills && (
                           <div className="text-[11px] text-sky-300/90">
-                            Навыки: {item.skills}
+                            {t('compendium.skills', 'Навыки:')} {item.skills}
                           </div>
                         )}
                         {item.damageType && (
                           <div className="text-[11px] text-slate-400">
-                            Тип урона: <span className="text-slate-200">{item.damageType}</span>
+                            {t('compendium.damageType', 'Тип урона:')} <span className="text-slate-200">{item.damageType}</span>
                             {item.properties && item.properties !== '—'
                               ? ` · ${item.properties}`
                               : ''}
@@ -934,10 +969,10 @@ export default function CompendiumTab({
                         {activeSection === 'armor' && (item.strengthReq !== '—' || item.stealth !== '—') && (
                           <div className="text-[11px] text-slate-400">
                             {item.strengthReq && item.strengthReq !== '—' && (
-                              <span>Треб.: {item.strengthReq} </span>
+                              <span>{t('compendium.reqShort', 'Треб.:')} {item.strengthReq} </span>
                             )}
                             {item.stealth && item.stealth !== '—' && (
-                              <span className="text-rose-300/90">· Скрытность: {item.stealth}</span>
+                              <span className="text-rose-300/90">· {t('compendium.stealth', 'Скрытность:')} {item.stealth}</span>
                             )}
                           </div>
                         )}
@@ -964,17 +999,17 @@ export default function CompendiumTab({
                           )}
                           {item.weight !== undefined && (
                             <span className="inline-flex items-center gap-1 text-slate-300">
-                              <Scale className="w-3 h-3 text-slate-500" /> {formatWeight(item.weight)}
+                              <Scale className="w-3 h-3 text-slate-500" /> {formatWeight(item.weight, lbLabel)}
                             </span>
                           )}
                           {item.speed && <span>{item.speed}</span>}
                           {activeSection === 'classes' && subclassCount > 0 && (
                             <span className="font-serif text-amber-300/80">
-                              {getSubclassPlural(subclassCount)}
+                              {getSubclassPlural(subclassCount, t)}
                             </span>
                           )}
                           {activeSection === 'classes' && Array.isArray(item.progression) && (
-                            <span className="font-serif text-slate-500">ур. 1–20</span>
+                            <span className="font-serif text-slate-500">{t('compendium.lvlRange', 'ур. 1–20')}</span>
                           )}
                         </div>
 
@@ -1194,7 +1229,7 @@ export default function CompendiumTab({
                               <div className="font-bold text-sm text-amber-200 truncate">{item.name}</div>
                               {subclassCount > 0 && (
                                 <div className="text-[10.5px] text-slate-500 truncate">
-                                  {getSubclassPlural(subclassCount)} · {t('compendium.lvlRange', 'ур. 1–20')}
+                                  {getSubclassPlural(subclassCount, t)} · {t('compendium.lvlRange', 'ур. 1–20')}
                                 </div>
                               )}
                             </div>
@@ -1297,7 +1332,7 @@ export default function CompendiumTab({
                                   className="ud-rarity-pill px-1.5 py-0.2 rounded font-bold text-[10px]"
                                   data-rarity={rarityTier}
                                 >
-                                  {item.rarity}
+                                  {RARITY_KEY_MAP[item.rarity] ? t(RARITY_KEY_MAP[item.rarity], item.rarity) : item.rarity}
                                 </span>
                               )}
                             </div>
@@ -1343,7 +1378,7 @@ export default function CompendiumTab({
                             {item.cost || '—'}
                           </div>
                           <div className="hidden md:block md:col-span-2 min-w-0 text-xs font-mono text-slate-300 tabular-nums">
-                            {item.weight !== undefined ? formatWeight(item.weight) : '—'}
+                            {item.weight !== undefined ? formatWeight(item.weight, lbLabel) : '—'}
                           </div>
                         </>
                       ) : activeSection === 'armor' ? (
@@ -1363,7 +1398,7 @@ export default function CompendiumTab({
                           <div className="hidden md:flex md:col-span-3 flex-wrap items-center gap-2 text-[11px] font-mono text-slate-400 tabular-nums">
                             {item.cost && <span className="text-amber-300/90">{item.cost}</span>}
                             {item.weight !== undefined && (
-                              <span className="text-slate-300">{formatWeight(item.weight)}</span>
+                              <span className="text-slate-300">{formatWeight(item.weight, lbLabel)}</span>
                             )}
                             {!item.cost && item.weight === undefined && (
                               <span className="text-slate-600">—</span>
@@ -1387,7 +1422,7 @@ export default function CompendiumTab({
                           <div className="hidden md:flex md:col-span-3 flex-wrap items-center gap-2 text-[11px] font-mono text-slate-400 tabular-nums">
                             {item.cost && <span className="text-amber-300/90">{item.cost}</span>}
                             {item.weight !== undefined && (
-                              <span className="text-slate-300">{formatWeight(item.weight)}</span>
+                              <span className="text-slate-300">{formatWeight(item.weight, lbLabel)}</span>
                             )}
                             {!item.cost && item.weight === undefined && (
                               <span className="text-slate-600">—</span>
@@ -1408,7 +1443,7 @@ export default function CompendiumTab({
           {activeSection === 'races' && filteredItems.length > 0 && (
             <div className="pt-4 flex flex-col items-center gap-2.5">
               <div className="text-[11px] text-slate-400">
-                Показано <strong className="text-slate-200">{visibleItems.length}</strong> из{' '}
+                {t('compendium.shown', 'Показано')} <strong className="text-slate-200">{visibleItems.length}</strong> {t('compendium.of', 'из')}{' '}
                 <strong className="text-slate-200">{filteredItems.length}</strong>
               </div>
               {remainingItemsCount > 0 && (
@@ -1422,7 +1457,7 @@ export default function CompendiumTab({
                   }
                   className="ud-btn-obsidian px-5 py-2 text-xs font-bold cursor-pointer transition-colors"
                 >
-                  Показать ещё ({Math.min(RACES_PAGE_SIZE, remainingItemsCount)})
+                  {t('compendium.showMore', 'Показать ещё')} ({Math.min(RACES_PAGE_SIZE, remainingItemsCount)})
                 </button>
               )}
             </div>
@@ -1447,7 +1482,7 @@ export default function CompendiumTab({
               ? isFeatKnown(detailItem) || recentlyAddedId === detailItem.id
               : recentlyAddedId === detailItem.id)
         )}
-        onClose={() => setDetailItem(null)}
+        onClose={handleCloseDetail}
         onAddToBackpack={handleAddClick}
       />
     </div>

@@ -9,30 +9,27 @@ import { db, appId } from '../firebase.js';
 import { getNowTimestamp } from '../utils/dndHelpers.js';
 import DiceFormulaText from './DiceFormulaText.jsx';
 import { FantasySelect, FantasyCheckbox } from './FantasyControls.jsx';
+import { useI18n } from '../i18n/useI18n.js';
 
 const RULE_CATEGORIES = [
-  { id: 'all', label: 'Все правила', icon: BookOpen },
-  { id: 'combat', label: 'Бой и механики', icon: Swords },
-  { id: 'magic', label: 'Магия и заклинания', icon: Sparkles },
-  { id: 'races_classes', label: 'Расы и классы', icon: Users },
-  { id: 'items', label: 'Предметы и экономика', icon: Coins },
-  { id: 'world', label: 'Законы мира', icon: Crown },
-  { id: 'other', label: 'Прочее', icon: Scroll }
+  { id: 'all', labelKey: 'codex.catAll', fallback: 'Все правила', icon: BookOpen },
+  { id: 'combat', labelKey: 'codex.catCombat', fallback: 'Бой и механики', icon: Swords },
+  { id: 'magic', labelKey: 'codex.catMagic', fallback: 'Магия и заклинания', icon: Sparkles },
+  { id: 'races_classes', labelKey: 'codex.catRacesClasses', fallback: 'Расы и классы', icon: Users },
+  { id: 'items', labelKey: 'codex.catItems', fallback: 'Предметы и экономика', icon: Coins },
+  { id: 'world', labelKey: 'codex.catWorld', fallback: 'Законы мира', icon: Crown },
+  { id: 'other', labelKey: 'codex.catOther', fallback: 'Прочее', icon: Scroll }
 ];
-
-const CATEGORY_OPTIONS = RULE_CATEGORIES.filter((c) => c.id !== 'all').map((c) => ({
-  value: c.id,
-  label: c.label
-}));
 
 function getCategoryMeta(catId) {
   return RULE_CATEGORIES.find((c) => c.id === catId) || RULE_CATEGORIES[RULE_CATEGORIES.length - 1];
 }
 
-function formatRuleDate(ts) {
+function formatRuleDate(ts, language) {
   if (!ts) return '';
+  const locale = language === 'uk' ? 'uk-UA' : language === 'en' ? 'en-US' : 'ru-RU';
   try {
-    return new Date(ts).toLocaleDateString('ru-RU', {
+    return new Date(ts).toLocaleDateString(locale, {
       day: 'numeric',
       month: 'long',
       year: 'numeric'
@@ -51,6 +48,15 @@ export default function LoreHomebrewCodex({
   onRoll,
   showToast
 }) {
+  const { t, language } = useI18n();
+  const categoryOptions = useMemo(
+    () =>
+      RULE_CATEGORIES.filter((c) => c.id !== 'all').map((c) => ({
+        value: c.id,
+        label: t(c.labelKey, c.fallback)
+      })),
+    [t]
+  );
   const [rawRules, setRawRules] = useState([]);
   const [loadedKey, setLoadedKey] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -169,11 +175,11 @@ export default function LoreHomebrewCodex({
     const title = formState.title.trim();
     const content = formState.content.trim();
     if (!title) {
-      showToast?.('Укажите название правила.');
+      showToast?.(t('codex.toastNeedTitle', 'Укажите название правила.'));
       return;
     }
     if (!content) {
-      showToast?.('Добавьте текст правила.');
+      showToast?.(t('codex.toastNeedContent', 'Добавьте текст правила.'));
       return;
     }
 
@@ -195,22 +201,22 @@ export default function LoreHomebrewCodex({
       if (editingRule?.id) {
         await updateDoc(doc(rulesCol, editingRule.id), payload);
         setSelectedRuleId(editingRule.id);
-        showToast?.('Правило обновлено.');
+        showToast?.(t('codex.toastUpdated', 'Правило обновлено.'));
       } else {
         const ref = await addDoc(rulesCol, {
           ...payload,
           authorId: actorUid,
-          authorName: profile?.displayName || 'Мастер',
+          authorName: profile?.displayName || t('codex.dmFallback', 'Мастер'),
           createdAt: now
         });
         setSelectedRuleId(ref.id);
-        showToast?.('Правило добавлено в Летопись!');
+        showToast?.(t('codex.toastAdded', 'Правило добавлено в Летопись!'));
       }
       setModalOpen(false);
       setEditingRule(null);
     } catch (err) {
       console.error('Ошибка сохранения правила:', err);
-      showToast?.('Не удалось сохранить правило.');
+      showToast?.(t('codex.toastSaveErr', 'Не удалось сохранить правило.'));
     } finally {
       setSaving(false);
     }
@@ -226,7 +232,7 @@ export default function LoreHomebrewCodex({
       });
     } catch (err) {
       console.error('Ошибка закрепления правила:', err);
-      showToast?.('Не удалось обновить правило.');
+      showToast?.(t('codex.toastUpdateErr', 'Не удалось обновить правило.'));
     }
   };
 
@@ -239,10 +245,14 @@ export default function LoreHomebrewCodex({
         hiddenForPlayers: nextHidden,
         updatedAt: getNowTimestamp()
       });
-      showToast?.(nextHidden ? 'Правило скрыто от игроков.' : 'Правило теперь видно игрокам.');
+      showToast?.(
+        nextHidden
+          ? t('codex.toastHidden', 'Правило скрыто от игроков.')
+          : t('codex.toastShown', 'Правило теперь видно игрокам.')
+      );
     } catch (err) {
       console.error('Ошибка изменения видимости:', err);
-      showToast?.('Не удалось обновить видимость.');
+      showToast?.(t('codex.toastVisErr', 'Не удалось обновить видимость.'));
     }
   };
 
@@ -250,7 +260,7 @@ export default function LoreHomebrewCodex({
     if (!canEdit || !ruleToDelete?.id) return;
     const canDelete = !ruleToDelete.authorId || ruleToDelete.authorId === actorUid || isWorldOwner;
     if (!canDelete) {
-      showToast?.('Удалить правило может только его автор или владелец мира.');
+      showToast?.(t('codex.toastOnlyOwnerDel', 'Удалить правило может только его автор или владелец мира.'));
       setRuleToDelete(null);
       return;
     }
@@ -258,10 +268,12 @@ export default function LoreHomebrewCodex({
       const rulesCol = collection(db, 'artifacts', appId, 'public', 'data', `lore_rules_${worldKey}`);
       await deleteDoc(doc(rulesCol, ruleToDelete.id));
       if (selectedRuleId === ruleToDelete.id) setSelectedRuleId('');
-      showToast?.(`Правило «${ruleToDelete.title}» удалено.`);
+      showToast?.(
+        t('codex.toastDeleted', 'Правило «{name}» удалено.').replace('{name}', ruleToDelete.title)
+      );
     } catch (err) {
       console.error('Ошибка удаления правила:', err);
-      showToast?.('Не удалось удалить правило.');
+      showToast?.(t('codex.toastDelErr', 'Не удалось удалить правило.'));
     } finally {
       setRuleToDelete(null);
     }
@@ -275,7 +287,7 @@ export default function LoreHomebrewCodex({
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-amber-500/20">
             <div className="flex items-center gap-2 min-w-0">
               <Scroll className="w-4 h-4 text-amber-400 shrink-0" />
-              <h3 className="text-sm font-bold text-amber-200 truncate">Летопись мира</h3>
+              <h3 className="text-sm font-bold text-amber-200 truncate">{t('codex.title', 'Летопись мира')}</h3>
             </div>
             {canEdit && (
               <button
@@ -284,7 +296,7 @@ export default function LoreHomebrewCodex({
                 className="px-2.5 py-1 rounded-lg bg-amber-500/18 hover:bg-amber-500/30 border border-amber-400/55 text-amber-200 text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Добавить</span>
+                <span>{t('codex.add', 'Добавить')}</span>
               </button>
             )}
           </div>
@@ -295,7 +307,7 @@ export default function LoreHomebrewCodex({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Поиск по правилам..."
+              placeholder={t('codex.searchPh', 'Поиск по правилам...')}
               className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400/70"
             />
           </div>
@@ -316,7 +328,7 @@ export default function LoreHomebrewCodex({
                       : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-amber-200 hover:border-amber-500/35'
                   }`}
                 >
-                  {cat.label}
+                  {t(cat.labelKey, cat.fallback)}
                   {count > 0 && <span className="ml-1 opacity-70">{count}</span>}
                 </button>
               );
@@ -325,10 +337,12 @@ export default function LoreHomebrewCodex({
 
           <div className="space-y-1 pt-1">
             {loading ? (
-              <div className="py-6 text-center text-xs text-slate-500">Загрузка свода правил…</div>
+              <div className="py-6 text-center text-xs text-slate-500">{t('codex.loading', 'Загрузка свода правил…')}</div>
             ) : filteredRules.length === 0 ? (
               <div className="py-6 text-center text-xs text-slate-500">
-                {visibleRules.length === 0 ? 'Правил пока нет.' : 'Ничего не найдено.'}
+                {visibleRules.length === 0
+                  ? t('codex.emptyList', 'Правил пока нет.')
+                  : t('codex.notFoundShort', 'Ничего не найдено.')}
               </div>
             ) : (
               filteredRules.map((rule) => {
@@ -354,18 +368,18 @@ export default function LoreHomebrewCodex({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 min-w-0">
                         {rule.isPinned && (
-                          <Pin className="w-3 h-3 text-amber-400 shrink-0" title="Закреплено" />
+                          <Pin className="w-3 h-3 text-amber-400 shrink-0" title={t('codex.pinned', 'Закреплено')} />
                         )}
                         <span className="text-xs font-bold truncate">{rule.title}</span>
                         {rule.hiddenForPlayers && (
                           <EyeOff
                             className="w-3 h-3 text-slate-400 shrink-0 ml-auto"
-                            title="Скрыто от игроков"
+                            title={t('codex.hidden', 'Скрыто от игроков')}
                           />
                         )}
                       </div>
                       <div className="text-[10px] text-slate-400 truncate mt-0.5">
-                        {rule.summary || catMeta.label}
+                        {rule.summary || t(catMeta.labelKey, catMeta.fallback)}
                       </div>
                     </div>
                   </button>
@@ -381,7 +395,7 @@ export default function LoreHomebrewCodex({
         <div className="m-[5px] p-5 sm:p-7">
           {loading ? (
             <div className="py-20 text-center text-sm text-slate-400">
-              Открываем страницы Летописи…
+              {t('codex.opening', 'Открываем страницы Летописи…')}
             </div>
           ) : !selectedRule ? (
             <div className="py-16 px-4 flex flex-col items-center text-center gap-4">
@@ -391,15 +405,15 @@ export default function LoreHomebrewCodex({
               <div className="space-y-1.5 max-w-md">
                 <h3 className="text-lg font-bold text-amber-200">
                   {visibleRules.length === 0
-                    ? 'Летопись этого мира пока пуста'
-                    : 'По вашему запросу ничего не найдено'}
+                    ? t('codex.emptyTitle', 'Летопись этого мира пока пуста')
+                    : t('codex.notFoundTitle', 'По вашему запросу ничего не найдено')}
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
                   {canEdit
-                    ? 'Добавьте сюда домашние правила (homebrew), особые законы магии, изменения рас или экономики — игроки смогут читать их в любое время.'
+                    ? t('codex.emptyDmDesc', 'Добавьте сюда домашние правила (homebrew), особые законы магии, изменения рас или экономики — игроки смогут читать их в любое время.')
                     : visibleRules.length === 0
-                    ? 'Мастер ещё не записал домашние правила для этого мира. Как только они появятся, вы увидите их здесь.'
-                    : 'Попробуйте сбросить поиск или выбрать другую категорию слева.'}
+                    ? t('codex.emptyPlayerDesc', 'Мастер ещё не записал домашние правила для этого мира. Как только они появятся, вы увидите их здесь.')
+                    : t('codex.notFoundDesc', 'Попробуйте сбросить поиск или выбрать другую категорию слева.')}
                 </p>
               </div>
               {canEdit && visibleRules.length === 0 && (
@@ -409,7 +423,7 @@ export default function LoreHomebrewCodex({
                   className="px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/70 text-amber-200 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>Добавить первое правило</span>
+                  <span>{t('codex.addFirstRule', 'Добавить первое правило')}</span>
                 </button>
               )}
             </div>
@@ -417,7 +431,7 @@ export default function LoreHomebrewCodex({
             (() => {
               const catMeta = getCategoryMeta(selectedRule.category);
               const CatIcon = catMeta.icon;
-              const updatedLabel = formatRuleDate(selectedRule.updatedAt || selectedRule.createdAt);
+              const updatedLabel = formatRuleDate(selectedRule.updatedAt || selectedRule.createdAt, language);
               const canDelete =
                 canEdit &&
                 (!selectedRule.authorId || selectedRule.authorId === actorUid || isWorldOwner);
@@ -428,16 +442,16 @@ export default function LoreHomebrewCodex({
                       <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
                         <span className="inline-flex items-center gap-1.5 text-amber-300/90 uppercase tracking-wider">
                           <CatIcon className="w-3.5 h-3.5" />
-                          {catMeta.label}
+                          {t(catMeta.labelKey, catMeta.fallback)}
                         </span>
                         {selectedRule.isPinned && (
                           <span className="inline-flex items-center gap-1 text-amber-200 border border-amber-400/40 bg-amber-500/12 px-2 py-0.5 rounded-md">
-                            <Pin className="w-3 h-3" /> Закреплено
+                            <Pin className="w-3 h-3" /> {t('codex.pinned', 'Закреплено')}
                           </span>
                         )}
                         {selectedRule.hiddenForPlayers && (
                           <span className="inline-flex items-center gap-1 text-slate-300 border border-slate-600/60 bg-slate-800/70 px-2 py-0.5 rounded-md">
-                            <EyeOff className="w-3 h-3" /> Черновик (скрыто)
+                            <EyeOff className="w-3 h-3" /> {t('codex.draftBadge', 'Черновик (скрыто)')}
                           </span>
                         )}
                       </div>
@@ -447,7 +461,7 @@ export default function LoreHomebrewCodex({
                           <button
                             type="button"
                             onClick={() => handleTogglePin(selectedRule)}
-                            title={selectedRule.isPinned ? 'Открепить' : 'Закрепить вверху'}
+                            title={selectedRule.isPinned ? t('codex.unpin', 'Открепить') : t('codex.pinTop', 'Закрепить вверху')}
                             className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
                               selectedRule.isPinned
                                 ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
@@ -461,8 +475,8 @@ export default function LoreHomebrewCodex({
                             onClick={() => handleToggleVisibility(selectedRule)}
                             title={
                               selectedRule.hiddenForPlayers
-                                ? 'Показать игрокам'
-                                : 'Скрыть от игроков'
+                                ? t('codex.showPlayers', 'Показать игрокам')
+                                : t('codex.hidePlayers', 'Скрыть от игроков')
                             }
                             className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
                               selectedRule.hiddenForPlayers
@@ -482,13 +496,13 @@ export default function LoreHomebrewCodex({
                             className="px-2.5 py-1.5 rounded-lg bg-slate-900/80 hover:bg-amber-500/18 border border-slate-700/80 hover:border-amber-400/55 text-slate-200 hover:text-amber-200 text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
-                            <span className="hidden sm:inline">Изменить</span>
+                            <span className="hidden sm:inline">{t('codex.edit', 'Изменить')}</span>
                           </button>
                           {canDelete && (
                             <button
                               type="button"
                               onClick={() => setRuleToDelete(selectedRule)}
-                              title="Удалить правило"
+                              title={t('codex.deleteRuleTip', 'Удалить правило')}
                               className="p-1.5 rounded-lg bg-rose-950/55 hover:bg-rose-900/75 border border-rose-500/35 text-rose-300 transition-colors cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -520,7 +534,7 @@ export default function LoreHomebrewCodex({
                   {isDM && selectedRule.dmNote && (
                     <div className="p-4 rounded-xl bg-slate-900/75 border border-amber-500/30 space-y-1.5">
                       <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300/90 flex items-center gap-1.5">
-                        <EyeOff className="w-3.5 h-3.5" /> Заметка Мастера (скрыто от игроков)
+                        <EyeOff className="w-3.5 h-3.5" /> {t('codex.dmNoteTitle', 'Заметка Мастера (скрыто от игроков)')}
                       </div>
                       <p className="text-xs sm:text-sm text-slate-200/90 leading-relaxed whitespace-pre-line">
                         {selectedRule.dmNote}
@@ -529,8 +543,8 @@ export default function LoreHomebrewCodex({
                   )}
 
                   <footer className="pt-4 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-                    <span>Автор: {selectedRule.authorName || 'Мастер'}</span>
-                    {updatedLabel && <span>Обновлено: {updatedLabel}</span>}
+                    <span>{t('codex.author', 'Автор:')} {selectedRule.authorName || t('codex.dmFallback', 'Мастер')}</span>
+                    {updatedLabel && <span>{t('codex.updated', 'Обновлено:')} {updatedLabel}</span>}
                   </footer>
                 </article>
               );
@@ -557,7 +571,9 @@ export default function LoreHomebrewCodex({
                   <h3 className="text-base sm:text-lg font-bold text-amber-200 flex items-center gap-2">
                     <Scroll className="w-4 h-4 text-amber-400" />
                     <span>
-                      {editingRule ? 'Редактировать правило' : 'Новое домашнее правило'}
+                      {editingRule
+                        ? t('codex.modalEditTitle', 'Редактировать правило')
+                        : t('codex.modalNewTitle', 'Новое домашнее правило')}
                     </span>
                   </h3>
                   <button
@@ -573,7 +589,7 @@ export default function LoreHomebrewCodex({
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                     <div className="sm:col-span-8 space-y-1">
                       <label className="block text-[11px] font-bold uppercase tracking-wider text-amber-300/85">
-                        Название правила *
+                        {t('codex.fieldTitle', 'Название правила *')}
                       </label>
                       <input
                         type="text"
@@ -581,59 +597,59 @@ export default function LoreHomebrewCodex({
                         maxLength={140}
                         value={formState.title}
                         onChange={(e) => setFormState((p) => ({ ...p, title: e.target.value }))}
-                        placeholder="Например: Фланкирование и критические удары"
+                        placeholder={t('codex.fieldTitlePh', 'Например: Фланкирование и критические удары')}
                         className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
                       />
                     </div>
                     <div className="sm:col-span-4 space-y-1">
                       <label className="block text-[11px] font-bold uppercase tracking-wider text-amber-300/85">
-                        Раздел
+                        {t('codex.fieldSection', 'Раздел')}
                       </label>
                       <FantasySelect
                         value={formState.category}
                         onChange={(val) => setFormState((p) => ({ ...p, category: val }))}
-                        options={CATEGORY_OPTIONS}
+                        options={categoryOptions}
                       />
                     </div>
                   </div>
 
                   <div className="space-y-1">
                     <label className="block text-[11px] font-bold uppercase tracking-wider text-amber-300/85">
-                      Краткое пояснение
+                      {t('codex.fieldSummary', 'Краткое пояснение')}
                     </label>
                     <input
                       type="text"
                       maxLength={240}
                       value={formState.summary}
                       onChange={(e) => setFormState((p) => ({ ...p, summary: e.target.value }))}
-                      placeholder="Короткая строка, которая видна в оглавлении (необязательно)"
+                      placeholder={t('codex.fieldSummaryPh', 'Короткая строка, которая видна в оглавлении (необязательно)')}
                       className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs sm:text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
                     />
                   </div>
 
                   <div className="space-y-1">
                     <label className="block text-[11px] font-bold uppercase tracking-wider text-amber-300/85">
-                      Описание правила *
+                      {t('codex.fieldContent', 'Описание правила *')}
                     </label>
                     <textarea
                       required
                       rows={8}
                       value={formState.content}
                       onChange={(e) => setFormState((p) => ({ ...p, content: e.target.value }))}
-                      placeholder="Опишите правило, условия применения и примеры. Формулы бросков вроде 1d6 или 2d8+3 станут кликабельными."
+                      placeholder={t('codex.fieldContentPh', 'Опишите правило, условия применения и примеры. Формулы бросков вроде 1d6 или 2d8+3 станут кликабельными.')}
                       className="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs sm:text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400 leading-relaxed resize-y"
                     />
                   </div>
 
                   <div className="space-y-1">
                     <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                      Заметка для Мастера (игроки не видят)
+                      {t('codex.fieldDmNote', 'Заметка для Мастера (игроки не видят)')}
                     </label>
                     <textarea
                       rows={3}
                       value={formState.dmNote}
                       onChange={(e) => setFormState((p) => ({ ...p, dmNote: e.target.value }))}
-                      placeholder="Личные пометки, баланс или исключения (необязательно)"
+                      placeholder={t('codex.fieldDmNotePh', 'Личные пометки, баланс или исключения (необязательно)')}
                       className="w-full px-3 py-2 rounded-xl bg-slate-900/75 border border-slate-700/80 text-xs sm:text-sm text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-amber-400/70 resize-y"
                     />
                   </div>
@@ -642,14 +658,14 @@ export default function LoreHomebrewCodex({
                     <FantasyCheckbox
                       checked={formState.isPinned}
                       onChange={(checked) => setFormState((p) => ({ ...p, isPinned: checked }))}
-                      label="Закрепить вверху списка"
+                      label={t('codex.checkPin', 'Закрепить вверху списка')}
                     />
                     <FantasyCheckbox
                       checked={formState.hiddenForPlayers}
                       onChange={(checked) =>
                         setFormState((p) => ({ ...p, hiddenForPlayers: checked }))
                       }
-                      label="Скрыть от игроков (черновик)"
+                      label={t('codex.checkDraft', 'Скрыть от игроков (черновик)')}
                     />
                   </div>
                 </div>
@@ -660,14 +676,18 @@ export default function LoreHomebrewCodex({
                     onClick={() => setModalOpen(false)}
                     className="px-4 py-2 rounded-xl text-xs text-slate-400 hover:text-white cursor-pointer"
                   >
-                    Отмена
+                    {t('common.cancel', 'Отмена')}
                   </button>
                   <button
                     type="submit"
                     disabled={saving}
                     className="px-5 py-2 rounded-xl bg-amber-500/22 hover:bg-amber-500/35 border border-amber-400/75 text-amber-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
                   >
-                    {saving ? 'Сохранение…' : editingRule ? 'Сохранить' : 'Опубликовать правило'}
+                    {saving
+                      ? t('codex.saving', 'Сохранение…')
+                      : editingRule
+                      ? t('codex.save', 'Сохранить')
+                      : t('codex.publish', 'Опубликовать правило')}
                   </button>
                 </div>
               </div>
@@ -688,9 +708,9 @@ export default function LoreHomebrewCodex({
               onClick={(e) => e.stopPropagation()}
               className="w-full max-w-sm rounded-2xl bg-slate-950 border border-rose-500/45 p-5 space-y-4 shadow-2xl"
             >
-              <h4 className="text-base font-bold text-rose-200">Удалить правило?</h4>
+              <h4 className="text-base font-bold text-rose-200">{t('codex.deleteConfirmTitle', 'Удалить правило?')}</h4>
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                Запись «{ruleToDelete.title}» будет удалена из Летописи этого мира.
+                {t('codex.deleteConfirmBody', 'Запись «{name}» будет удалена из Летописи этого мира.').replace('{name}', ruleToDelete.title)}
               </p>
               <div className="flex justify-end gap-2">
                 <button
@@ -698,14 +718,14 @@ export default function LoreHomebrewCodex({
                   onClick={() => setRuleToDelete(null)}
                   className="px-4 py-2 rounded-xl text-xs text-slate-400 hover:text-white cursor-pointer"
                 >
-                  Отмена
+                  {t('common.cancel', 'Отмена')}
                 </button>
                 <button
                   type="button"
                   onClick={handleConfirmDelete}
                   className="px-4 py-2 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-500/50 text-rose-200 text-xs font-bold cursor-pointer"
                 >
-                  Удалить
+                  {t('common.delete', 'Удалить')}
                 </button>
               </div>
             </div>

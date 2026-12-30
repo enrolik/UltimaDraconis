@@ -37,6 +37,7 @@ import {
 import { createUniqueId } from '../utils/dndHelpers.js';
 import { uploadMediaImage } from '../utils/mediaStorage.js';
 import { getLoreImageFitClass, getLoreImageStyle } from '../constants/atlasIcons.js';
+import { useI18n } from '../i18n/useI18n.js';
 
 const MAP_PIN_ICONS = [
   { id: 'pin', label: 'Метка', Icon: MapPin },
@@ -86,6 +87,7 @@ export default function LoreWorldMap({
   onOpenEntryInTiles,
   showToast
 }) {
+  const { t } = useI18n();
   const viewportRef = useRef(null);
   const mapSurfaceRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -307,9 +309,9 @@ export default function LoreWorldMap({
       setPlacingPinMode(false);
       setSelectedPinId(newPin.id);
       setEditingPinForm({ ...newPin });
-      showToast?.('Метка поставлена! Выберите иконку и свяжите её с записью.');
+      showToast?.(t('map.pinPlaced', 'Метка поставлена! Выберите иконку и свяжите её с записью.'));
     } catch {
-      showToast?.('Не удалось сохранить метку на карте.');
+      showToast?.(t('map.pinSaveErr', 'Не удалось сохранить метку на карте.'));
     } finally {
       setSavingMap(false);
     }
@@ -330,7 +332,7 @@ export default function LoreWorldMap({
       await onUpdateWorldMap({ worldMapPins: nextPins });
       setSelectedPinId(cleaned.id);
       setEditingPinForm(null);
-      showToast?.('Метка сохранена!');
+      showToast?.(t('map.pinSaved', 'Метка сохранена!'));
     } finally {
       setSavingMap(false);
     }
@@ -344,7 +346,7 @@ export default function LoreWorldMap({
       await onUpdateWorldMap({ worldMapPins: nextPins });
       if (selectedPinId === pinId) setSelectedPinId('');
       if (editingPinForm?.id === pinId) setEditingPinForm(null);
-      showToast?.('Метка удалена с карты.');
+      showToast?.(t('map.pinDeleted', 'Метка удалена с карты.'));
     } finally {
       setSavingMap(false);
     }
@@ -385,8 +387,8 @@ export default function LoreWorldMap({
               <button
                 type="button"
                 onClick={handleToggleEditMode}
-                title={isEditingMap ? 'Завершить редактирование карты' : 'Редактировать карту'}
-                aria-label="Редактировать карту"
+                title={isEditingMap ? t('map.editDone', 'Завершить редактирование карты') : t('map.edit', 'Редактировать карту')}
+                aria-label={t('map.edit', 'Редактировать карту')}
                 className={`w-8 h-8 rounded-xl border flex items-center justify-center shadow-lg transition-all ${
                   isEditingMap
                     ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-amber-500/15'
@@ -403,7 +405,7 @@ export default function LoreWorldMap({
                   className="px-3 py-1.5 rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-slate-700/90 text-xs font-semibold text-amber-300 flex items-center gap-1.5 shadow-lg transition-colors disabled:opacity-50"
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  <span>Загрузить карту</span>
+                  <span>{t('map.upload', 'Загрузить карту')}</span>
                 </button>
               )}
             </div>
@@ -412,12 +414,12 @@ export default function LoreWorldMap({
           <ImageIcon className="w-12 h-12 text-slate-600 mx-auto" />
           <div className="space-y-1">
             <p className="text-sm font-semibold text-slate-300">
-              Карта мира ещё не загружена
+              {t('map.emptyTitle', 'Карта мира ещё не загружена')}
             </p>
             <p className="text-xs text-slate-500 max-w-md mx-auto">
               {canEditMap
-                ? 'Нажмите на иконку карандаша в левом верхнем углу, чтобы загрузить карту материка, города или региона и расставить метки.'
-                : 'Мастер ещё не загрузил карту этого мира.'}
+                ? t('map.emptyDm', 'Нажмите на иконку карандаша в левом верхнем углу, чтобы загрузить карту материка, города или региона и расставить метки.')
+                : t('map.emptyPlayer', 'Мастер ещё не загрузил карту этого мира.')}
             </p>
           </div>
           {canEditMap && isEditingMap && (
@@ -427,7 +429,7 @@ export default function LoreWorldMap({
               onClick={() => fileInputRef.current?.click()}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-300 font-bold text-xs shadow-lg shadow-amber-500/15 transition-all"
             >
-              <Upload className="w-4 h-4" /> Загрузить картинку карты
+              <Upload className="w-4 h-4" /> {t('map.uploadImg', 'Загрузить картинку карты')}
             </button>
           )}
         </div>
@@ -466,7 +468,7 @@ export default function LoreWorldMap({
               >
                 <img
                   src={worldMapImage}
-                  alt="Карта мира"
+                  alt={t('map.alt', 'Карта мира')}
                   draggable={false}
                   className="max-w-[92vw] sm:max-w-[82vw] max-h-[520px] sm:max-h-[720px] lg:max-h-[78dvh] w-auto h-auto object-contain block pointer-events-none select-none rounded-lg shadow-2xl"
                 />
@@ -474,7 +476,7 @@ export default function LoreWorldMap({
                 {pinsList.map((pin) => {
                   const IconComp = getPinIconComponent(pin.icon);
                   const linked = pin.entryId ? entryMap.get(pin.entryId) : null;
-                  const pinLabel = pin.title || linked?.name || 'Метка';
+                  const pinLabel = pin.title || linked?.name || t('map.pinDefault', 'Метка');
                   const isSelected = selectedPinId === pin.id;
                   const displayX =
                     dragPinState && dragPinState.id === pin.id ? dragPinState.x : pin.x;
@@ -618,7 +620,7 @@ export default function LoreWorldMap({
                                 type="button"
                                 onClick={() => setEditingPinForm({ ...selectedPin })}
                                 className="p-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/70 text-amber-300"
-                                title="Настроить метку"
+                                title={t('map.pinSetup', 'Настройка метки')}
                               >
                                 <Edit3 className="w-3 h-3" />
                               </button>
@@ -627,7 +629,7 @@ export default function LoreWorldMap({
                               type="button"
                               onClick={() => setSelectedPinId('')}
                               className="p-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/70 text-slate-400 hover:text-white"
-                              title="Закрыть"
+                              title={t('common.close', 'Закрыть')}
                             >
                               <X className="w-3 h-3" />
                             </button>
@@ -678,13 +680,13 @@ export default function LoreWorldMap({
 
                               <p className="text-[11px] text-slate-300 leading-relaxed line-clamp-4 whitespace-pre-line">
                                 {activeLinkedEntry.description ||
-                                  'Подробное описание пока не добавлено.'}
+                                  t('lore.noDescYet', 'Подробное описание пока не добавлено.')}
                               </p>
 
                               {activeLinkedEntry.dmSecret && canViewSecret && (
                                 <div className="px-2 py-1 rounded-lg bg-purple-950/40 border border-purple-500/30 text-[10px] text-purple-200 flex items-center gap-1.5">
                                   <EyeOff className="w-3 h-3 shrink-0" />
-                                  <span className="truncate">Есть скрытая заметка Мастера</span>
+                                  <span className="truncate">{t('map.dmSecretBadge', 'Есть скрытая заметка Мастера')}</span>
                                 </div>
                               )}
 
@@ -693,14 +695,14 @@ export default function LoreWorldMap({
                                 onClick={() => onOpenEntryInTiles?.(activeLinkedEntry.id)}
                                 className="w-full py-2 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-300 font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-amber-500/15 transition-all"
                               >
-                                <span>Ознакомиться</span>
+                                <span>{t('map.explore', 'Ознакомиться')}</span>
                                 <ArrowRight className="w-3.5 h-3.5" />
                               </button>
                             </>
                           ) : (
                             <div className="space-y-2 text-center py-1">
                               <p className="text-[11px] text-slate-400">
-                                К этой метке ещё не привязана запись из хроники.
+                                {t('map.noLinkYet', 'К этой метке ещё не привязана запись из хроники.')}
                               </p>
                               {canEditMap && isEditingMap && (
                                 <button
@@ -708,7 +710,7 @@ export default function LoreWorldMap({
                                   onClick={() => setEditingPinForm({ ...selectedPin })}
                                   className="w-full py-1.5 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/45 text-amber-300 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
                                 >
-                                  <Link2 className="w-3.5 h-3.5" /> Привязать запись
+                                  <Link2 className="w-3.5 h-3.5" /> {t('map.linkEntry', 'Привязать запись')}
                                 </button>
                               )}
                             </div>
@@ -734,7 +736,7 @@ export default function LoreWorldMap({
                 type="button"
                 onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.15).toFixed(2))))}
                 className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-amber-400 transition-colors"
-                title="Отдалить карту"
+                title={t('map.zoomOut', 'Отдалить карту')}
               >
                 <ZoomOut className="w-3.5 h-3.5" />
               </button>
@@ -745,7 +747,7 @@ export default function LoreWorldMap({
                 type="button"
                 onClick={() => setZoom((z) => Math.min(3.5, Number((z + 0.15).toFixed(2))))}
                 className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-amber-400 transition-colors"
-                title="Приблизить карту"
+                title={t('map.zoomIn', 'Приблизить карту')}
               >
                 <ZoomIn className="w-3.5 h-3.5" />
               </button>
@@ -754,7 +756,7 @@ export default function LoreWorldMap({
                 type="button"
                 onClick={handleResetView}
                 className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-amber-400 active:bg-amber-500/20 active:text-amber-300 transition-colors"
-                title="Сбросить масштаб и позицию"
+                title={t('map.resetView', 'Сбросить масштаб и позицию')}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
@@ -766,8 +768,8 @@ export default function LoreWorldMap({
                     <button
                       type="button"
                       onClick={handleToggleEditMode}
-                      title={isEditingMap ? 'Завершить редактирование карты' : 'Редактировать карту'}
-                      aria-label="Редактировать карту"
+                      title={isEditingMap ? t('map.editDone', 'Завершить редактирование карты') : t('map.edit', 'Редактировать карту')}
+                      aria-label={t('map.edit', 'Редактировать карту')}
                       className={`p-1.5 rounded-lg transition-colors ${
                         isEditingMap
                           ? 'bg-amber-500/20 text-amber-300'
@@ -783,8 +785,8 @@ export default function LoreWorldMap({
                           type="button"
                           disabled={savingMap}
                           onClick={() => fileInputRef.current?.click()}
-                          title="Сменить карту"
-                          aria-label="Сменить карту"
+                          title={t('map.change', 'Сменить карту')}
+                          aria-label={t('map.change', 'Сменить карту')}
                           className="p-1.5 rounded-lg hover:bg-slate-800 text-amber-300 transition-colors disabled:opacity-50"
                         >
                           <Upload className="w-3.5 h-3.5" />
@@ -796,8 +798,8 @@ export default function LoreWorldMap({
                             setEditingPinForm(null);
                             setPlacingPinMode((prev) => !prev);
                           }}
-                          title={placingPinMode ? 'Отменить постановку метки' : 'Поставить метку'}
-                          aria-label={placingPinMode ? 'Отменить постановку метки' : 'Поставить метку'}
+                          title={placingPinMode ? t('map.cancelPin', 'Отменить постановку метки') : t('map.placePin', 'Поставить метку')}
+                          aria-label={placingPinMode ? t('map.cancelPin', 'Отменить постановку метки') : t('map.placePin', 'Поставить метку')}
                           className={`p-1.5 rounded-lg transition-colors ${
                             placingPinMode
                               ? 'bg-amber-500/25 text-amber-200 ring-1 ring-amber-400/60'
@@ -815,8 +817,8 @@ export default function LoreWorldMap({
                           type="button"
                           disabled={savingMap}
                           onClick={handleRemoveMap}
-                          title="Удалить изображение карты"
-                          aria-label="Удалить изображение карты"
+                          title={t('map.remove', 'Удалить изображение карты')}
+                          aria-label={t('map.remove', 'Удалить изображение карты')}
                           className="p-1.5 rounded-lg hover:bg-rose-950/90 text-rose-300 transition-colors disabled:opacity-50"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -842,7 +844,7 @@ export default function LoreWorldMap({
               >
                 <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
                   <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
-                    Настройка метки
+                    {t('map.pinSetup', 'Настройка метки')}
                   </span>
                   <button
                     type="button"
@@ -856,7 +858,7 @@ export default function LoreWorldMap({
                 {/* Выбор иконки */}
                 <div className="space-y-1.5">
                   <label className="text-[10px] uppercase tracking-wider text-slate-400 block">
-                    Иконка метки
+                    {t('map.pinIcon', 'Иконка метки')}
                   </label>
                   <div className="grid grid-cols-5 gap-1.5">
                     {MAP_PIN_ICONS.map(({ id, label, Icon }) => {
@@ -883,7 +885,7 @@ export default function LoreWorldMap({
                 {/* Цвет */}
                 <div className="space-y-1.5">
                   <label className="text-[10px] uppercase tracking-wider text-slate-400 block">
-                    Цвет метки
+                    {t('map.pinColor', 'Цвет метки')}
                   </label>
                   <div className="flex flex-wrap items-center gap-2">
                     {MAP_PIN_COLORS.map((c) => {
@@ -909,7 +911,7 @@ export default function LoreWorldMap({
                 {/* Связь с записью хроники */}
                 <div className="space-y-1.5">
                   <label className="text-[10px] uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                    <Link2 className="w-3 h-3 text-amber-400" /> Связанная запись хроники
+                    <Link2 className="w-3 h-3 text-amber-400" /> {t('map.linkedEntry', 'Связанная запись хроники')}
                   </label>
                   <select
                     value={editingPinForm.entryId || ''}
@@ -918,7 +920,7 @@ export default function LoreWorldMap({
                     }
                     className="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
                   >
-                    <option value="">Без привязки к записи</option>
+                    <option value="">{t('map.noLink', 'Без привязки к записи')}</option>
                     {loreEntries.map((entry) => (
                       <option key={entry.id} value={entry.id}>
                         {entry.name} (
@@ -936,14 +938,14 @@ export default function LoreWorldMap({
                 {/* Название и заметка */}
                 <div className="space-y-1.5">
                   <label className="text-[10px] uppercase tracking-wider text-slate-400 block">
-                    Название на карте (необязательно)
+                    {t('map.titleOpt', 'Название на карте (необязательно)')}
                   </label>
                   <input
                     type="text"
                     placeholder={
                       editingPinForm.entryId
-                        ? entryMap.get(editingPinForm.entryId)?.name || 'Авто от записи'
-                        : 'Напр. Невервинтер, Башня мага...'
+                        ? entryMap.get(editingPinForm.entryId)?.name || t('map.autoFromEntry', 'Авто от записи')
+                        : t('map.titlePh', 'Напр. Невервинтер, Башня мага...')
                     }
                     value={editingPinForm.title}
                     onChange={(e) =>
@@ -955,11 +957,11 @@ export default function LoreWorldMap({
 
                 <div className="space-y-1.5">
                   <label className="text-[10px] uppercase tracking-wider text-slate-400 block">
-                    Краткая заметка на метке
+                    {t('map.noteLabel', 'Краткая заметка на метке')}
                   </label>
                   <textarea
                     rows={2}
-                    placeholder="Короткая подсказка на карте..."
+                    placeholder={t('map.notePh', 'Короткая подсказка на карте...')}
                     value={editingPinForm.note}
                     onChange={(e) =>
                       setEditingPinForm({ ...editingPinForm, note: e.target.value })
@@ -975,7 +977,7 @@ export default function LoreWorldMap({
                     onClick={() => handleDeletePin(editingPinForm.id)}
                     className="px-2.5 py-1.5 rounded-xl bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/35 text-rose-300 text-xs font-semibold flex items-center gap-1"
                   >
-                    <Trash2 className="w-3.5 h-3.5" /> Удалить
+                    <Trash2 className="w-3.5 h-3.5" /> {t('common.delete', 'Удалить')}
                   </button>
 
                   <button
@@ -983,7 +985,7 @@ export default function LoreWorldMap({
                     disabled={savingMap}
                     className="px-4 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-300 font-extrabold text-xs flex items-center gap-1.5 shadow-md transition-colors"
                   >
-                    <Check className="w-3.5 h-3.5" /> Сохранить
+                    <Check className="w-3.5 h-3.5" /> {t('common.save', 'Сохранить')}
                   </button>
                 </div>
               </form>
