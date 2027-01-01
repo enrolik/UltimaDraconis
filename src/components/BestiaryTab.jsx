@@ -1156,8 +1156,13 @@ export default function BestiaryTab({
         aria-modal="true"
         aria-label={selectedMonster.name}
       >
-        {/* Right-edge D&D sourcebook-style misted monster portrait */}
-        {monsterArtwork && <ClassArtworkBackdrop artwork={monsterArtwork} />}
+        {/* Right-edge D&D sourcebook-style misted monster portrait (~8% zoomed out) */}
+        {monsterArtwork && (
+          <ClassArtworkBackdrop
+            artwork={monsterArtwork}
+            containerClassName="w-[70vw] sm:w-[57vw] lg:w-[51.5vw] max-w-[790px] translate-x-[10%]"
+          />
+        )}
 
         <header
           className={`relative z-10 shrink-0 px-4 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3 ${
@@ -2399,7 +2404,7 @@ export default function BestiaryTab({
               className="ud-bestiary-back-btn px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer"
             >
               <ChevronDown className="w-4 h-4" />
-              <span>{t('bestiary.showMore', 'Показать ещё')} ({Math.min(PAGE_SIZE, remainingCount)})</span>
+              <span>{t('bestiary.showMore', 'Показать ещё')}</span>
             </button>
           )}
         </div>

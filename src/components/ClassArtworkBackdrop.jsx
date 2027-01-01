@@ -3,7 +3,7 @@
  * The majority of the artwork remains bright and unobstructed while only the
  * left and bottom borders blend gently into the page gradient.
  */
-export default function ClassArtworkBackdrop({ artwork }) {
+export default function ClassArtworkBackdrop({ artwork, containerClassName }) {
   if (!artwork?.url) return null;
 
   const opacity = Math.max(0.5, Math.min(1, (Number(artwork.opacity) || 0.92) + 0.08));
@@ -16,9 +16,13 @@ export default function ClassArtworkBackdrop({ artwork }) {
   const bottomEdgeFade =
     'linear-gradient(180deg, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 88%, rgba(0,0,0,0.45) 96%, transparent 100%)';
 
+  const boxClasses =
+    containerClassName ||
+    'w-[76vw] sm:w-[62vw] lg:w-[56vw] max-w-[860px] translate-x-[14%]';
+
   return (
     <div
-      className="pointer-events-none select-none absolute inset-y-0 right-0 z-0 w-[76vw] sm:w-[62vw] lg:w-[56vw] max-w-[860px] overflow-hidden opacity-60 sm:opacity-80 lg:opacity-100 translate-x-[14%]"
+      className={`pointer-events-none select-none absolute inset-y-0 right-0 z-0 overflow-hidden opacity-60 sm:opacity-80 lg:opacity-100 ${boxClasses}`}
       aria-hidden="true"
     >
       {/* Smooth edge-only left dissolve */}

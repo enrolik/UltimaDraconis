@@ -31,6 +31,7 @@ import { FantasySelect } from './FantasyControls.jsx';
 import OmenCoinsPanel from './OmenCoinsPanel.jsx';
 import ConditionsModal from './ConditionsModal.jsx';
 import LevelUpWizardModal from './LevelUpWizardModal.jsx';
+import HeaderFieldDropdown from './HeaderFieldDropdown.jsx';
 import ClassRichText from './ClassRichText.jsx';
 import {
   loadClassesCatalog,
@@ -50,6 +51,19 @@ import {
   localizeClassName,
   localizeSubclassName
 } from '../data/compendium/classesLevelUpI18n.js';
+
+const DND_ALIGNMENTS = [
+  { id: 'lg', value: 'Законно-доброе', key: 'alignment.lg', code: 'LG' },
+  { id: 'ng', value: 'Нейтрально-доброе', key: 'alignment.ng', code: 'NG' },
+  { id: 'cg', value: 'Хаотично-доброе', key: 'alignment.cg', code: 'CG' },
+  { id: 'ln', value: 'Законно-нейтральное', key: 'alignment.ln', code: 'LN' },
+  { id: 'n', value: 'Истинно-нейтральное', key: 'alignment.n', code: 'N' },
+  { id: 'cn', value: 'Хаотично-нейтральное', key: 'alignment.cn', code: 'CN' },
+  { id: 'le', value: 'Законно-злое', key: 'alignment.le', code: 'LE' },
+  { id: 'ne', value: 'Нейтрально-злое', key: 'alignment.ne', code: 'NE' },
+  { id: 'ce', value: 'Хаотично-злое', key: 'alignment.ce', code: 'CE' },
+  { id: 'unaligned', value: 'Без мировоззрения', key: 'alignment.unaligned', code: '—' }
+];
 
 const CLASS_RESOURCE_BACKGROUNDS = [
   {
@@ -323,7 +337,9 @@ function HeaderBannerBackground({
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return undefined;
+    let rafId = 0;
     const updateBox = () => {
+      rafId = 0;
       const rect = el.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
         const nextBox = rect.width / rect.height;
@@ -332,13 +348,17 @@ function HeaderBannerBackground({
         );
       }
     };
+    const schedule = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(updateBox);
+    };
     updateBox();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateBox) : null;
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null;
     if (ro) ro.observe(el);
-    window.addEventListener('resize', updateBox);
+    window.addEventListener('resize', schedule, { passive: true });
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
       ro?.disconnect();
-      window.removeEventListener('resize', updateBox);
+      window.removeEventListener('resize', schedule);
     };
   }, []);
 
@@ -522,6 +542,8 @@ export default function CharacterSheetTab({
   const [levelUpAnimKey, setLevelUpAnimKey] = useState(0);
   const levelUpTimerRef = useRef(null);
   const [classesCatalog, setClassesCatalog] = useState([]);
+  const [racesCatalog, setRacesCatalog] = useState([]);
+  const [backgroundsCatalog, setBackgroundsCatalog] = useState([]);
   const [classDropdownOpen, setClassDropdownOpen] = useState(false);
   const [customClassMode, setCustomClassMode] = useState(false);
   const [classMenuStyle, setClassMenuStyle] = useState(null);
@@ -536,6 +558,16 @@ export default function CharacterSheetTab({
     loadClassesCatalog().then((list) => {
       if (mounted) setClassesCatalog(list);
     });
+    import('../data/compendium/races.json')
+      .then((mod) => {
+        if (mounted && Array.isArray(mod?.default)) setRacesCatalog(mod.default);
+      })
+      .catch(() => {});
+    import('../data/compendium/backgrounds.json')
+      .then((mod) => {
+        if (mounted && Array.isArray(mod?.default)) setBackgroundsCatalog(mod.default);
+      })
+      .catch(() => {});
     return () => {
       mounted = false;
     };
@@ -875,33 +907,45 @@ export default function CharacterSheetTab({
 
   useEffect(() => {
     if (sheetSubTab !== 'main') return undefined;
+    let rafId = 0;
+    let lastHeight = '';
     const syncFeaturesHeight = () => {
+      rafId = 0;
       const leftCol = mainLeftColRef.current;
       const featuresPanel = featuresPanelRef.current;
       if (!leftCol || !featuresPanel) return;
       if (typeof window === 'undefined' || window.innerWidth < 1024) {
-        featuresPanel.style.removeProperty('--ud-features-h');
+        if (lastHeight !== '') {
+          lastHeight = '';
+          featuresPanel.style.removeProperty('--ud-features-h');
+        }
         return;
       }
       const leftBottom = leftCol.getBoundingClientRect().bottom;
       const featuresTop = featuresPanel.getBoundingClientRect().top;
-      const nextHeight = Math.max(220, Math.round(leftBottom - featuresTop));
-      featuresPanel.style.setProperty('--ud-features-h', `${nextHeight}px`);
+      const nextHeight = `${Math.max(220, Math.round(leftBottom - featuresTop))}px`;
+      if (nextHeight !== lastHeight) {
+        lastHeight = nextHeight;
+        featuresPanel.style.setProperty('--ud-features-h', nextHeight);
+      }
+    };
+    const schedule = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(syncFeaturesHeight);
     };
 
     syncFeaturesHeight();
-    const rafId = window.requestAnimationFrame(syncFeaturesHeight);
+    schedule();
     const ro =
-      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncFeaturesHeight) : null;
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null;
     if (ro) {
       if (mainLeftColRef.current) ro.observe(mainLeftColRef.current);
       if (mainRightTopRef.current) ro.observe(mainRightTopRef.current);
     }
-    window.addEventListener('resize', syncFeaturesHeight);
+    window.addEventListener('resize', schedule, { passive: true });
     return () => {
-      window.cancelAnimationFrame(rafId);
+      if (rafId) window.cancelAnimationFrame(rafId);
       ro?.disconnect();
-      window.removeEventListener('resize', syncFeaturesHeight);
+      window.removeEventListener('resize', schedule);
     };
   }, [sheetSubTab, activeChar?.id]);
 
@@ -1202,9 +1246,9 @@ export default function CharacterSheetTab({
         maxMb: 3
       });
       await onUpdateChar({ tokenFrame: 'custom', tokenCustomFrame: url });
-      showToast('Своя рамка PNG загружена!');
+      showToast(t('tokenSettings.customFrameUploadedToast', 'Своя рамка PNG загружена!'));
     } catch (err) {
-      showToast(err?.message || 'Не удалось загрузить рамку.');
+      showToast(err?.message || t('tokenSettings.customFrameUploadError', 'Не удалось загрузить рамку.'));
     }
     e.target.value = '';
   };
@@ -1230,11 +1274,11 @@ export default function CharacterSheetTab({
       });
       showToast(
         storedIn === 'storage'
-          ? 'Задний фон шапки загружен в облачное хранилище!'
-          : 'Задний фон шапки сжат и обновлён!'
+          ? t('tokenSettings.headerBgUploadedCloudToast', 'Задний фон шапки загружен в облачное хранилище!')
+          : t('tokenSettings.headerBgUploadedLocalToast', 'Задний фон шапки сжат и обновлён!')
       );
     } catch (err) {
-      showToast(err?.message || 'Не удалось загрузить задний фон.');
+      showToast(err?.message || t('tokenSettings.headerBgUploadError', 'Не удалось загрузить задний фон.'));
     }
     e.target.value = '';
   };
@@ -2072,12 +2116,12 @@ export default function CharacterSheetTab({
               <div className="relative flex items-center justify-center px-5 py-3.5 border-b border-amber-500/20 shrink-0">
                 <h4 className="ud-modal-title w-full text-sm font-bold uppercase text-amber-300 px-8">
                   <Settings className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span>Настройки токена и оформления</span>
+                  <span>{t('tokenSettings.title', 'Настройки токена и оформления')}</span>
                 </h4>
                 <button
                   type="button"
                   onClick={() => setTokenSettingsOpen(false)}
-                  aria-label="Закрыть настройки"
+                  aria-label={t('tokenSettings.closeAria', 'Закрыть настройки')}
                   className="ud-modal-close absolute right-4 top-1/2 -translate-y-1/2 p-1.5"
                 >
                   <X className="w-4 h-4" />
@@ -2107,7 +2151,7 @@ export default function CharacterSheetTab({
                               className="mb-1.5 text-[11px] font-semibold text-slate-100 max-w-[140px] truncate"
                               style={{ textShadow: '0 1px 3px rgba(2,6,23,0.98)' }}
                             >
-                              {activeChar.name || 'Герой'}
+                              {activeChar.name || t('tokenSettings.defaultHeroName', 'Герой')}
                             </div>
                           )}
                           <div
@@ -2139,8 +2183,8 @@ export default function CharacterSheetTab({
                             }}
                             title={
                               activeChar.avatar
-                                ? 'Настройка токена: двигайте мышкой и крутите колёсико'
-                                : 'Загрузите портрет героя в листе персонажа'
+                                ? t('tokenSettings.tokenTooltip', 'Настройка токена: двигайте мышкой и крутите колёсико')
+                                : t('tokenSettings.uploadPortraitTooltip', 'Загрузите портрет героя в листе персонажа')
                             }
                             className={`w-36 h-36 rounded-full flex items-center justify-center select-none transition-shadow ${
                               imageEditTarget === 'token'
@@ -2184,7 +2228,7 @@ export default function CharacterSheetTab({
                                 : 'text-slate-400 hover:text-amber-200'
                             }`}
                           >
-                            Токен на столе
+                            {t('tokenSettings.tokenOnTable', 'Токен на столе')}
                           </button>
                         </div>
 
@@ -2217,7 +2261,7 @@ export default function CharacterSheetTab({
                               };
                               setIsDraggingPortrait(true);
                             }}
-                            title="Настройка портрета в листе: двигайте мышкой и крутите колёсико"
+                            title={t('tokenSettings.portraitTooltip', 'Настройка портрета в листе: двигайте мышкой и крутите колёсико')}
                             className={`w-28 h-28 rounded-2xl bg-slate-900 border-2 border-amber-500/55 overflow-hidden shadow-inner flex items-center justify-center select-none transition-all ${
                               imageEditTarget === 'portrait'
                                 ? 'ring-2 ring-amber-400/80 ring-offset-2 ring-offset-slate-950'
@@ -2233,7 +2277,7 @@ export default function CharacterSheetTab({
                             {activeChar.avatar ? (
                               <img
                                 src={activeChar.avatar}
-                                alt={activeChar.name || 'Портрет'}
+                                alt={activeChar.name || t('tokenSettings.portraitAlt', 'Портрет')}
                                 draggable={false}
                                 style={{
                                   transform: `translate(${Number(portraitDraft?.x ?? activeChar.portraitImageX ?? 0)}%, ${Number(portraitDraft?.y ?? activeChar.portraitImageY ?? 0)}%) scale(${Number(portraitDraft?.scale ?? activeChar.portraitImageScale ?? 1)})`,
@@ -2260,14 +2304,14 @@ export default function CharacterSheetTab({
                                 : 'text-slate-400 hover:text-amber-200'
                             }`}
                           >
-                            Портрет в листе
+                            {t('tokenSettings.portraitInSheet', 'Портрет в листе')}
                           </button>
                         </div>
                       </div>
                       <span className="relative z-10 text-[10px] text-slate-400 mt-1 text-center">
                         {activeChar.avatar
-                          ? 'Нажмите на токен или портрет, чтобы настроить их отдельно'
-                          : 'Загрузите картинку героя в шапке листа персонажа'}
+                          ? t('tokenSettings.clickToEditHint', 'Нажмите на токен или портрет, чтобы настроить их отдельно')
+                          : t('tokenSettings.uploadHeaderHint', 'Загрузите картинку героя в шапке листа персонажа')}
                       </span>
                     </div>
 
@@ -2284,7 +2328,7 @@ export default function CharacterSheetTab({
                                 : 'text-slate-400 hover:text-slate-200'
                             }`}
                           >
-                            Токен
+                            {t('tokenSettings.tabToken', 'Токен')}
                           </button>
                           <button
                             type="button"
@@ -2295,7 +2339,7 @@ export default function CharacterSheetTab({
                                 : 'text-slate-400 hover:text-slate-200'
                             }`}
                           >
-                            Портрет
+                            {t('tokenSettings.tabPortrait', 'Портрет')}
                           </button>
                         </div>
                         <button
@@ -2323,14 +2367,14 @@ export default function CharacterSheetTab({
                           }}
                           className="text-[11px] text-amber-400 hover:text-amber-300 flex items-center gap-1"
                         >
-                          <RotateCcw className="w-3 h-3" /> Сброс
+                          <RotateCcw className="w-3 h-3" /> {t('tokenSettings.reset', 'Сброс')}
                         </button>
                       </div>
 
                       {imageEditTarget === 'token' ? (
                         <div className="space-y-2.5 text-[11px]">
                           <div className="flex items-center justify-between gap-2 pb-1">
-                            <span className="text-slate-400">Отображение фото</span>
+                            <span className="text-slate-400">{t('tokenSettings.photoFit', 'Отображение фото')}</span>
                             <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-lg p-0.5">
                               <button
                                 type="button"
@@ -2341,7 +2385,7 @@ export default function CharacterSheetTab({
                                     : 'text-slate-400 hover:text-slate-200'
                                 }`}
                               >
-                                Целиком
+                                {t('tokenSettings.fitContain', 'Целиком')}
                               </button>
                               <button
                                 type="button"
@@ -2352,12 +2396,12 @@ export default function CharacterSheetTab({
                                     : 'text-slate-400 hover:text-slate-200'
                                 }`}
                               >
-                                Заполнить
+                                {t('tokenSettings.fitCover', 'Заполнить')}
                               </button>
                             </div>
                           </div>
                           <div className="flex items-center gap-3">
-                            <span className="w-24 text-slate-400 shrink-0">Приближение</span>
+                            <span className="w-24 text-slate-400 shrink-0">{t('tokenSettings.zoom', 'Приближение')}</span>
                             <input
                               type="range"
                               min={0.5}
@@ -2374,7 +2418,7 @@ export default function CharacterSheetTab({
                             </span>
                           </div>
                           <div className="flex items-center gap-3">
-                            <span className="w-24 text-slate-400 shrink-0">Сдвиг X</span>
+                            <span className="w-24 text-slate-400 shrink-0">{t('tokenSettings.offsetX', 'Сдвиг X')}</span>
                             <input
                               type="range"
                               min={-80}
@@ -2391,7 +2435,7 @@ export default function CharacterSheetTab({
                             </span>
                           </div>
                           <div className="flex items-center gap-3">
-                            <span className="w-24 text-slate-400 shrink-0">Сдвиг Y</span>
+                            <span className="w-24 text-slate-400 shrink-0">{t('tokenSettings.offsetY', 'Сдвиг Y')}</span>
                             <input
                               type="range"
                               min={-80}
@@ -2411,7 +2455,7 @@ export default function CharacterSheetTab({
                       ) : (
                         <div className="space-y-2.5 text-[11px]">
                           <div className="flex items-center justify-between gap-2 pb-1">
-                            <span className="text-slate-400">Отображение фото</span>
+                            <span className="text-slate-400">{t('tokenSettings.photoFit', 'Отображение фото')}</span>
                             <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-lg p-0.5">
                               <button
                                 type="button"
@@ -2422,7 +2466,7 @@ export default function CharacterSheetTab({
                                     : 'text-slate-400 hover:text-slate-200'
                                 }`}
                               >
-                                Целиком
+                                {t('tokenSettings.fitContain', 'Целиком')}
                               </button>
                               <button
                                 type="button"
@@ -2433,12 +2477,12 @@ export default function CharacterSheetTab({
                                     : 'text-slate-400 hover:text-slate-200'
                                 }`}
                               >
-                                Заполнить
+                                {t('tokenSettings.fitCover', 'Заполнить')}
                               </button>
                             </div>
                           </div>
                           <div className="flex items-center gap-3">
-                            <span className="w-24 text-slate-400 shrink-0">Приближение</span>
+                            <span className="w-24 text-slate-400 shrink-0">{t('tokenSettings.zoom', 'Приближение')}</span>
                             <input
                               type="range"
                               min={0.5}
@@ -2455,7 +2499,7 @@ export default function CharacterSheetTab({
                             </span>
                           </div>
                           <div className="flex items-center gap-3">
-                            <span className="w-24 text-slate-400 shrink-0">Сдвиг X</span>
+                            <span className="w-24 text-slate-400 shrink-0">{t('tokenSettings.offsetX', 'Сдвиг X')}</span>
                             <input
                               type="range"
                               min={-80}
@@ -2472,7 +2516,7 @@ export default function CharacterSheetTab({
                             </span>
                           </div>
                           <div className="flex items-center gap-3">
-                            <span className="w-24 text-slate-400 shrink-0">Сдвиг Y</span>
+                            <span className="w-24 text-slate-400 shrink-0">{t('tokenSettings.offsetY', 'Сдвиг Y')}</span>
                             <input
                               type="range"
                               min={-80}
@@ -2505,9 +2549,11 @@ export default function CharacterSheetTab({
                             : 'bg-slate-950 border-slate-800 text-slate-400'
                         }`}
                       >
-                        <span>Имя над токеном</span>
+                        <span>{t('tokenSettings.showName', 'Имя над токеном')}</span>
                         <span className="font-mono text-[11px]">
-                          {activeChar.tokenShowName ?? true ? 'Вкл' : 'Скрыто'}
+                          {activeChar.tokenShowName ?? true
+                            ? t('tokenSettings.on', 'Вкл')
+                            : t('tokenSettings.hidden', 'Скрыто')}
                         </span>
                       </button>
                       <button
@@ -2521,9 +2567,11 @@ export default function CharacterSheetTab({
                             : 'bg-slate-950 border-slate-800 text-slate-400'
                         }`}
                       >
-                        <span>Дуга ХП</span>
+                        <span>{t('tokenSettings.showHp', 'Дуга ХП')}</span>
                         <span className="font-mono text-[11px]">
-                          {activeChar.tokenShowHp ?? true ? 'Вкл' : 'Скрыто'}
+                          {activeChar.tokenShowHp ?? true
+                            ? t('tokenSettings.on', 'Вкл')
+                            : t('tokenSettings.hidden', 'Скрыто')}
                         </span>
                       </button>
                     </div>
@@ -2534,7 +2582,7 @@ export default function CharacterSheetTab({
                     {/* Выбор рамки токена */}
                     <div className="space-y-2">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                        Рамка токена
+                        {t('tokenSettings.frameSection', 'Рамка токена')}
                       </span>
                       <div className="ud-settings-frames grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1 py-1">
                         {TOKEN_FRAMES.map((frame) => {
@@ -2566,9 +2614,11 @@ export default function CharacterSheetTab({
                                 />
                               </div>
                               <div className="min-w-0">
-                                <div className="text-xs font-bold truncate">{frame.label}</div>
+                                <div className="text-xs font-bold truncate">
+                                  {t(`tokenFrame.${frame.id}.label`, frame.label)}
+                                </div>
                                 <div className="text-[10px] text-slate-400 truncate">
-                                  {frame.description}
+                                  {t(`tokenFrame.${frame.id}.desc`, frame.description)}
                                 </div>
                               </div>
                             </button>
@@ -2579,11 +2629,15 @@ export default function CharacterSheetTab({
                       {(activeChar.tokenFrame || 'default') === 'custom' && (
                         <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2">
                           <span className="text-[11px] text-slate-400">
-                            Загрузите PNG-рамку с прозрачным фоном:
+                            {t('tokenSettings.uploadCustomPngHint', 'Загрузите PNG-рамку с прозрачным фоном:')}
                           </span>
                           <label className="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold cursor-pointer flex items-center gap-1.5">
                             <Upload className="w-3.5 h-3.5" />
-                            <span>{activeChar.tokenCustomFrame ? 'Заменить PNG' : 'Выбрать PNG'}</span>
+                            <span>
+                              {activeChar.tokenCustomFrame
+                                ? t('tokenSettings.replacePng', 'Заменить PNG')
+                                : t('tokenSettings.choosePng', 'Выбрать PNG')}
+                            </span>
                             <input
                               type="file"
                               accept="image/png,image/webp,image/*"
@@ -2599,7 +2653,7 @@ export default function CharacterSheetTab({
                           <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
                             <div className="flex items-center justify-between text-[11px]">
                               <span className="font-semibold text-slate-300">
-                                Размер рамки
+                                {t('tokenSettings.frameScale', 'Размер рамки')}
                               </span>
                               <div className="flex items-center gap-2">
                                 <span className="font-mono text-amber-300">
@@ -2609,7 +2663,7 @@ export default function CharacterSheetTab({
                                   type="button"
                                   onClick={() => onUpdateChar({ tokenFrameScale: 1 })}
                                   className="text-[10px] text-slate-400 hover:text-amber-300 flex items-center gap-0.5"
-                                  title="Сбросить размер рамки"
+                                  title={t('tokenSettings.resetFrameScale', 'Сбросить размер рамки')}
                                 >
                                   <RotateCcw className="w-3 h-3" /> 100%
                                 </button>
@@ -2634,11 +2688,11 @@ export default function CharacterSheetTab({
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                          Цвет контура
+                          {t('tokenSettings.outlineColor', 'Цвет контура')}
                         </span>
                         <span className="text-[10px] text-slate-500">
                           {(activeChar.tokenColor || '#38bdf8') === 'transparent'
-                            ? 'Контур скрыт'
+                            ? t('tokenSettings.outlineHidden', 'Контур скрыт')
                             : activeChar.tokenColor || '#38bdf8'}
                         </span>
                       </div>
@@ -2649,7 +2703,7 @@ export default function CharacterSheetTab({
                             <button
                               key={c.id}
                               type="button"
-                              title={c.label}
+                              title={t(`tokenColor.${c.id}`, c.label)}
                               onClick={() => onUpdateChar({ tokenColor: c.hex })}
                               style={
                                 c.hex === 'transparent'
@@ -2666,12 +2720,12 @@ export default function CharacterSheetTab({
                                   : 'border-slate-700 hover:scale-105'
                               }`}
                             >
-                              {c.hex === 'transparent' ? 'Без контура' : null}
+                              {c.hex === 'transparent' ? t('tokenSettings.noOutline', 'Без контура') : null}
                             </button>
                           );
                         })}
                         <label
-                          title="Выбрать произвольный цвет контура"
+                          title={t('tokenSettings.customOutlineColor', 'Выбрать произвольный цвет контура')}
                           className="ml-auto px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-[11px] font-semibold text-slate-300 flex items-center gap-1.5 cursor-pointer"
                         >
                           <span>RGB</span>
@@ -2693,7 +2747,7 @@ export default function CharacterSheetTab({
                     <div className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                          Задний фон шапки
+                          {t('tokenSettings.headerBg', 'Задний фон шапки')}
                         </span>
                         <div className="flex items-center gap-2.5">
                           <button
@@ -2710,9 +2764,9 @@ export default function CharacterSheetTab({
                               });
                             }}
                             className="text-[11px] text-amber-400 hover:text-amber-300 flex items-center gap-1"
-                            title="Сбросить положение и масштаб фона"
+                            title={t('tokenSettings.resetPosTitle', 'Сбросить положение и масштаб фона')}
                           >
-                            <RotateCcw className="w-3 h-3" /> Сброс позиции
+                            <RotateCcw className="w-3 h-3" /> {t('tokenSettings.resetPos', 'Сброс позиции')}
                           </button>
                           {activeChar.headerBgImage && (
                             <button
@@ -2726,12 +2780,12 @@ export default function CharacterSheetTab({
                                   headerBgX: 0,
                                   headerBgY: 0
                                 });
-                                showToast('Задний фон шапки сброшен.');
+                                showToast(t('tokenSettings.headerBgResetToast', 'Задний фон шапки сброшен.'));
                               }}
                               className="text-[11px] text-slate-400 hover:text-rose-300 flex items-center gap-1"
-                              title="Вернуть стандартный фон"
+                              title={t('tokenSettings.restoreDefaultBg', 'Вернуть стандартный фон')}
                             >
-                              Убрать фото
+                              {t('tokenSettings.removePhoto', 'Убрать фото')}
                             </button>
                           )}
                         </div>
@@ -2765,7 +2819,7 @@ export default function CharacterSheetTab({
                           };
                           setIsDraggingHeaderBg(true);
                         }}
-                        title="Перетаскивайте фон мышкой и крутите колёсико для масштаба"
+                        title={t('tokenSettings.headerBgDragTitle', 'Перетаскивайте фон мышкой и крутите колёсико для масштаба')}
                         className={`relative h-24 sm:h-28 rounded-xl overflow-hidden border border-slate-800 bg-slate-900 select-none ${
                           isDraggingHeaderBg ? 'cursor-grabbing' : 'cursor-grab'
                         }`}
@@ -2783,13 +2837,13 @@ export default function CharacterSheetTab({
                           isDragging={isDraggingHeaderBg}
                         />
                         <span className="relative z-10 absolute bottom-1.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-slate-950/65 text-[10px] text-slate-300 pointer-events-none whitespace-nowrap">
-                          Двигайте мышкой · колёсико — масштаб
+                          {t('tokenSettings.headerBgDragHint', 'Двигайте мышкой · колёсико — масштаб')}
                         </span>
                       </div>
 
                       <div className="space-y-2 text-[11px]">
                         <div className="flex items-center gap-2">
-                          <span className="w-24 text-slate-400 shrink-0">Приближение</span>
+                          <span className="w-24 text-slate-400 shrink-0">{t('tokenSettings.zoom', 'Приближение')}</span>
                           <button
                             type="button"
                             onClick={() => {
@@ -2797,7 +2851,7 @@ export default function CharacterSheetTab({
                               onUpdateChar({ headerBgScale: Math.max(0.2, Number((cur - 0.1).toFixed(2))) });
                             }}
                             className="w-6 h-6 rounded bg-slate-900 border border-slate-700 hover:border-amber-400/60 text-slate-200 font-bold leading-none flex items-center justify-center shrink-0 cursor-pointer"
-                            title="Отдалить"
+                            title={t('tokenSettings.zoomOut', 'Отдалить')}
                           >
                             −
                           </button>
@@ -2825,7 +2879,7 @@ export default function CharacterSheetTab({
                               onUpdateChar({ headerBgScale: Math.min(1.8, Number((cur + 0.1).toFixed(2))) });
                             }}
                             className="w-6 h-6 rounded bg-slate-900 border border-slate-700 hover:border-amber-400/60 text-slate-200 font-bold leading-none flex items-center justify-center shrink-0 cursor-pointer"
-                            title="Приблизить"
+                            title={t('tokenSettings.zoomIn', 'Приблизить')}
                           >
                             +
                           </button>
@@ -2833,13 +2887,13 @@ export default function CharacterSheetTab({
                             type="button"
                             onClick={() => onUpdateChar({ headerBgScale: 1 })}
                             className="w-12 text-right font-mono text-amber-300 hover:text-amber-200 cursor-pointer"
-                            title="Вернуть 1.00×"
+                            title={t('tokenSettings.resetZoom1x', 'Вернуть 1.00×')}
                           >
                             {Number(headerBgDraft?.scale ?? activeChar.headerBgScale ?? 1).toFixed(2)}×
                           </button>
                         </div>
                         <div className="flex items-center gap-3">
-                          <span className="w-24 text-slate-400 shrink-0">Сдвиг X</span>
+                          <span className="w-24 text-slate-400 shrink-0">{t('tokenSettings.offsetX', 'Сдвиг X')}</span>
                           <input
                             type="range"
                             min={-80}
@@ -2856,7 +2910,7 @@ export default function CharacterSheetTab({
                           </span>
                         </div>
                         <div className="flex items-center gap-3">
-                          <span className="w-24 text-slate-400 shrink-0">Сдвиг Y</span>
+                          <span className="w-24 text-slate-400 shrink-0">{t('tokenSettings.offsetY', 'Сдвиг Y')}</span>
                           <input
                             type="range"
                             min={-80}
@@ -2873,7 +2927,7 @@ export default function CharacterSheetTab({
                           </span>
                         </div>
                         <div className="flex items-center gap-3">
-                          <span className="w-24 text-slate-400 shrink-0">Блюр →</span>
+                          <span className="w-24 text-slate-400 shrink-0">{t('tokenSettings.blurWidth', 'Блюр →')}</span>
                           <input
                             type="range"
                             min={0}
@@ -2890,7 +2944,7 @@ export default function CharacterSheetTab({
                           </span>
                         </div>
                         <div className="flex items-center gap-3">
-                          <span className="w-24 text-slate-400 shrink-0">Сила блюра</span>
+                          <span className="w-24 text-slate-400 shrink-0">{t('tokenSettings.blurStrength', 'Сила блюра')}</span>
                           <input
                             type="range"
                             min={0}
@@ -2910,7 +2964,7 @@ export default function CharacterSheetTab({
 
                       <label className="w-full px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5 transition-colors">
                         <Upload className="w-3.5 h-3.5" />
-                        <span>Загрузить задний фон</span>
+                        <span>{t('tokenSettings.uploadHeaderBg', 'Загрузить задний фон')}</span>
                         <input
                           type="file"
                           accept="image/*"
@@ -2930,7 +2984,7 @@ export default function CharacterSheetTab({
                   onClick={() => setTokenSettingsOpen(false)}
                   className="px-5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400 text-amber-300 font-bold text-xs transition-colors"
                 >
-                  Готово
+                  {t('tokenSettings.done', 'Готово')}
                 </button>
               </div>
             </div>
@@ -3213,7 +3267,7 @@ export default function CharacterSheetTab({
               />
 
               <div className="flex items-center gap-1.5 shrink-0">
-                {(isDM || isSpecial) && (
+                {isDM && (
                   <button
                     type="button"
                     onClick={() => setSpecialModalOpen(true)}
@@ -3259,14 +3313,29 @@ export default function CharacterSheetTab({
             </div>
 
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-1 w-full">
-              <input
-                type="text"
-                placeholder="Раса / Народ"
-                aria-label="Раса / Народ"
-                title="Раса / Народ"
+              <HeaderFieldDropdown
                 value={activeChar.race || ''}
-                onChange={(e) => onUpdateChar({ race: e.target.value })}
-                className="w-full px-2 py-1 rounded-lg bg-transparent border-0 text-sm text-slate-100 placeholder:text-slate-100/85 drop-shadow focus:outline-none focus:bg-slate-950/25 transition-colors"
+                displayValue={activeChar.race || ''}
+                placeholder={t('sheet.raceLabel', 'Раса / Народ')}
+                ariaLabel={t('sheet.raceLabel', 'Раса / Народ')}
+                title={activeChar.race || t('sheet.selectRace', 'Выбрать расу / народ')}
+                showChevron={false}
+                searchable
+                searchPlaceholder={t('sheet.searchRacePlaceholder', 'Поиск расы...')}
+                emptyText={t('sheet.searchEmpty', 'Ничего не найдено')}
+                customBtnLabel={t('sheet.customRaceBtn', 'Своя раса (вручную)...')}
+                customLabel={t('sheet.customRaceLabel', 'Своя раса / народ:')}
+                customPlaceholder={t('sheet.customRacePlaceholder', 'Например, Дампир-драконорождённый')}
+                backLabel={t('sheet.backToList', '← К списку')}
+                doneLabel={t('sheet.doneBtn', 'Готово')}
+                items={racesCatalog.map((r) => ({
+                  id: r.id,
+                  value: r.name,
+                  label: r.name,
+                  meta: r.source || ''
+                }))}
+                onSelect={(item) => onUpdateChar({ race: item.value })}
+                onCustomChange={(val) => onUpdateChar({ race: val })}
               />
 
               <div ref={classDropdownRef} className="relative">
@@ -3308,7 +3377,6 @@ export default function CharacterSheetTab({
                             </span>
                           )}
                         </span>
-                        <ChevronDown className="w-3.5 h-3.5 text-amber-200/75 shrink-0" />
                       </button>
 
                       {classDropdownOpen &&
@@ -3428,40 +3496,72 @@ export default function CharacterSheetTab({
                 })()}
               </div>
 
-              <input
-                type="text"
-                placeholder="Предыстория"
-                aria-label="Предыстория"
-                title="Предыстория"
+              <HeaderFieldDropdown
                 value={activeChar.background || ''}
-                onChange={(e) => onUpdateChar({ background: e.target.value })}
-                className="w-full px-2 py-1 rounded-lg bg-transparent border-0 font-serif text-sm text-slate-100 placeholder:text-slate-100/85 drop-shadow focus:outline-none focus:bg-slate-950/25 transition-colors"
+                displayValue={activeChar.background || ''}
+                placeholder={t('sheet.backgroundLabel', 'Предыстория')}
+                ariaLabel={t('sheet.backgroundLabel', 'Предыстория')}
+                title={activeChar.background || t('sheet.selectBackground', 'Выбрать предысторию')}
+                showChevron={false}
+                searchable
+                searchPlaceholder={t('sheet.searchBackgroundPlaceholder', 'Поиск предыстории...')}
+                emptyText={t('sheet.searchEmpty', 'Ничего не найдено')}
+                customBtnLabel={t('sheet.customBackgroundBtn', 'Своя предыстория (вручную)...')}
+                customLabel={t('sheet.customBackgroundLabel', 'Своя предыстория:')}
+                customPlaceholder={t('sheet.customBackgroundPlaceholder', 'Например, Алхимик гильдии')}
+                backLabel={t('sheet.backToList', '← К списку')}
+                doneLabel={t('sheet.doneBtn', 'Готово')}
+                triggerClassName="font-serif"
+                items={backgroundsCatalog.map((bg) => ({
+                  id: bg.id,
+                  value: bg.name,
+                  label: bg.name,
+                  meta: bg.category || bg.source || ''
+                }))}
+                onSelect={(item) => onUpdateChar({ background: item.value })}
+                onCustomChange={(val) => onUpdateChar({ background: val })}
               />
 
-              <input
-                type="text"
-                placeholder="Мировоззрение"
-                aria-label="Мировоззрение"
-                title="Мировоззрение"
-                value={activeChar.alignment || ''}
-                onChange={(e) => onUpdateChar({ alignment: e.target.value })}
-                className="w-full px-2 py-1 rounded-lg bg-transparent border-0 text-sm text-slate-100 placeholder:text-slate-100/85 drop-shadow focus:outline-none focus:bg-slate-950/25 transition-colors"
-              />
+              {(() => {
+                const rawAlignment = activeChar.alignment || '';
+                const matchedAlign = DND_ALIGNMENTS.find(
+                  (a) =>
+                    a.value.toLowerCase() === rawAlignment.trim().toLowerCase() ||
+                    t(a.key, a.value).toLowerCase() === rawAlignment.trim().toLowerCase()
+                );
+                const displayAlign = matchedAlign
+                  ? t(matchedAlign.key, matchedAlign.value)
+                  : rawAlignment;
+                return (
+                  <HeaderFieldDropdown
+                    value={rawAlignment}
+                    displayValue={displayAlign}
+                    placeholder={t('sheet.alignmentLabel', 'Мировоззрение')}
+                    ariaLabel={t('sheet.alignmentLabel', 'Мировоззрение')}
+                    title={displayAlign || t('sheet.selectAlignment', 'Выбрать мировоззрение')}
+                    showChevron={false}
+                    searchable={false}
+                    emptyText={t('sheet.searchEmpty', 'Ничего не найдено')}
+                    customBtnLabel={t('sheet.customAlignmentBtn', 'Своё мировоззрение (вручную)...')}
+                    customLabel={t('sheet.customAlignmentLabel', 'Своё мировоззрение:')}
+                    customPlaceholder={t('sheet.customAlignmentPlaceholder', 'Например, Законно-серое')}
+                    backLabel={t('sheet.backToList', '← К списку')}
+                    doneLabel={t('sheet.doneBtn', 'Готово')}
+                    items={DND_ALIGNMENTS.map((a) => ({
+                      id: a.id,
+                      value: a.value,
+                      label: t(a.key, a.value),
+                      meta: a.code
+                    }))}
+                    onSelect={(item) => onUpdateChar({ alignment: item.value })}
+                    onCustomChange={(val) => onUpdateChar({ alignment: val })}
+                  />
+                );
+              })()}
             </div>
 
-            {(isSpecial || allSubclasses.length > 0) && (
+            {allSubclasses.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 px-2 pt-0.5">
-                {isSpecial && (
-                  <button
-                    type="button"
-                    onClick={() => setSpecialModalOpen(true)}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-purple-500/20 border border-purple-400/50 text-[10px] font-bold uppercase tracking-wider text-purple-200 cursor-pointer hover:bg-purple-500/30 transition-colors"
-                    title={t('special.statusTooltip', 'Особый режим Мастера активен — нажмите для настройки')}
-                  >
-                    <Crown className="w-2.5 h-2.5 text-purple-300 shrink-0" />
-                    <span>{t('special.statusBadge', 'Особый режим активен')}</span>
-                  </button>
-                )}
                 {allSubclasses.map((subName) => (
                   <span
                     key={`hdr_sub_${subName}`}
@@ -3543,7 +3643,7 @@ export default function CharacterSheetTab({
               type="button"
               data-action="short-rest"
               onClick={openShortRestModal}
-              className="ud-subnav-action px-2.5 py-1 rounded-md bg-slate-950/55 border border-slate-700/60 hover:border-orange-400/55 flex items-center gap-1.5 text-xs font-serif font-semibold text-slate-200 hover:text-orange-200 transition-colors cursor-pointer"
+              className="ud-subnav-action px-2.5 py-1 rounded-md bg-slate-900/60 backdrop-blur-sm border border-amber-500/30 hover:border-orange-400/55 flex items-center gap-1.5 text-xs font-serif font-semibold text-slate-200 hover:text-orange-200 transition-colors cursor-pointer"
               title="Выбрать количество костей хитов (к каждой добавляется мод. ТЕЛ) и восстановить ресурсы короткого отдыха"
             >
               <svg
@@ -3567,7 +3667,7 @@ export default function CharacterSheetTab({
               type="button"
               data-action="long-rest"
               onClick={handleLongRest}
-              className="ud-subnav-action px-2.5 py-1 rounded-md bg-slate-950/55 border border-slate-700/60 hover:border-amber-400/55 flex items-center gap-1.5 text-xs font-serif font-semibold text-slate-200 hover:text-amber-100 transition-colors cursor-pointer"
+              className="ud-subnav-action px-2.5 py-1 rounded-md bg-slate-900/60 backdrop-blur-sm border border-amber-500/30 hover:border-amber-400/55 flex items-center gap-1.5 text-xs font-serif font-semibold text-slate-200 hover:text-amber-100 transition-colors cursor-pointer"
               title="Восстановить все хиты, кости хитов, ячейки заклинаний и ресурсы класса"
             >
               <BedDouble className="w-3.5 h-3.5 shrink-0 text-amber-200" />
@@ -6939,7 +7039,7 @@ export default function CharacterSheetTab({
         }}
       />
 
-      {specialModalOpen && typeof document !== 'undefined' && createPortal(
+      {isDM && specialModalOpen && typeof document !== 'undefined' && createPortal(
         <div
           onMouseDown={() => setSpecialModalOpen(false)}
           className="fixed inset-0 z-[10040] bg-black/82 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto font-serif"

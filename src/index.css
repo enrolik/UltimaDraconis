@@ -1062,14 +1062,19 @@ html[data-ui-theme="fantasy"] .ud-subnav-actions {
 html[data-ui-theme="fantasy"] .ud-subnav-action {
   padding: 0.34rem 0.62rem !important;
   border-radius: 4px !important;
-  border: 1px solid rgba(196, 150, 74, 0.24) !important;
-  background: linear-gradient(180deg, rgba(24, 20, 22, 0.85), rgba(11, 10, 12, 0.92)) !important;
+  border: 1px solid rgba(196, 150, 74, 0.28) !important;
+  background-color: transparent !important;
+  background-image:
+    radial-gradient(ellipse 80% 55% at 50% 0%, var(--ud-f-metal-sheen), transparent 72%),
+    linear-gradient(180deg, rgba(24, 21, 24, 0.62) 0%, rgba(10, 9, 12, 0.72) 100%) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   font-family: var(--font-serif) !important;
   font-size: 0.72rem !important;
   letter-spacing: 0.03em;
   color: #dfd0b4 !important;
   box-shadow: inset 0 1px 0 rgba(255, 240, 198, 0.07);
-  transition: border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+  transition: border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, background-image 150ms ease;
 }
 
 html[data-ui-theme="fantasy"] .ud-subnav-action:hover {

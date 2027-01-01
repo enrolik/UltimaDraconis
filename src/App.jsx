@@ -15,6 +15,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  limit,
   onSnapshot,
   query,
   setDoc,
@@ -25,7 +26,9 @@ import {
   BookOpen,
   Crown,
   Heart,
+  Inbox,
   Library,
+  MessageSquare,
   Music,
   ScrollText,
   Shield,
@@ -51,9 +54,11 @@ import DiceDrawer from './components/DiceDrawer.jsx';
 import ProfileSettingsModal from './components/ProfileSettingsModal.jsx';
 import ChangelogModal from './components/ChangelogModal.jsx';
 import SupportProjectModal from './components/SupportProjectModal.jsx';
+import FeedbackModal from './components/FeedbackModal.jsx';
 import RavenChronicler from './components/RavenChronicler.jsx';
 import MusicPlayer from './components/MusicPlayer.jsx';
 import { MiniEqualizer } from './components/MusicEqualizer.jsx';
+import { isFeedbackAdminUser } from './utils/feedback.js';
 
 const CURRENT_YEAR = new Date().getFullYear();
 
@@ -165,6 +170,9 @@ export default function App() {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackInitialTab, setFeedbackInitialTab] = useState('board');
+  const [pendingFeedbackCount, setPendingFeedbackCount] = useState(0);
   const [musicOpen, setMusicOpen] = useState(false);
   const [musicPlaying, setMusicPlaying] = useState(false);
   const [musicEqState, setMusicEqState] = useState({
@@ -190,6 +198,32 @@ export default function App() {
   }, []);
 
   const effectiveUid = user && !user.isAnonymous ? user.uid : '';
+  const isFeedbackAdmin = isFeedbackAdminUser(user);
+
+  const handleOpenFeedback = useCallback((initial = 'board') => {
+    setFeedbackInitialTab(initial);
+    setFeedbackOpen(true);
+  }, []);
+
+  useEffect(() => {
+    if (!isFeedbackAdmin || !effectiveUid) {
+      return undefined;
+    }
+    const postsCol = collection(db, 'artifacts', appId, 'public', 'data', 'feedback_posts');
+    const qPending = query(postsCol, where('status', '==', 'new'), limit(50));
+    const unsub = onSnapshot(
+      qPending,
+      (snap) => {
+        setPendingFeedbackCount(snap.size);
+      },
+      () => {
+        setPendingFeedbackCount(0);
+      }
+    );
+    return () => unsub();
+  }, [isFeedbackAdmin, effectiveUid]);
+
+  const visiblePendingFeedbackCount = isFeedbackAdmin && effectiveUid ? pendingFeedbackCount : 0;
 
   const [activeTab, setActiveTab] = useState('character');
   const [characters, setCharacters] = useState([]);
@@ -1878,6 +1912,29 @@ export default function App() {
               </button>
               <button
                 type="button"
+                onClick={() => handleOpenFeedback('board')}
+                className="group inline-flex items-center gap-1.5 text-slate-300/85 hover:text-amber-200 underline decoration-slate-500/35 hover:decoration-amber-300/70 underline-offset-4 transition-colors cursor-pointer"
+              >
+                <MessageSquare className="w-3.5 h-3.5 text-amber-400/75 group-hover:text-amber-300 transition-colors shrink-0" />
+                <span>{t('feedback.footerLink', 'Обратная связь')}</span>
+              </button>
+              {isFeedbackAdmin && (
+                <button
+                  type="button"
+                  onClick={() => handleOpenFeedback('moderate')}
+                  className="group relative inline-flex items-center gap-1.5 text-slate-300/85 hover:text-amber-200 underline decoration-slate-500/35 hover:decoration-amber-300/70 underline-offset-4 transition-colors cursor-pointer"
+                >
+                  <Inbox className="w-3.5 h-3.5 text-amber-400/75 group-hover:text-amber-300 transition-colors shrink-0" />
+                  <span>{t('feedback.adminFooterLink', 'Отзывы')}</span>
+                  {visiblePendingFeedbackCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-mono text-[10px] font-extrabold leading-none no-underline">
+                      {visiblePendingFeedbackCount}
+                    </span>
+                  )}
+                </button>
+              )}
+              <button
+                type="button"
                 onClick={() => setSupportOpen(true)}
                 className="group inline-flex items-center gap-1.5 text-amber-300/85 hover:text-amber-200 underline decoration-amber-500/35 hover:decoration-amber-300/80 underline-offset-4 transition-colors cursor-pointer"
               >
@@ -1926,6 +1983,16 @@ export default function App() {
       <SupportProjectModal
         isOpen={supportOpen}
         onClose={() => setSupportOpen(false)}
+        showToast={showToast}
+      />
+
+      <FeedbackModal
+        isOpen={feedbackOpen}
+        initialTab={feedbackInitialTab}
+        onClose={() => setFeedbackOpen(false)}
+        user={user}
+        profile={profile}
+        activeTab={activeTab}
         showToast={showToast}
       />
 

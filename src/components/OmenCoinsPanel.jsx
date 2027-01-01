@@ -283,7 +283,7 @@ export default function OmenCoinsPanel({ omenCoins, onChange, showToast }) {
         data-action="omen-coins"
         onClick={() => setOpen(true)}
         title={t('sheet.omenBtnTitle', 'Монеты Знамения (Вдохновение / Злорадство / Хаос) — нажмите, чтобы управлять и смотреть правила')}
-        className="ud-subnav-action px-2 py-1 bg-transparent border-0 flex items-center gap-2 text-xs font-serif font-semibold text-slate-200 hover:text-amber-200 transition-colors cursor-pointer"
+        className="ud-subnav-action px-2 py-1 rounded-md bg-slate-900/60 backdrop-blur-sm border border-amber-500/30 flex items-center gap-2 text-xs font-serif font-semibold text-slate-200 hover:text-amber-200 transition-colors cursor-pointer"
       >
         <span className="inline-flex items-center gap-1">
           <InspirationCoinIcon className="w-4 h-4" active={coins.inspiration > 0} />
