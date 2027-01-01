@@ -1,0 +1,1427 @@
+[
+  {
+    "id": "feat_alert",
+    "name": "Alert",
+    "category": "Combat / Tactics",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "+5 to initiative; can't be surprised; unseen foes don't gain advantage.",
+    "description": "Always on the lookout for danger, you react instantaneously to the slightest shadow movement or bowstring snap.",
+    "benefits": [
+      "You gain a +5 bonus to initiative.",
+      "You can't be surprised while you are conscious.",
+      "Other creatures don't gain advantage on attack rolls against you as a result of being unseen by you."
+    ]
+  },
+  {
+    "id": "feat_war_caster",
+    "name": "War Caster",
+    "category": "Magic",
+    "source": "PHB",
+    "prerequisite": "The ability to cast at least one spell",
+    "summary": "Advantage on concentration; somatic components with weapons/shield; spell as opportunity attack.",
+    "description": "You have practiced casting spells in the midst of combat amidst clashing steel and flaming arrows.",
+    "benefits": [
+      "You have advantage on Constitution saving throws that you make to maintain concentration on a spell when you take damage.",
+      "You can perform the somatic components of spells even when you have weapons or a shield in one or both hands.",
+      "When a hostile creature provokes an opportunity attack from you, you can use your reaction to cast a spell (1 action, 1 target) at the creature."
+    ]
+  },
+  {
+    "id": "feat_lucky",
+    "name": "Lucky",
+    "category": "General",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "3 luck points per day to reroll your d20 rolls or enemy attacks against you.",
+    "description": "Inexplicable luck seems to strike at just the right moment, deflecting lethal blades away.",
+    "benefits": [
+      "You have 3 luck points (regained after a long rest).",
+      "Spend 1 luck point when making an attack roll, ability check, or saving throw to roll an additional d20 and choose which to use.",
+      "You can spend 1 luck point to force an attacker to reroll an attack roll made against you."
+    ]
+  },
+  {
+    "id": "feat_gwm",
+    "name": "Great Weapon Master",
+    "category": "Combat / Melee",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "Bonus attack on crit/drop; -5 to hit for +10 damage with heavy weapons.",
+    "description": "You know how to put the full weight of your body and blade momentum into devastating, shield-splitting blows.",
+    "benefits": [
+      "On your turn, when you score a critical hit or reduce a creature to 0 hit points, you can make one melee weapon attack as a bonus action.",
+      "Before making an attack with a heavy weapon, you can take a -5 penalty to the attack roll to add +10 to the damage."
+    ]
+  },
+  {
+    "id": "feat_sharpshooter",
+    "name": "Sharpshooter",
+    "category": "Combat / Ranged",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "No disadvantage at long range; ignore cover; -5/+10 damage.",
+    "description": "You can thread a tiny target through an arrow slit at the extreme range of a bow or crossbow.",
+    "benefits": [
+      "Attacking at long range doesn't impose disadvantage on your ranged weapon attack rolls.",
+      "Your ranged weapon attacks ignore half cover and three-quarters cover.",
+      "Before making an attack, you can take a -5 penalty to the attack roll to add +10 to the damage."
+    ]
+  },
+  {
+    "id": "feat_sentinel",
+    "name": "Sentinel",
+    "category": "Combat / Control",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "Opportunity attack stops foes; ignores Disengage; reaction strike when allies are attacked.",
+    "description": "You hold the line so firmly that no foe can slip past you to reach fragile allies.",
+    "benefits": [
+      "When you hit a creature with an opportunity attack, its speed becomes 0 for the rest of the turn.",
+      "Creatures within your reach provoke opportunity attacks even if they take the Disengage action.",
+      "When a creature within 5 feet attacks a target other than you, you can use your reaction to make a melee weapon attack against it."
+    ]
+  },
+  {
+    "id": "feat_tough",
+    "name": "Tough",
+    "category": "Defense",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "+2 to maximum hit points for each character level.",
+    "description": "Your body endures wounds that would lay a seasoned veteran straight into the grave.",
+    "benefits": [
+      "Your hit point maximum increases by an amount equal to twice your current level.",
+      "Whenever you gain a level thereafter, your hit point maximum increases by an additional 2 hit points."
+    ]
+  },
+  {
+    "id": "feat_mobile",
+    "name": "Mobile",
+    "category": "Mobility",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "+10 ft. speed; Dash ignores difficult terrain; no opportunity attacks from targets you attack.",
+    "description": "You sweep across the battlefield faster than an arrow, slipping past counterattacks.",
+    "benefits": [
+      "Your speed increases by 10 feet.",
+      "When you use the Dash action, difficult terrain doesn't cost you extra movement.",
+      "When you make a melee attack against a creature, it can't make opportunity attacks against you for the rest of your turn."
+    ]
+  },
+  {
+    "id": "feat_shield_master",
+    "name": "Shield Master",
+    "category": "Combat / Defense",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "Bonus action shield shove; shield AC bonus to Dex saves; take no damage on successful save.",
+    "description": "In your hands, a shield is both an impenetrable wall and a formidable weapon.",
+    "benefits": [
+      "If you take the Attack action on your turn, you can use a bonus action to shove a creature with your shield.",
+      "Add your shield's AC bonus to any Dexterity saving throw against a spell or effect that targets only you.",
+      "If you succeed on a Dexterity saving throw to take only half damage, you can use your reaction to take no damage instead."
+    ]
+  },
+  {
+    "id": "feat_polearm_master",
+    "name": "Polearm Master",
+    "category": "Combat / Control",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "Bonus action butt-end attack (1d4); opportunity attack when foes enter reach.",
+    "description": "You wield a halberd, glaive, or spear with such ease that foes cannot step closer unchallenged.",
+    "benefits": [
+      "Use a bonus action to make an additional attack with the opposite end of the weapon (1d4 bludgeoning).",
+      "Enemies provoke an opportunity attack from you when they enter your reach."
+    ]
+  },
+  {
+    "id": "feat_magic_initiate",
+    "name": "Magic Initiate",
+    "category": "Magic",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "2 cantrips and 1 first-level spell from a chosen class (1/long rest).",
+    "description": "You have mastered the basics of another spellcasting tradition and always keep a couple of tricks ready.",
+    "benefits": [
+      "Choose a spellcasting class: you learn 2 cantrips from its spell list.",
+      "You learn one 1st-level spell from that list (cast it once per long rest without a spell slot)."
+    ]
+  },
+  {
+    "id": "feat_inspiring_leader",
+    "name": "Inspiring Leader",
+    "category": "Social / Support",
+    "source": "PHB",
+    "prerequisite": "Charisma 13",
+    "summary": "10-minute speech grants up to 6 allies temporary HP (level + Cha mod).",
+    "description": "Your words can restore courage to even the most exhausted party before storming a fortress.",
+    "benefits": [
+      "Spend 10 minutes inspiring up to 6 friendly creatures, granting temporary HP equal to your level + Charisma modifier.",
+      "Each creature can benefit from this feature once per short or long rest."
+    ]
+  },
+  {
+    "id": "feat_defensive_duelist",
+    "name": "Defensive Duelist",
+    "category": "Combat / Defense",
+    "source": "PHB",
+    "prerequisite": "Dexterity 13",
+    "summary": "Add proficiency bonus to AC as a reaction against one melee attack with a finesse weapon.",
+    "description": "A lightning-fast blade parry turns aside a strike a heartbeat before it lands.",
+    "benefits": [
+      "While wielding a finesse weapon, use your reaction to add your proficiency bonus to your AC against one melee attack."
+    ]
+  },
+  {
+    "id": "feat_resilient",
+    "name": "Resilient",
+    "category": "Defense",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "+1 to a chosen ability score and proficiency in its saving throws.",
+    "description": "Years of hardship have strengthened your weak point, turning it into a pillar in battle.",
+    "benefits": [
+      "Increase the chosen ability score by 1, to a maximum of 20.",
+      "You gain proficiency in saving throws using the chosen ability."
+    ]
+  },
+  {
+    "id": "feat_crossbow_expert",
+    "name": "Crossbow Expert",
+    "category": "Combat / Ranged",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "Ignore loading; no close-range disadvantage; bonus action hand crossbow shot.",
+    "description": "You reload crossbows so swiftly that bolts fly in a continuous stream even in thick melee.",
+    "benefits": [
+      "You ignore the loading quality of crossbows.",
+      "Being within 5 feet of a hostile creature doesn't impose disadvantage on your ranged attack rolls.",
+      "After attacking with a one-handed weapon, you can use a bonus action to attack with a hand crossbow."
+    ]
+  },
+  {
+    "id": "feat_dual_wielder",
+    "name": "Dual Wielder",
+    "category": "Combat / Melee",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "+1 AC while dual-wielding; use non-light weapons; draw two weapons at once.",
+    "description": "Two longswords dance in your hands as a single lethal spiral.",
+    "benefits": [
+      "You gain a +1 bonus to AC while wielding a separate melee weapon in each hand.",
+      "You can use two-weapon fighting even when the weapons aren't light.",
+      "You can draw or stow two weapons simultaneously."
+    ]
+  },
+  {
+    "id": "feat_mage_slayer",
+    "name": "Mage Slayer",
+    "category": "Combat / Control",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "Reaction attack on nearby casting; disadvantage on concentration; advantage on saves within 5 ft.",
+    "description": "You know how to cut short incantations with steel faster than a fireball can ignite.",
+    "benefits": [
+      "When a creature within 5 feet casts a spell, you can use your reaction to make a melee weapon attack against it.",
+      "Creatures you damage have disadvantage on saving throws to maintain concentration.",
+      "You have advantage on saving throws against spells cast by creatures within 5 feet of you."
+    ]
+  },
+  {
+    "id": "feat_spell_sniper",
+    "name": "Spell Sniper",
+    "category": "Magic",
+    "source": "PHB",
+    "prerequisite": "The ability to cast at least one spell",
+    "summary": "Doubled range for spell attacks; ignore cover; learn 1 attack cantrip.",
+    "description": "Your rays and bolts strike with uncanny precision clear across a valley.",
+    "benefits": [
+      "The range of spells requiring an attack roll is doubled.",
+      "Your ranged spell attacks ignore half cover and three-quarters cover.",
+      "You learn one cantrip that requires an attack roll."
+    ]
+  },
+  {
+    "id": "feat_observant",
+    "name": "Observant",
+    "category": "Social / Exploration",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "+1 Int/Wis; lip reading; +5 to passive Perception and Investigation.",
+    "description": "Neither a hidden wall seam nor a whisper across a crowded hall escapes your gaze.",
+    "benefits": [
+      "Increase your Intelligence or Wisdom score by 1.",
+      "You can read lips if you know the language being spoken.",
+      "You have a +5 bonus to your passive Perception and passive Investigation scores."
+    ]
+  },
+  {
+    "id": "feat_fey_touched",
+    "name": "Fey Touched",
+    "category": "Magic",
+    "source": "TCE",
+    "prerequisite": "None",
+    "summary": "+1 Int/Wis/Cha; Misty Step and one 1st-level Divination/Enchantment spell.",
+    "description": "The Feywild's magic has touched you, leaving a gift of instant blinking and beguilement.",
+    "benefits": [
+      "Increase your Intelligence, Wisdom, or Charisma score by 1.",
+      "You learn Misty Step and one 1st-level spell (Divination or Enchantment), castable 1/long rest for free and with spell slots."
+    ]
+  },
+  {
+    "id": "feat_shadow_touched",
+    "name": "Shadow Touched",
+    "category": "Magic",
+    "source": "TCE",
+    "prerequisite": "None",
+    "summary": "+1 Int/Wis/Cha; Invisibility and one 1st-level Illusion/Necromancy spell.",
+    "description": "Dark energy of the Shadowfell curls around your silhouette, concealing your footsteps.",
+    "benefits": [
+      "Increase your Intelligence, Wisdom, or Charisma score by 1.",
+      "You learn Invisibility and one 1st-level spell (Illusion or Necromancy)."
+    ]
+  },
+  {
+    "id": "feat_telekinetic",
+    "name": "Telekinetic",
+    "category": "Magic / Psionics",
+    "source": "TCE",
+    "prerequisite": "None",
+    "summary": "+1 Int/Wis/Cha; invisible Mage Hand (60 ft.); bonus action 5-ft. shove/pull.",
+    "description": "You shift objects, latches, and even foes with nothing but sheer force of will.",
+    "benefits": [
+      "Increase your Intelligence, Wisdom, or Charisma score by 1.",
+      "You cast an invisible Mage Hand without components.",
+      "As a bonus action, push or pull a creature within 30 ft. by 5 ft. (Strength saving throw)."
+    ]
+  },
+  {
+    "id": "feat_telepathic",
+    "name": "Telepathic",
+    "category": "Magic / Psionics",
+    "source": "TCE",
+    "prerequisite": "None",
+    "summary": "+1 Int/Wis/Cha; 60-ft. telepathy; Detect Thoughts 1/day.",
+    "description": "The minds of those around you unfold like half-open books.",
+    "benefits": [
+      "Increase your Intelligence, Wisdom, or Charisma score by 1.",
+      "Speak telepathically to any creature you can see within 60 feet.",
+      "Cast Detect Thoughts without components once per long rest."
+    ]
+  },
+  {
+    "id": "feat_metamagic_adept",
+    "name": "Metamagic Adept",
+    "category": "Magic",
+    "source": "TCE",
+    "prerequisite": "Spellcasting or Pact Magic feature",
+    "summary": "2 Metamagic options and 2 sorcery points.",
+    "description": "Even without being a sorcerer, you have learned to bend the shape of your spells.",
+    "benefits": [
+      "You learn two Metamagic options of your choice.",
+      "You gain 2 sorcery points (regained after a long rest)."
+    ]
+  },
+  {
+    "id": "feat_eldritch_adept",
+    "name": "Eldritch Adept",
+    "category": "Magic",
+    "source": "TCE",
+    "prerequisite": "Spellcasting or Pact Magic feature",
+    "summary": "One Eldritch Invocation from the warlock list.",
+    "description": "Forbidden lore has opened one of the secrets of a pact to you.",
+    "benefits": [
+      "You learn one Eldritch Invocation option from the warlock class (without prerequisites you don't meet)."
+    ]
+  },
+  {
+    "id": "feat_piercer",
+    "name": "Piercer",
+    "category": "Combat / Damage",
+    "source": "TCE",
+    "prerequisite": "None",
+    "summary": "+1 Str/Dex; reroll one piercing damage die; +1 die on critical hit.",
+    "description": "You strike unerringly straight through gaps in armor.",
+    "benefits": [
+      "Increase your Strength or Dexterity score by 1.",
+      "Once per turn, reroll one piercing damage die.",
+      "When you score a critical hit with piercing damage, roll one additional damage die."
+    ]
+  },
+  {
+    "id": "feat_slasher",
+    "name": "Slasher",
+    "category": "Combat / Control",
+    "source": "TCE",
+    "prerequisite": "None",
+    "summary": "+1 Str/Dex; slow target by 10 ft.; disadvantage on attacks on critical hit.",
+    "description": "Wide cleaving strikes rob your foe of speed and balance.",
+    "benefits": [
+      "Increase your Strength or Dexterity score by 1.",
+      "Once per turn, reduce a hit creature's speed by 10 feet.",
+      "On a critical hit, the target has disadvantage on all attack rolls until the start of your next turn."
+    ]
+  },
+  {
+    "id": "feat_crusher",
+    "name": "Crusher",
+    "category": "Combat / Control",
+    "source": "TCE",
+    "prerequisite": "None",
+    "summary": "+1 Str/Con; push target 5 ft.; advantage on attacks against target after crit.",
+    "description": "Your hammers and fists rattle bones and knock enemies backward.",
+    "benefits": [
+      "Increase your Strength or Constitution score by 1.",
+      "Once per turn, move a hit creature 5 feet to an unoccupied space.",
+      "On a critical hit, attack rolls against that creature have advantage until the start of your next turn."
+    ]
+  },
+  {
+    "id": "feat_gift_chromatic",
+    "name": "Gift of the Chromatic Dragon",
+    "category": "Draconic (FTD)",
+    "source": "FTD",
+    "prerequisite": "None",
+    "summary": "Infuse weapon with element (+1d4); reaction elemental resistance.",
+    "description": "A spark of chromatic dragon fury flares along the edge of your blade.",
+    "benefits": [
+      "As a bonus action for 1 minute, infuse a weapon with acid, cold, fire, lightning, or poison (+1d4 damage).",
+      "As a reaction, gain resistance to elemental damage (uses equal to proficiency bonus per long rest)."
+    ]
+  },
+  {
+    "id": "feat_gift_metallic",
+    "name": "Gift of the Metallic Dragon",
+    "category": "Draconic (FTD)",
+    "source": "FTD",
+    "prerequisite": "None",
+    "summary": "Cure Wounds 1/rest; protective wings (+PB to AC as reaction).",
+    "description": "The noble spirit of gold and silver dragons shields your allies.",
+    "benefits": [
+      "You learn the Cure Wounds spell (cast once per long rest for free).",
+      "As a reaction, manifest spectral wings around yourself or an ally (+PB to AC)."
+    ]
+  },
+  {
+    "id": "feat_elven_accuracy",
+    "name": "Elven Accuracy",
+    "category": "Racial (XGE)",
+    "source": "XGE",
+    "prerequisite": "Elf or half-elf",
+    "summary": "+1 Dex/Int/Wis/Cha; triple advantage (3d20) on attacks.",
+    "description": "Elven keen sight turns any advantage into a near-certain hit.",
+    "benefits": [
+      "Increase your Dexterity, Intelligence, Wisdom, or Charisma score by 1.",
+      "When you have advantage on an attack roll, you can reroll one of the dice once (effectively 3d20 take highest)."
+    ]
+  },
+  {
+    "id": "feat_bountiful_luck",
+    "name": "Bountiful Luck",
+    "category": "Racial (XGE)",
+    "source": "XGE",
+    "prerequisite": "Halfling",
+    "summary": "As a reaction, let an ally within 30 ft. reroll a natural 1.",
+    "description": "Your incredible fortune protects not only you, but the entire party.",
+    "benefits": [
+      "When an ally within 30 feet rolls a 1 on a d20, use your reaction to let them reroll the die."
+    ]
+  },
+  {
+    "id": "feat_tandem_tactician",
+    "name": "Tandem Tactician (UA)",
+    "category": "Unearthed Arcana",
+    "source": "UA",
+    "prerequisite": "None",
+    "summary": "Bonus action Help out to 10 ft. farther for two allies at once.",
+    "description": "A playtest coordination feat for masters of team combat.",
+    "benefits": [
+      "You can use the Help action as a bonus action.",
+      "When helping in combat, the range increases by 10 feet and you can target two allies."
+    ]
+  },
+  {
+    "id": "feat_practiced_expert",
+    "name": "Practiced Expert (UA)",
+    "category": "Unearthed Arcana",
+    "source": "UA",
+    "prerequisite": "None",
+    "summary": "+1 ability score, 1 skill/tool proficiency, and expertise in one skill.",
+    "description": "An early Unearthed Arcana version of the Skill Expert feat.",
+    "benefits": [
+      "Increase any ability score by 1.",
+      "Gain proficiency with one skill or tool of your choice.",
+      "Gain expertise in one skill you are proficient in."
+    ]
+  },
+  {
+    "id": "feat_blood_channeler",
+    "name": "Blood Channeler (HB)",
+    "category": "Homebrew",
+    "source": "Homebrew",
+    "prerequisite": "None",
+    "summary": "Once per short rest, boost spell damage by +1d6 at the cost of 1d4 HP.",
+    "description": "A forbidden technique weaving the caster's own living blood into the spell formula.",
+    "benefits": [
+      "Once per short rest, lose 1d4 hit points to add +1d6 damage to a spell.",
+      "If an enemy dies from that spell, gain 1d4 temporary hit points."
+    ]
+  },
+  {
+    "id": "feat_shield_breaker",
+    "name": "Shield Breaker (HB)",
+    "category": "Homebrew",
+    "source": "Homebrew",
+    "prerequisite": "Strength 13",
+    "summary": "Reduce AC bonus from shields and natural armor on critical hits.",
+    "description": "Crushing heavy strikes leave dents and chips in any defense.",
+    "benefits": [
+      "Increase your Strength score by 1.",
+      "After a critical hit, the target takes -2 to AC until the end of your next turn (no lower than base AC without a shield)."
+    ]
+  },
+  {
+    "id": "feat_actor",
+    "name": "Actor",
+    "category": "Social",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "+1 Cha, advantage on Deception/Performance when disguised, and voice mimicry.",
+    "description": "Skilled at mimicry and dramatics, you effortlessly pass yourself off as someone else.",
+    "benefits": [
+      "Increase your Charisma score by 1 (max. 20).",
+      "Advantage on Charisma (Deception and Performance) checks when trying to pass yourself off as a different person.",
+      "Mimic the speech and sounds of a creature heard for at least 1 minute (contested by Wisdom [Insight])."
+    ]
+  },
+  {
+    "id": "feat_athlete",
+    "name": "Athlete",
+    "category": "Combat",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "+1 Str/Dex, fast standing from prone, easy climbing, and 5-ft. running jump.",
+    "description": "Grueling physical conditioning has turned your body into a model of agility and stamina.",
+    "benefits": [
+      "Increase your Strength or Dexterity score by 1 (max. 20).",
+      "Standing up from prone uses only 5 feet of movement.",
+      "Climbing doesn't cost you extra movement.",
+      "You can make a running long or high jump after moving only 5 feet."
+    ]
+  },
+  {
+    "id": "feat_charger",
+    "name": "Charger",
+    "category": "Combat",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "Bonus attack (+5 damage) or 10-ft. shove after using Dash.",
+    "description": "You channel sheer momentum into a battering-ram blow that scatters enemy ranks.",
+    "benefits": [
+      "When you use your action to Dash, you can use a bonus action to make one melee weapon attack or shove a creature.",
+      "If you moved at least 10 ft. in a straight line immediately before: gain +5 to the attack's damage OR push the target 10 ft. on a shove."
+    ]
+  },
+  {
+    "id": "feat_dungeon_delver",
+    "name": "Dungeon Delver",
+    "category": "Exploration",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "Spot secret doors, gain resistance to traps, and search at normal pace.",
+    "description": "You instinctively sense false flagstones, hidden corridor drafts, and deadly trigger mechanisms.",
+    "benefits": [
+      "Advantage on Perception and Investigation checks made to detect secret doors.",
+      "Advantage on saving throws against traps, and resistance to damage dealt by traps.",
+      "You can search for traps while traveling at a normal pace."
+    ]
+  },
+  {
+    "id": "feat_durable",
+    "name": "Durable",
+    "category": "Defense",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "+1 Con and higher minimum healing when spending Hit Dice.",
+    "description": "Your body knits wounds astonishingly fast even during a brief rest.",
+    "benefits": [
+      "Increase your Constitution score by 1 (max. 20).",
+      "When you roll a Hit Die to regain hit points, the minimum you regain equals twice your Constitution modifier (minimum 2)."
+    ]
+  },
+  {
+    "id": "feat_elemental_adept",
+    "name": "Elemental Adept",
+    "category": "Magic",
+    "source": "PHB",
+    "prerequisite": "The ability to cast at least one spell",
+    "summary": "Ignore resistance to chosen element and treat 1s on damage dice as 2s.",
+    "description": "You have perfected one destructive element, burning straight through monsters' innate defenses.",
+    "benefits": [
+      "Choose one damage type: acid, cold, fire, lightning, or thunder.",
+      "Spells you cast ignore resistance to damage of the chosen type.",
+      "When rolling damage for a spell of that type, treat any 1 on a damage die as a 2."
+    ]
+  },
+  {
+    "id": "feat_grappler",
+    "name": "Grappler",
+    "category": "Combat",
+    "source": "PHB",
+    "prerequisite": "Strength 13+",
+    "summary": "Advantage against grappled foes and ability to pin them.",
+    "description": "You are trained in locks, chokeholds, and pinning far larger opponents in an iron grip.",
+    "benefits": [
+      "You have advantage on attack rolls against a creature you are grappling.",
+      "Use your action to pin a grappled creature; on success, both you and the creature are restrained until the grapple ends."
+    ]
+  },
+  {
+    "id": "feat_healer",
+    "name": "Healer",
+    "category": "Support",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "Potent healing with a Healer's Kit (1d6+4+target's max HD).",
+    "description": "Your practiced hands and herbal lore work wonders without a single drop of magic.",
+    "benefits": [
+      "When you stabilize a creature with a healer's kit, it also regains 1 hit point.",
+      "As an action, spend one use of a healer's kit to restore 1d6 + 4 + the creature's maximum Hit Dice in HP (once per short/long rest per target)."
+    ]
+  },
+  {
+    "id": "feat_heavily_armored",
+    "name": "Heavily Armored",
+    "category": "Combat",
+    "source": "PHB",
+    "prerequisite": "Proficiency with medium armor",
+    "summary": "+1 Strength and proficiency with heavy armor.",
+    "description": "You have trained your body to move freely inside heavy suits of plate.",
+    "benefits": [
+      "Increase your Strength score by 1 (max. 20).",
+      "You gain proficiency with heavy armor."
+    ]
+  },
+  {
+    "id": "feat_heavy_armor_master",
+    "name": "Heavy Armor Master",
+    "category": "Defense",
+    "source": "PHB",
+    "prerequisite": "Proficiency with heavy armor",
+    "summary": "+1 Str and -3 to nonmagical bludgeoning/piercing/slashing damage.",
+    "description": "Plate armor feels like a second skin, glancing off ordinary strikes and arrows.",
+    "benefits": [
+      "Increase your Strength score by 1 (max. 20).",
+      "While wearing heavy armor, nonmagical bludgeoning, piercing, and slashing damage you take is reduced by 3."
+    ]
+  },
+  {
+    "id": "feat_keen_mind",
+    "name": "Keen Mind",
+    "category": "Mental",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "+1 Int, inner compass, time sense, and photographic recall.",
+    "description": "Your mind operates like a spotless library where not a single detail is misplaced.",
+    "benefits": [
+      "Increase your Intelligence score by 1 (max. 20).",
+      "You always know which way is north and the number of hours left before the next sunrise or sunset.",
+      "You can accurately recall anything you have seen or heard within the past month."
+    ]
+  },
+  {
+    "id": "feat_lightly_armored",
+    "name": "Lightly Armored",
+    "category": "Combat",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "+1 Str/Dex and proficiency with light armor.",
+    "description": "You have trained to wear leather and studded armor without sacrificing mobility.",
+    "benefits": [
+      "Increase your Strength or Dexterity score by 1 (max. 20).",
+      "You gain proficiency with light armor."
+    ]
+  },
+  {
+    "id": "feat_linguist",
+    "name": "Linguist",
+    "category": "Social",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "+1 Int, 3 new languages, and the art of creating written ciphers.",
+    "description": "Foreign tongues, ancient runes, and secret diplomatic codes come easily to you.",
+    "benefits": [
+      "Increase your Intelligence score by 1 (max. 20).",
+      "You learn three languages of your choice.",
+      "You can create written ciphers (decipher DC = your Intelligence score + proficiency bonus)."
+    ]
+  },
+  {
+    "id": "feat_martial_adept",
+    "name": "Martial Adept",
+    "category": "Combat",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "2 Battle Master maneuvers and one d6 superiority die.",
+    "description": "You have mastered refinements of fencing and tactical combat.",
+    "benefits": [
+      "Learn two maneuvers from the Battle Master archetype (DC = 8 + PB + Str/Dex mod).",
+      "Gain one d6 superiority die (regained after a short or long rest)."
+    ]
+  },
+  {
+    "id": "feat_medium_armor_master",
+    "name": "Medium Armor Master",
+    "category": "Defense",
+    "source": "PHB",
+    "prerequisite": "Proficiency with medium armor",
+    "summary": "No Stealth disadvantage and Dex bonus up to +3 in medium armor.",
+    "description": "You fit the straps and plates of breastplates and half plate seamlessly, moving in silence.",
+    "benefits": [
+      "Wearing medium armor doesn't impose disadvantage on your Dexterity (Stealth) checks.",
+      "The maximum Dexterity bonus to AC in medium armor increases from +2 to +3."
+    ]
+  },
+  {
+    "id": "feat_moderately_armored",
+    "name": "Moderately Armored",
+    "category": "Combat",
+    "source": "PHB",
+    "prerequisite": "Proficiency with light armor",
+    "summary": "+1 Str/Dex, proficiency with medium armor and shields.",
+    "description": "You learn to make effective use of breastplates, chain shirts, and combat shields.",
+    "benefits": [
+      "Increase your Strength or Dexterity score by 1 (max. 20).",
+      "You gain proficiency with medium armor and shields."
+    ]
+  },
+  {
+    "id": "feat_mounted_combatant",
+    "name": "Mounted Combatant",
+    "category": "Combat",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "Advantage on mounted melee vs smaller foes, redirect attacks, and Evasion for mount.",
+    "description": "In the saddle, you and your steed move as a single whirlwind of steel and hooves.",
+    "benefits": [
+      "Advantage on melee attack rolls against unmounted creatures smaller than your mount.",
+      "You can force an attack targeted at your mount to target you instead.",
+      "Your mount gains Evasion against effects allowing a Dexterity saving throw for half damage."
+    ]
+  },
+  {
+    "id": "feat_ritual_caster",
+    "name": "Ritual Caster",
+    "category": "Magic",
+    "source": "PHB",
+    "prerequisite": "Intelligence or Wisdom 13+",
+    "summary": "Ritual book with 2 spells and ability to transcribe new ones.",
+    "description": "You keep a personal grimoire of rites and cast lengthy rituals from a chosen class.",
+    "benefits": [
+      "Choose a class (Bard, Cleric, Druid, Sorcerer, Warlock, or Wizard).",
+      "Acquire a ritual book containing two 1st-level spells with the ritual tag.",
+      "Transcribe new ritual spells up to half your level (cost: 50 gp and 2 hours per spell level)."
+    ]
+  },
+  {
+    "id": "feat_savage_attacker",
+    "name": "Savage Attacker",
+    "category": "Combat",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "Once per turn reroll melee weapon damage dice and take either total.",
+    "description": "You pour blind fury into every blow, seeking the cruelest possible wound.",
+    "benefits": [
+      "Once per turn when you roll damage for a melee weapon attack, you can reroll the weapon's damage dice and use either total."
+    ]
+  },
+  {
+    "id": "feat_skilled",
+    "name": "Skilled",
+    "category": "General",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "Proficiency in any combination of three skills or tools.",
+    "description": "Exceptionally versatile, you pick up new crafts and disciplines with ease.",
+    "benefits": [
+      "You gain proficiency in any combination of three skills or tools of your choice."
+    ]
+  },
+  {
+    "id": "feat_skulker",
+    "name": "Skulker",
+    "category": "Stealth",
+    "source": "PHB",
+    "prerequisite": "Dexterity 13+",
+    "summary": "Hide in dim light, stay hidden on missed shots, and see clearly in twilight.",
+    "description": "You melt into the shadows and loose careful shots without betraying your position.",
+    "benefits": [
+      "You can try to hide when you are lightly obscured.",
+      "Missing a ranged weapon attack while hidden doesn't reveal your position.",
+      "Dim light doesn't impose disadvantage on your Wisdom (Perception) checks relying on sight."
+    ]
+  },
+  {
+    "id": "feat_tavern_brawler",
+    "name": "Tavern Brawler",
+    "category": "Combat",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "+1 Str/Con, 1d4 unarmed strikes, improvised weapons, and bonus grapple.",
+    "description": "A mug, stool, fist, or bottle becomes a terrifying weapon in your hands.",
+    "benefits": [
+      "Increase your Strength or Constitution score by 1 (max. 20).",
+      "You are proficient with improvised weapons.",
+      "Your unarmed strikes deal 1d4 bludgeoning damage.",
+      "When you hit with an unarmed strike or improvised weapon, you can attempt to grapple as a bonus action."
+    ]
+  },
+  {
+    "id": "feat_weapon_master",
+    "name": "Weapon Master",
+    "category": "Combat",
+    "source": "PHB",
+    "prerequisite": "None",
+    "summary": "+1 Str/Dex and proficiency with four weapons of your choice.",
+    "description": "You have trained extensively with several rare or heavy martial weapons.",
+    "benefits": [
+      "Increase your Strength or Dexterity score by 1 (max. 20).",
+      "You gain proficiency with four simple or martial weapons of your choice."
+    ]
+  },
+  {
+    "id": "feat_dragon_fear",
+    "name": "Dragon Fear",
+    "category": "Racial",
+    "source": "XGtE",
+    "prerequisite": "Dragonborn",
+    "summary": "+1 Str/Con/Cha; trade breath weapon for a 30-ft. fear roar.",
+    "description": "Your draconic presence freezes even hardened warriors with primal terror.",
+    "benefits": [
+      "Increase your Strength, Constitution, or Charisma score by 1 (max. 20).",
+      "Instead of exhaling destructive energy, roar: enemies within 30 ft. must pass a Wisdom save (DC = 8 + PB + Cha mod) or be frightened for 1 minute."
+    ]
+  },
+  {
+    "id": "feat_dragon_hide",
+    "name": "Dragon Hide",
+    "category": "Racial",
+    "source": "XGtE",
+    "prerequisite": "Dragonborn",
+    "summary": "+1 Str/Con/Cha, natural AC 13+Dex, and retractable 1d4 claws.",
+    "description": "Your scales harden like steel while razor-sharp draconic claws sprout from your fingers.",
+    "benefits": [
+      "Increase your Strength, Constitution, or Charisma score by 1 (max. 20).",
+      "While unarmored, your AC equals 13 + your Dexterity modifier.",
+      "Your retractable claws are natural weapons dealing 1d4 + Str slashing damage."
+    ]
+  },
+  {
+    "id": "feat_drow_high_magic",
+    "name": "Drow High Magic",
+    "category": "Racial",
+    "source": "XGtE",
+    "prerequisite": "Elf (drow)",
+    "summary": "At-will Detect Magic, plus Levitate and Dispel Magic 1/long rest.",
+    "description": "The ancient magic of the noble houses of the Underdark awakens within you.",
+    "benefits": [
+      "You can cast Detect Magic at will without expending a spell slot.",
+      "You can cast Levitate and Dispel Magic once each per long rest."
+    ]
+  },
+  {
+    "id": "feat_dwarven_fortitude",
+    "name": "Dwarven Fortitude",
+    "category": "Racial",
+    "source": "XGtE",
+    "prerequisite": "Dwarf",
+    "summary": "+1 Con and spend a Hit Die to heal when taking Dodge.",
+    "description": "Even braced behind a shield on full defense, you catch your breath and grit your teeth.",
+    "benefits": [
+      "Increase your Constitution score by 1 (max. 20).",
+      "Whenever you take the Dodge action in combat, you can spend one Hit Die to heal yourself."
+    ]
+  },
+  {
+    "id": "feat_fade_away",
+    "name": "Fade Away",
+    "category": "Racial",
+    "source": "XGtE",
+    "prerequisite": "Gnome",
+    "summary": "+1 Dex/Int and turn invisible as a reaction upon taking damage.",
+    "description": "Your innate knack for illusions triggers instinctively, whisking you out of harm's way.",
+    "benefits": [
+      "Increase your Dexterity or Intelligence score by 1 (max. 20).",
+      "Immediately after taking damage, use your reaction to become invisible until the end of your next turn (or until you attack/cast); once per short/long rest."
+    ]
+  },
+  {
+    "id": "feat_fey_teleportation",
+    "name": "Fey Teleportation",
+    "category": "Racial",
+    "source": "XGtE",
+    "prerequisite": "High elf",
+    "summary": "+1 Int/Cha, Sylvan language, and Misty Step once per short rest.",
+    "description": "The ability to step briefly across the veil of the Feywild reawakens in your blood.",
+    "benefits": [
+      "Increase your Intelligence or Charisma score by 1 (max. 20).",
+      "You learn to speak, read, and write Sylvan.",
+      "You learn Misty Step and can cast it once per short or long rest."
+    ]
+  },
+  {
+    "id": "feat_flames_of_phlegethos",
+    "name": "Flames of Phlegethos",
+    "category": "Racial",
+    "source": "XGtE",
+    "prerequisite": "Tiefling",
+    "summary": "+1 Int/Cha, reroll 1s on fire spells, and shroud yourself in flames.",
+    "description": "Your fire spells burn with the infernal heat of the fourth layer.",
+    "benefits": [
+      "Increase your Intelligence or Charisma score by 1 (max. 20).",
+      "Reroll any 1 you roll on a damage die for a spell dealing fire damage.",
+      "After casting a fire spell, wreathe yourself in flame until the end of your next turn: melee attackers within 5 ft. take 1d4 fire damage."
+    ]
+  },
+  {
+    "id": "feat_infernal_constitution",
+    "name": "Infernal Constitution",
+    "category": "Racial",
+    "source": "XGtE",
+    "prerequisite": "Tiefling",
+    "summary": "+1 Con, resistance to cold and poison, advantage vs poisoned.",
+    "description": "The blood of the Nine Hells leaves you nearly immune to frost and venom.",
+    "benefits": [
+      "Increase your Constitution score by 1 (max. 20).",
+      "You have resistance to cold and poison damage.",
+      "You have advantage on saving throws against being poisoned."
+    ]
+  },
+  {
+    "id": "feat_orcish_fury",
+    "name": "Orcish Fury",
+    "category": "Racial",
+    "source": "XGtE",
+    "prerequisite": "Half-orc",
+    "summary": "+1 Str/Con, extra weapon damage die, and reaction strike with Relentless Endurance.",
+    "description": "Your blood boils with fury in the moment when others would collapse unconscious.",
+    "benefits": [
+      "Increase your Strength or Constitution score by 1 (max. 20).",
+      "Once per short or long rest, roll an extra weapon damage die when hitting with a simple or martial weapon.",
+      "Immediately after using Relentless Endurance, use your reaction to make one weapon attack."
+    ]
+  },
+  {
+    "id": "feat_prodigy",
+    "name": "Prodigy",
+    "category": "Racial",
+    "source": "XGtE",
+    "prerequisite": "Human, half-elf, or half-orc",
+    "summary": "+1 skill, +1 tool, +1 language, and Expertise (double PB) in 1 skill.",
+    "description": "Your innate adaptability and talent let you shine brilliantly in a chosen craft.",
+    "benefits": [
+      "Gain proficiency with one skill, one tool, and fluency in one language.",
+      "Choose one skill you are proficient in and gain expertise (double proficiency bonus)."
+    ]
+  },
+  {
+    "id": "feat_second_chance",
+    "name": "Second Chance",
+    "category": "Racial",
+    "source": "XGtE",
+    "prerequisite": "Halfling",
+    "summary": "+1 Dex/Con/Cha and force an attacker to reroll a hit against you.",
+    "description": "Your legendary luck deflects lethal blades at the very last fraction of a second.",
+    "benefits": [
+      "Increase your Dexterity, Constitution, or Charisma score by 1 (max. 20).",
+      "Use your reaction to force a creature that hits you with an attack to reroll it (once per initiative/short rest)."
+    ]
+  },
+  {
+    "id": "feat_squat_nimbleness",
+    "name": "Squat Nimbleness",
+    "category": "Racial",
+    "source": "XGtE",
+    "prerequisite": "Dwarf or a Small race",
+    "summary": "+1 Str/Dex, +5 ft. speed, Acrobatics/Athletics, and escape grapples.",
+    "description": "Your compact stature becomes a real advantage in tight close-quarters scrambles.",
+    "benefits": [
+      "Increase your Strength or Dexterity score by 1 (max. 20).",
+      "Your walking speed increases by 5 feet.",
+      "Gain proficiency in Acrobatics or Athletics, and advantage on checks made to escape a grapple."
+    ]
+  },
+  {
+    "id": "feat_wood_elf_magic",
+    "name": "Wood Elf Magic",
+    "category": "Racial",
+    "source": "XGtE",
+    "prerequisite": "Wood elf",
+    "summary": "Druid cantrip, Longstrider, and Pass without Trace.",
+    "description": "You hear the whisper of roots and slip through dense thickets without snapping a twig.",
+    "benefits": [
+      "You learn one druid cantrip of your choice.",
+      "You learn Longstrider and Pass without Trace, casting each once per long rest."
+    ]
+  },
+  {
+    "id": "feat_artificer_initiate",
+    "name": "Artificer Initiate",
+    "category": "Magic",
+    "source": "TCoE",
+    "prerequisite": "None",
+    "summary": "Artificer cantrip, 1st-level spell, and artisan's tool proficiency.",
+    "description": "You have learned to fuse clockwork gears, alchemy, and arcane formulas into one craft.",
+    "benefits": [
+      "Learn one artificer cantrip and one 1st-level artificer spell (1/long rest for free).",
+      "Gain proficiency with one type of artisan's tools (usable as a spellcasting focus)."
+    ]
+  },
+  {
+    "id": "feat_chef",
+    "name": "Chef",
+    "category": "Support",
+    "source": "TCoE",
+    "prerequisite": "None",
+    "summary": "+1 Con/Wis, hearty rest meals, and travel treats granting temporary HP.",
+    "description": "A hot supper and spiced broth raise party morale better than any general's speech.",
+    "benefits": [
+      "Increase your Constitution or Wisdom score by 1 (max. 20).",
+      "You gain proficiency with cook's utensils.",
+      "On a short rest, allies regain +1d8 HP when spending Hit Dice; on a long rest, bake treats (equal to PB) granting temp HP equal to PB as a bonus action."
+    ]
+  },
+  {
+    "id": "feat_fighting_initiate",
+    "name": "Fighting Initiate",
+    "category": "Combat",
+    "source": "TCoE",
+    "prerequisite": "Proficiency with a martial weapon",
+    "summary": "Choose any Fighting Style option available to the fighter class.",
+    "description": "Rigorous drilling has taught you one of the classic disciplines of armed combat.",
+    "benefits": [
+      "You learn one Fighting Style option (Defense, Dueling, Archery, Blind Fighting, Protection, Two-Weapon Fighting, etc.).",
+      "You can swap the style whenever you gain an Ability Score Improvement."
+    ]
+  },
+  {
+    "id": "feat_gunner",
+    "name": "Gunner",
+    "category": "Combat",
+    "source": "TCoE",
+    "prerequisite": "None",
+    "summary": "+1 Dex, firearm proficiency, ignore loading, and no close-range disadvantage.",
+    "description": "Black powder and lead are your sharpest arguments even inside a cramped tavern.",
+    "benefits": [
+      "Increase your Dexterity score by 1 (max. 20).",
+      "Gain proficiency with firearms and ignore the loading property of firearms.",
+      "Being within 5 feet of a hostile creature doesn't impose disadvantage on your ranged attack rolls."
+    ]
+  },
+  {
+    "id": "feat_poisoner",
+    "name": "Poisoner",
+    "category": "Combat",
+    "source": "TCoE",
+    "prerequisite": "None",
+    "summary": "Ignore poison resistance, brew potent venoms, and coat blades as a bonus action.",
+    "description": "You know exactly which drops to smear on steel to bring down even a giant.",
+    "benefits": [
+      "Damage rolls you make ignore resistance to poison damage.",
+      "You can apply poison to a weapon or ammunition as a bonus action.",
+      "Proficiency with the poisoner's kit and brewing potent doses (2d8 poison damage and poisoned, DC 14 Con)."
+    ]
+  },
+  {
+    "id": "feat_skill_expert",
+    "name": "Skill Expert",
+    "category": "General",
+    "source": "TCoE",
+    "prerequisite": "None",
+    "summary": "+1 any ability score, +1 skill proficiency, and Expertise (x2 PB).",
+    "description": "You refine one of your talents to the level of a true virtuoso.",
+    "benefits": [
+      "Increase one ability score of your choice by 1 (max. 20).",
+      "You gain proficiency in one skill of your choice.",
+      "Choose one skill you are proficient in and gain expertise (double proficiency bonus)."
+    ]
+  },
+  {
+    "id": "feat_gift_gem_dragon",
+    "name": "Gift of the Gem Dragon",
+    "category": "Draconic",
+    "source": "FTD",
+    "prerequisite": "None",
+    "summary": "+1 Int/Wis/Cha and telekinetic reprisal (2d8 force + push) as a reaction.",
+    "description": "A spark of crystalline dragons defends you with a telekinetic shockwave.",
+    "benefits": [
+      "Increase your Intelligence, Wisdom, or Charisma score by 1 (max. 20).",
+      "As a reaction upon taking damage within 10 ft., deal 2d8 force damage and push the attacker 10 ft. (DC = 8 + PB + mod; uses = PB/long rest)."
+    ]
+  },
+  {
+    "id": "feat_strike_of_giants",
+    "name": "Strike of the Giants",
+    "category": "Combat",
+    "source": "BGG",
+    "prerequisite": "Martial weapon proficiency or Barbarian",
+    "summary": "Empower weapon strikes with giant elemental runes (fire, frost, storm, cloud, hill, stone).",
+    "description": "Every swing of your weapon carries the weight of the ancient giant Ordning.",
+    "benefits": [
+      "Choose a giant lineage (Cloud, Fire, Frost, Hill, Stone, or Storm).",
+      "Once per turn on a hit, deal bonus damage (1d4–1d10) and a unique control effect (invisibility, prone, push, slow, etc.).",
+      "Number of uses equals your proficiency bonus per long rest."
+    ]
+  },
+  {
+    "id": "feat_ember_of_fire_giant",
+    "name": "Ember of the Fire Giant",
+    "category": "Combat",
+    "source": "BGG",
+    "prerequisite": "4th+ level, Strike of the Giants (Fire)",
+    "summary": "+1 Str/Con/Wis, fire resistance, and blinding burst of cinders.",
+    "description": "The heat of ancient Muspelheim forges burns right inside your veins.",
+    "benefits": [
+      "Increase your Strength, Constitution, or Wisdom score by 1 (max. 20).",
+      "You have resistance to fire damage.",
+      "Replace one attack with a burst of searing embers (15-ft. radius, 1d8 + PB fire damage and blinded)."
+    ]
+  },
+  {
+    "id": "feat_fury_of_frost_giant",
+    "name": "Fury of the Frost Giant",
+    "category": "Combat",
+    "source": "BGG",
+    "prerequisite": "4th+ level, Strike of the Giants (Frost)",
+    "summary": "+1 Str/Con/Wis, cold resistance, and freezing reaction.",
+    "description": "The chill of eternal glaciers freezes anyone who dares strike you.",
+    "benefits": [
+      "Increase your Strength, Constitution, or Wisdom score by 1 (max. 20).",
+      "You have resistance to cold damage.",
+      "As a reaction when taking damage, deal 1d6 + PB cold damage to the attacker and reduce its speed to 0."
+    ]
+  },
+  {
+    "id": "feat_guile_of_cloud_giant",
+    "name": "Guile of the Cloud Giant",
+    "category": "Combat",
+    "source": "BGG",
+    "prerequisite": "4th+ level, Strike of the Giants (Cloud)",
+    "summary": "+1 Str/Con/Cha and misty deflection with teleportation.",
+    "description": "You dissolve into a silvery cloud at the exact instant an enemy blow lands.",
+    "benefits": [
+      "Increase your Strength, Constitution, or Charisma score by 1 (max. 20).",
+      "As a reaction when taking damage, gain resistance to it and teleport up to 30 ft. (uses = PB/long rest)."
+    ]
+  },
+  {
+    "id": "feat_keenness_of_stone_giant",
+    "name": "Keenness of the Stone Giant",
+    "category": "Combat",
+    "source": "BGG",
+    "prerequisite": "4th+ level, Strike of the Giants (Stone)",
+    "summary": "+1 Str/Con/Wis, 60-ft. darkvision, and bonus action boulder throw.",
+    "description": "Earth and stone settle into your palm willingly as deadly projectiles.",
+    "benefits": [
+      "Increase your Strength, Constitution, or Wisdom score by 1 (max. 20).",
+      "You gain darkvision out to a range of 60 feet.",
+      "As a bonus action, hurl a stone (1d10 force damage and knock prone)."
+    ]
+  },
+  {
+    "id": "feat_soul_of_storm_giant",
+    "name": "Soul of the Storm Giant",
+    "category": "Combat",
+    "source": "BGG",
+    "prerequisite": "4th+ level, Strike of the Giants (Storm)",
+    "summary": "+1 Str/Wis/Cha, lightning/thunder resistance, and storm aura.",
+    "description": "The skies answer with rolling thunder whenever you raise your blade.",
+    "benefits": [
+      "Increase your Strength, Wisdom, or Charisma score by 1 (max. 20).",
+      "You have resistance to lightning and thunder damage.",
+      "As a bonus action, conjure a 10-ft. storm aura granting disadvantage to attacks against you and slowing foes."
+    ]
+  },
+  {
+    "id": "feat_vigor_of_hill_giant",
+    "name": "Vigor of the Hill Giant",
+    "category": "Defense",
+    "source": "BGG",
+    "prerequisite": "4th+ level, Strike of the Giants (Hill)",
+    "summary": "+1 Str/Con/Wis, knock-prone immunity reaction, and doubled meal healing.",
+    "description": "You are nearly impossible to dislodge, standing firm like an ancient granite cliff.",
+    "benefits": [
+      "Increase your Strength, Constitution, or Wisdom score by 1 (max. 20).",
+      "As a reaction, cancel any effect trying to knock you prone or move you against your will.",
+      "Hit Dice spent right after eating restore twice as many hit points."
+    ]
+  },
+  {
+    "id": "feat_rune_shaper",
+    "name": "Rune Shaper",
+    "category": "Magic",
+    "source": "BGG",
+    "prerequisite": "Spellcasting feature or Rune Carver background",
+    "summary": "Comprehend Languages and inscribe daily rune spells.",
+    "description": "You etch ancient giant sigils onto your gear, awakening their magic at dawn.",
+    "benefits": [
+      "You always know the Comprehend Languages spell.",
+      "After a long rest, inscribe runes (half PB, min. 1) from a 1st-level list (Chromatic Orb, Entangle, Shield, Healing Word, etc.) and cast them without a slot."
+    ]
+  },
+  {
+    "id": "feat_strixhaven_initiate",
+    "name": "Strixhaven Initiate",
+    "category": "Magic",
+    "source": "SCC",
+    "prerequisite": "None",
+    "summary": "2 cantrips and 1 first-level spell from a chosen magical college.",
+    "description": "Training at the great magical academy grants you the distinct spark of one of five colleges.",
+    "benefits": [
+      "Choose a college (Lorehold, Prismari, Quandrix, Silverquill, or Witherbloom).",
+      "Learn 2 cantrips and 1 first-level spell from that college (cast once per long rest without a slot)."
+    ]
+  },
+  {
+    "id": "feat_strixhaven_mascot",
+    "name": "Strixhaven Mascot",
+    "category": "Magic",
+    "source": "SCC",
+    "prerequisite": "4th+ level, Strixhaven Initiate",
+    "summary": "Unique magical college familiar you can swap places with.",
+    "description": "A living mascot of the academy becomes your loyal arcane companion.",
+    "benefits": [
+      "You learn Find Familiar and can summon your college's unique mascot.",
+      "Once per long rest, teleport up to 60 ft. to swap places with it."
+    ]
+  },
+  {
+    "id": "feat_squire_of_solamnia",
+    "name": "Squire of Solamnia",
+    "category": "Combat",
+    "source": "DSotDQ",
+    "prerequisite": "Dragonlance campaign or DM approval",
+    "summary": "5-ft. mounting and Precise Strike (+1d8 damage and advantage).",
+    "description": "You uphold the chivalric code of honor of the Knights of Solamnia.",
+    "benefits": [
+      "Mounting or dismounting a steed costs only 5 feet of movement.",
+      "Precise Strike: gain advantage on a weapon attack roll and deal +1d8 damage on a hit (uses = PB/long rest)."
+    ]
+  },
+  {
+    "id": "feat_knight_of_crown",
+    "name": "Knight of the Crown",
+    "category": "Combat",
+    "source": "DSotDQ",
+    "prerequisite": "4th+ level, Squire of Solamnia",
+    "summary": "+1 Str/Dex/Con and bonus action Commanding Rally ally strike.",
+    "description": "Your voice rallies companions into an unbreakable formation.",
+    "benefits": [
+      "Increase your Strength, Dexterity, or Constitution score by 1 (max. 20).",
+      "As a bonus action, command an ally within 30 ft. to immediately make a weapon attack (+1d8 damage on a hit; uses = PB/long rest)."
+    ]
+  },
+  {
+    "id": "feat_knight_of_rose",
+    "name": "Knight of the Rose",
+    "category": "Support",
+    "source": "DSotDQ",
+    "prerequisite": "4th+ level, Squire of Solamnia",
+    "summary": "+1 Con/Wis/Cha and Bolstering Rally temporary hit points.",
+    "description": "You inspire the party through an example of courage and mercy.",
+    "benefits": [
+      "Increase your Constitution, Wisdom, or Charisma score by 1 (max. 20).",
+      "As a bonus action, grant yourself or an ally within 30 ft. temporary HP equal to 1d8 + PB + ability modifier (uses = PB/long rest)."
+    ]
+  },
+  {
+    "id": "feat_knight_of_sword",
+    "name": "Knight of the Sword",
+    "category": "Combat",
+    "source": "DSotDQ",
+    "prerequisite": "4th+ level, Squire of Solamnia",
+    "summary": "+1 Int/Wis/Cha, fear immunity backup, and Demoralizing Strike.",
+    "description": "Your blade breaks the will of foes with righteous resolve.",
+    "benefits": [
+      "Increase your Intelligence, Wisdom, or Charisma score by 1 (max. 20).",
+      "When you fail a saving throw against being frightened, succeed instead (once per short/long rest).",
+      "On a hit, force an enemy to make a Wisdom save or become frightened (uses = PB/long rest)."
+    ]
+  },
+  {
+    "id": "feat_mage_high_sorcery",
+    "name": "Mage of High Sorcery",
+    "category": "Magic",
+    "source": "DSotDQ",
+    "prerequisite": "Spellcasting feature",
+    "summary": "Blessing of the White, Red, or Black Moon and extra spells.",
+    "description": "The secretive orders of the Towers of High Sorcery unlock the magic of the three moons.",
+    "benefits": [
+      "Choose an order (White, Red, or Black Robes).",
+      "Gain a lunar magic bonus and two additional spells from your order's chosen schools."
+    ]
+  },
+  {
+    "id": "feat_scion_outer_planes",
+    "name": "Scion of the Outer Planes",
+    "category": "Planar",
+    "source": "SatO",
+    "prerequisite": "None",
+    "summary": "Resistance to a planar damage type and a matching cantrip.",
+    "description": "Your essence bears the mark of Law, Chaos, Good, Evil, or the Outlands.",
+    "benefits": [
+      "Choose an Outer Plane (Chaos, Evil, Good, Law, or the Outlands).",
+      "Gain resistance to the associated damage type and learn a matching cantrip."
+    ]
+  },
+  {
+    "id": "feat_agent_of_order",
+    "name": "Agent of Order",
+    "category": "Planar",
+    "source": "SatO",
+    "prerequisite": "4th+ level, Scion of the Outer Planes (Law)",
+    "summary": "+1 any ability score and Stasis Strike.",
+    "description": "You bind adversaries inside the invisible chains of Mechanus.",
+    "benefits": [
+      "Increase any ability score by 1 (max. 20).",
+      "On a hit, force the target to make a Wisdom save or be restrained and take +1d8 force damage (uses = PB/long rest)."
+    ]
+  },
+  {
+    "id": "feat_baleful_scion",
+    "name": "Baleful Scion",
+    "category": "Planar",
+    "source": "SatO",
+    "prerequisite": "4th+ level, Scion of the Outer Planes (Evil)",
+    "summary": "+1 any ability score and life drain (1d6+PB).",
+    "description": "Your attacks feed upon the suffering and vitality of fallen enemies.",
+    "benefits": [
+      "Increase any ability score by 1 (max. 20).",
+      "On a hit, deal an extra 1d6 + PB necrotic damage and regain the same amount of HP (uses = PB/long rest)."
+    ]
+  },
+  {
+    "id": "feat_cohort_of_chaos",
+    "name": "Cohort of Chaos",
+    "category": "Planar",
+    "source": "SatO",
+    "prerequisite": "4th+ level, Scion of the Outer Planes (Chaos)",
+    "summary": "+1 any ability score and bursts of chaotic magic on natural 1 or 20.",
+    "description": "Critical hits and fumbles around you spark with unpredictable Limbo fire.",
+    "benefits": [
+      "Increase any ability score by 1 (max. 20).",
+      "When rolling a 1 or 20 on a d20, trigger a random chaotic effect (teleport, flare, ward, or disorientation)."
+    ]
+  },
+  {
+    "id": "feat_righteous_heritor",
+    "name": "Righteous Heritor",
+    "category": "Planar",
+    "source": "SatO",
+    "prerequisite": "4th+ level, Scion of the Outer Planes (Good)",
+    "summary": "+1 any ability score and soothing/shielding reaction.",
+    "description": "The light of the Upper Planes guards your allies' minds from darkness.",
+    "benefits": [
+      "Increase any ability score by 1 (max. 20).",
+      "When an ally within 30 ft. makes a save against charm, fear, or necrotic damage, use your reaction to grant advantage or reduce damage."
+    ]
+  },
+  {
+    "id": "feat_planar_wanderer",
+    "name": "Planar Wanderer",
+    "category": "Planar",
+    "source": "SatO",
+    "prerequisite": "4th+ level, Scion of the Outer Planes",
+    "summary": "Detect and control portals, plus resistance to planar hazards.",
+    "description": "You feel right at home across the endless crossroads of the multiverse.",
+    "benefits": [
+      "You can sense the nearest planar portal within 1 mile.",
+      "Advantage on Investigation/Arcana checks made to study portals.",
+      "Use your reaction to dampen damage from planar anomalies and traps."
+    ]
+  },
+  {
+    "id": "feat_cartomancer",
+    "name": "Cartomancer",
+    "category": "Magic",
+    "source": "BMT",
+    "prerequisite": "4th+ level, Spellcasting feature",
+    "summary": "Prestidigitation card tricks and Hidden Ace (cast spell as bonus action).",
+    "description": "A deck of cards between your fingers becomes a deadly relic of fate.",
+    "benefits": [
+      "You learn the Prestidigitation cantrip.",
+      "After a long rest, imbue one class spell (of a slot level you have) into a card and cast it as a bonus action once per day."
+    ]
+  },
+  {
+    "id": "feat_lucky_ua",
+    "name": "Diplomat / Bookworm (UA)",
+    "category": "General",
+    "source": "Unearthed Arcana (UA)",
+    "prerequisite": "None",
+    "summary": "+1 Charisma, Persuasion, and charm a listener through conversation.",
+    "description": "Your silver tongue captivates even the sternest adversaries.",
+    "benefits": [
+      "Increase your Charisma score by 1 (max. 20).",
+      "Gain proficiency (or expertise) in Persuasion.",
+      "A one-minute conversation can charm a non-hostile humanoid on a Persuasion vs. Insight contest."
+    ]
+  },
+  {
+    "id": "feat_gourmand_ua",
+    "name": "Gourmand (UA)",
+    "category": "Support",
+    "source": "Unearthed Arcana (UA)",
+    "prerequisite": "None",
+    "summary": "+1 Con, cook's utensils, poison spotting, and hearty long rest.",
+    "description": "An experimental Unearthed Arcana precursor to the Chef feat.",
+    "benefits": [
+      "Increase your Constitution score by 1 (max. 20).",
+      "Detect poison in food or drink by sight and smell.",
+      "A long rest featuring your cooking restores extra Hit Dice and grants advantage against disease."
+    ]
+  },
+  {
+    "id": "feat_bountiful_luck_alt",
+    "name": "Blade Mastery (UA)",
+    "category": "Combat",
+    "source": "Unearthed Arcana (UA)",
+    "prerequisite": "None",
+    "summary": "+1 to blade attacks, +1 AC defensive stance, and advantage on opportunity attacks.",
+    "description": "Swords and scimitars become a natural extension of your arm.",
+    "benefits": [
+      "+1 bonus to attack rolls with shortswords, longswords, greatswords, scimitars, and rapiers.",
+      "As a bonus action, adopt a defensive parrying stance (+1 to AC).",
+      "Advantage on opportunity attacks made with those weapons."
+    ]
+  },
+  {
+    "id": "feat_spear_mastery_ua",
+    "name": "Spear Mastery (UA)",
+    "category": "Combat",
+    "source": "Unearthed Arcana (UA)",
+    "prerequisite": "None",
+    "summary": "+1 spear attack, d8/d10 damage, brace vs charge, and extended reach.",
+    "description": "In your hands, a humble spear becomes a consummate weapon of war.",
+    "benefits": [
+      "+1 bonus to attack rolls with a spear; damage increases to d8 (d10 two-handed).",
+      "As a bonus action, increase your reach with the spear by +5 feet.",
+      "Use your reaction to set the spear against a charging foe, dealing an extra damage die."
+    ]
+  },
+  {
+    "id": "feat_metamagic_ua",
+    "name": "Tainted Blood (HB)",
+    "category": "Magic",
+    "source": "Homebrew",
+    "prerequisite": "None",
+    "summary": "Spend your own hit points to boost a spell by +1d6 damage.",
+    "description": "A perilous forbidden art of paying for arcane power with your own blood.",
+    "benefits": [
+      "As a bonus action, lose 1d6 hit points (cannot be reduced by resistance).",
+      "Your next spell before end of turn deals +1d6 extra damage or gains +1 to its save DC (uses = PB/long rest)."
+    ]
+  }
+]

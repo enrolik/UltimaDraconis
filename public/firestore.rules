@@ -1,0 +1,180 @@
+rules_version = '2';
+
+// Строгие правила безопасности Firestore для ULTIMA DRACONIS.
+// Разверните в консоли Firebase -> Firestore Database -> Rules
+// (или через CLI: firebase deploy --only firestore:rules).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Личные данные пользователя: профиль, персонажи, личный бестиарий.
+    match /artifacts/{appId}/users/{userId}/{document=**} {
+      allow read, write: if isOwner(userId);
+    }
+
+    // Старый небезопасный реестр учётных записей полностью заблокирован.
+    match /artifacts/{appId}/public/data/manual_accounts/{accountId} {
+      allow read, write: if false;
+    }
+
+    // Комнаты VTT:
+    // - вход по коду (get) доступен авторизованным пользователям
+    // - список (list) ограничен комнатами, где пользователь — создатель или участник
+    // - создавать можно только от своего имени (hostId == auth.uid)
+    // - удалять может только создатель (hostId)
+    // - обновлять могут участники и входящие игроки, без права сменить hostId
+    match /artifacts/{appId}/public/data/vtt_rooms/{roomCode} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn() && (
+        resource.data.hostId == request.auth.uid ||
+        request.auth.uid in resource.data.memberIds
+      );
+      allow create: if isSignedIn()
+        && request.resource.data.hostId == request.auth.uid
+        && request.auth.uid in request.resource.data.memberIds;
+      allow update: if isSignedIn()
+        && request.resource.data.hostId == resource.data.hostId
+        && (
+          resource.data.hostId == request.auth.uid ||
+          request.auth.uid in resource.data.memberIds ||
+          request.auth.uid in request.resource.data.memberIds
+        );
+      allow delete: if isSignedIn() && resource.data.hostId == request.auth.uid;
+    }
+
+    // Миры Хроники: аналогичная изоляция по создателю и участникам.
+    match /artifacts/{appId}/public/data/lore_worlds/{worldCode} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn() && (
+        resource.data.hostId == request.auth.uid ||
+        request.auth.uid in resource.data.memberIds
+      );
+      allow create: if isSignedIn()
+        && request.resource.data.hostId == request.auth.uid
+        && request.auth.uid in request.resource.data.memberIds;
+      allow update: if isSignedIn()
+        && request.resource.data.hostId == resource.data.hostId
+        && (
+          resource.data.hostId == request.auth.uid ||
+          request.auth.uid in resource.data.memberIds ||
+          request.auth.uid in request.resource.data.memberIds
+        );
+      allow delete: if isSignedIn() && resource.data.hostId == request.auth.uid;
+    }
+
+    // Токены, логи бросков, записи Хроники и домашние правила мира:
+    // доступны только авторизованным пользователям (не анонимным).
+    match /artifacts/{appId}/public/data/{colName}/{docId} {
+      allow read, write: if isSignedIn() && (
+        colName.matches('^vtt_tokens_.+') ||
+        colName.matches('^vtt_logs_.+') ||
+        (colName.matches('^lore_.+') && !colName.matches('^lore_party_.+'))
+      );
+    }
+
+    // Снимки листов персонажей участников мира:
+    // чтение доступно авторизованным пользователям, запись/удаление — только владельцу листа.
+    match /artifacts/{appId}/public/data/{colName}/{docId} {
+      allow read: if isSignedIn() && colName.matches('^lore_party_.+');
+      allow create, update: if isSignedIn()
+        && colName.matches('^lore_party_.+')
+        && request.resource.data.ownerUid == request.auth.uid;
+      allow delete: if isSignedIn()
+        && colName.matches('^lore_party_.+')
+        && resource.data.ownerUid == request.auth.uid;
+    }
+
+    function isFeedbackAdmin() {
+      return isSignedIn()
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() == 'nazarzhuravel5@gmail.com';
+    }
+
+    // Обратная связь и доска отзывов (премодерация):
+    // - Новые ('new') видны только автору и администратору.
+    // - После смены статуса на 'in_progress' / 'done' / 'cancelled' видны всем авторизованным пользователям.
+    // - Отвечать, менять статус и удалять любые записи может только администратор.
+    // - Автор может отозвать (удалить) свою ещё не проверенную запись.
+    match /artifacts/{appId}/public/data/feedback_posts/{postId} {
+      allow get, list: if isSignedIn() && (
+        isFeedbackAdmin() ||
+        resource.data.authorUid == request.auth.uid ||
+        resource.data.status in ['in_progress', 'done', 'cancelled']
+      );
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasAll([
+          'authorUid', 'authorName', 'category', 'message', 'page',
+          'language', 'status', 'hasContact', 'adminReply',
+          'adminRepliedAt', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'authorUid', 'authorName', 'category', 'message', 'page',
+          'language', 'status', 'hasContact', 'adminReply',
+          'adminRepliedAt', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.authorName is string
+        && request.resource.data.authorName.size() >= 1
+        && request.resource.data.authorName.size() <= 80
+        && request.resource.data.category in ['idea', 'bug', 'translation', 'other']
+        && request.resource.data.message is string
+        && request.resource.data.message.size() >= 5
+        && request.resource.data.message.size() <= 1500
+        && request.resource.data.page is string
+        && request.resource.data.page.size() <= 60
+        && request.resource.data.language in ['ru', 'uk', 'en']
+        && request.resource.data.status == 'new'
+        && request.resource.data.hasContact is bool
+        && request.resource.data.adminReply == ''
+        && request.resource.data.adminRepliedAt == null
+        && request.resource.data.createdAt is number
+        && request.resource.data.updatedAt is number;
+      allow update: if isFeedbackAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'adminReply', 'adminRepliedAt', 'updatedAt'
+        ])
+        && request.resource.data.status in ['new', 'in_progress', 'done', 'cancelled']
+        && request.resource.data.adminReply is string
+        && request.resource.data.adminReply.size() <= 1500
+        && (request.resource.data.adminRepliedAt == null || request.resource.data.adminRepliedAt is number)
+        && request.resource.data.updatedAt is number;
+      allow delete: if isFeedbackAdmin() || (
+        isSignedIn()
+        && resource.data.authorUid == request.auth.uid
+        && resource.data.status == 'new'
+      );
+    }
+
+    // Приватные контакты к отзывам (строго изолированы от публичной доски):
+    // читать и удалять могут только автор и администратор; массовый список — только администратору.
+    match /artifacts/{appId}/public/data/feedback_private/{postId} {
+      allow get: if isFeedbackAdmin() || (
+        isSignedIn() && resource.data.authorUid == request.auth.uid
+      );
+      allow list: if isFeedbackAdmin();
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasAll(['authorUid', 'contact', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['authorUid', 'contact', 'createdAt'])
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.contact is string
+        && request.resource.data.contact.size() >= 1
+        && request.resource.data.contact.size() <= 160
+        && request.resource.data.createdAt is number;
+      allow update: if false;
+      allow delete: if isFeedbackAdmin() || (
+        isSignedIn() && resource.data.authorUid == request.auth.uid
+      );
+    }
+
+    // Всё остальное закрыто по умолчанию.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
