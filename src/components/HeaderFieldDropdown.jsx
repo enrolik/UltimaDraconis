@@ -24,7 +24,12 @@ export default function HeaderFieldDropdown({
   customPlaceholder = '',
   backLabel = '← К списку',
   doneLabel = 'Готово',
-  triggerClassName = ''
+  clearLabel = '',
+  onClear = null,
+  onOpenChange = null,
+  wrapperClassName = '',
+  triggerClassName = '',
+  triggerButtonClassName = ''
 }) {
   const [open, setOpen] = useState(false);
   const [customMode, setCustomMode] = useState(false);
@@ -107,18 +112,25 @@ export default function HeaderFieldDropdown({
   const hasValue = Boolean(value);
 
   return (
-    <div ref={triggerRef} className="relative">
+    <div ref={triggerRef} className={`relative ${wrapperClassName}`}>
       <button
         type="button"
         onClick={() => {
           setCustomMode(false);
           setQuery('');
-          setOpen((prev) => !prev);
+          setOpen((prev) => {
+            const next = !prev;
+            onOpenChange?.(next);
+            return next;
+          });
         }}
         aria-label={ariaLabel || placeholder}
         aria-expanded={open}
         title={title || (hasValue ? shownText : placeholder)}
-        className={`w-full px-2 py-1 rounded-lg bg-transparent hover:bg-slate-950/25 border-0 text-sm text-slate-100 drop-shadow focus:outline-none focus:bg-slate-950/25 transition-colors flex items-center justify-between gap-1 text-left cursor-pointer ${triggerClassName}`}
+        className={
+          triggerButtonClassName ||
+          `w-full px-2 py-1 rounded-lg bg-transparent hover:bg-slate-950/25 border-0 text-sm text-slate-100 drop-shadow focus:outline-none focus:bg-slate-950/25 transition-colors flex items-center justify-between gap-1 text-left cursor-pointer ${triggerClassName}`
+        }
       >
         <span className={`truncate ${hasValue ? '' : 'text-slate-100/85'}`}>
           {shownText}
@@ -228,6 +240,20 @@ export default function HeaderFieldDropdown({
                     })
                   )}
                 </div>
+
+                {onClear && hasValue && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClear();
+                      setOpen(false);
+                      setQuery('');
+                    }}
+                    className="shrink-0 w-full px-3 py-1.5 border-t border-slate-800/80 bg-slate-950/60 text-left text-[11px] text-rose-300/85 hover:bg-rose-500/12 cursor-pointer"
+                  >
+                    {clearLabel || 'Убрать'}
+                  </button>
+                )}
 
                 {onCustomChange && (
                   <button

@@ -324,7 +324,8 @@ export default function VttBattleTab({
     }
   });
   const [snapToGrid, setSnapToGrid] = useState(true);
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const tr = t;
   const [joinCodeOpen, setJoinCodeOpen] = useState(false);
   const [createTableModalOpen, setCreateTableModalOpen] = useState(false);
   const [newTableName, setNewTableName] = useState('');
@@ -907,7 +908,7 @@ export default function VttBattleTab({
     const wispName =
       !isDmModeActive && (activeChar?.name || ownedPlayerToken?.name)
         ? activeChar?.name || ownedPlayerToken?.name
-        : profile.displayName || 'Игрок';
+        : profile.displayName || t('vtt.player', 'Игрок');
     return {
       ownerId: actorUid || 'anon',
       ownerName: wispName,
@@ -920,7 +921,7 @@ export default function VttBattleTab({
   };
 
   const [enemyForm, setEnemyForm] = useState({
-    name: 'Гоблин',
+    name: t('vtt.defaultEnemyName', 'Гоблин'),
     avatar: '',
     color: '#ef4444',
     tokenFrame: 'none',
@@ -967,7 +968,7 @@ export default function VttBattleTab({
       setLobbyInviteCopied(true);
       if (lobbyInviteTimerRef.current) clearTimeout(lobbyInviteTimerRef.current);
       lobbyInviteTimerRef.current = setTimeout(() => setLobbyInviteCopied(false), 2200);
-      showToast('Код приглашения скопирован — отправьте его игрокам!');
+      showToast(t('vtt.inviteCopied', 'Код приглашения скопирован — отправьте его игрокам!'));
     };
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(roomCode).then(done).catch(() => {
@@ -982,7 +983,7 @@ export default function VttBattleTab({
           document.body.removeChild(ta);
           done();
         } catch {
-          showToast('Не удалось скопировать код');
+          showToast(t('vtt.inviteCopyFailed', 'Не удалось скопировать код'));
         }
       });
     } else {
@@ -997,10 +998,10 @@ export default function VttBattleTab({
         document.body.removeChild(ta);
         done();
       } catch {
-        showToast('Не удалось скопировать код');
+        showToast(t('vtt.inviteCopyFailed', 'Не удалось скопировать код'));
       }
     }
-  }, [roomCode, showToast]);
+  }, [roomCode, showToast, t]);
   const [mapSettingsTab, setMapSettingsTab] = useState('maps');
   const [weatherSubTab, setWeatherSubTab] = useState(null);
   const [enemyModalOpen, setEnemyModalOpen] = useState(false);
@@ -1442,20 +1443,20 @@ export default function VttBattleTab({
     const trimmed = customText.trim();
     const isSecret = mode === 'secret';
     if (isSecret && !trimmed) {
-      showToast('Напишите текст скрытой заявки для Мастера.');
+      showToast(t('vtt.secretRequestEmpty', 'Напишите текст скрытой заявки для Мастера.'));
       return;
     }
 
     setSendingRequest(true);
     try {
-      const actorName = activeChar?.name || profile.displayName || 'Игрок';
+      const actorName = activeChar?.name || profile.displayName || t('vtt.player', 'Игрок');
       const logsCol = collection(db, 'artifacts', appId, 'public', 'data', `vtt_logs_${roomCode}`);
       await addDoc(logsCol, {
         id: createUniqueId(isSecret ? 'sreq' : 'req'),
         type: isSecret ? 'secret_request' : 'action_request',
         roller: actorName,
         senderUid: actorUid || '',
-        label: trimmed || 'Делает заявку на действие!',
+        label: trimmed || t('vtt.defaultRequestLabel', 'Делает заявку на действие!'),
         total: null,
         isSecret,
         timestamp: getNowTimestamp()
@@ -1463,13 +1464,13 @@ export default function VttBattleTab({
       setPlayerRequestText('');
       setSecretRequestOpen(false);
       if (isSecret) {
-        showToast('Скрытая заявка отправлена Мастеру.');
+        showToast(t('vtt.secretRequestSent', 'Скрытая заявка отправлена Мастеру.'));
       } else {
-        showToast('Заявка отправлена в лог стола!');
+        showToast(t('vtt.requestSent', 'Заявка отправлена в лог стола!'));
       }
     } catch (err) {
       console.error('Ошибка отправки заявки:', err);
-      showToast('Не удалось отправить заявку.');
+      showToast(t('vtt.requestFailed', 'Не удалось отправить заявку.'));
     } finally {
       setSendingRequest(false);
     }
@@ -1488,10 +1489,10 @@ export default function VttBattleTab({
       });
       await Promise.all(targets.map((d) => deleteDoc(d.ref)));
       setHasUnreadLogs(false);
-      showToast('Лог стола очищен.');
+      showToast(t('vtt.logCleared', 'Лог стола очищен.'));
     } catch (err) {
       console.error('Ошибка очистки лога стола:', err);
-      showToast('Не удалось очистить лог стола.');
+      showToast(t('vtt.logClearFailed', 'Не удалось очистить лог стола.'));
     } finally {
       setClearingLogs(false);
     }
@@ -1801,7 +1802,7 @@ export default function VttBattleTab({
       await updateDoc(roomRef, { name: trimmed });
       showToast(t('battle.renamedToast', 'Название стола обновлено!'));
     } catch {
-      showToast('Не удалось переименовать стол.');
+      showToast(t('vtt.renameFailed', 'Не удалось переименовать стол.'));
     }
   };
 
@@ -1876,13 +1877,13 @@ export default function VttBattleTab({
     const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'vtt_rooms', code);
     const snap = await getDoc(roomRef);
     if (!snap.exists()) {
-      showToast(`Комната с кодом ${code} не найдена!`);
+      showToast(t('vtt.roomNotFound', 'Комната с кодом {code} не найдена!').replace('{code}', code));
       return;
     }
 
     const targetRoom = snap.data();
     const isHost = targetRoom.hostId === actorUid;
-    const playerName = profile.displayName || 'Игрок';
+    const playerName = profile.displayName || t('vtt.player', 'Игрок');
     const charName = activeChar?.name || '';
 
     await updateDoc(roomRef, {
@@ -1980,7 +1981,7 @@ export default function VttBattleTab({
         { merge: true }
       );
     }
-    showToast(`Вы подключены к лобби ${code}`);
+    showToast(t('vtt.joinedLobby', 'Вы подключены к лобби {code}').replace('{code}', code));
   };
 
   const spawnMyActiveToken = async (charOverride = null) => {
@@ -2045,7 +2046,7 @@ export default function VttBattleTab({
       },
       { merge: true }
     );
-    showToast(`Токен «${targetChar.name}» добавлен на карту!`);
+    showToast(t('vtt.tokenAddedToMap', 'Токен «{name}» добавлен на карту!').replace('{name}', targetChar.name));
   };
 
   const removeLobbyMember = async (memberUid) => {
@@ -2055,7 +2056,7 @@ export default function VttBattleTab({
       const nextMembers = { ...(roomData?.members || {}) };
       delete nextMembers[memberUid];
       await updateDoc(roomRef, { members: nextMembers });
-      showToast('Игрок убран из списка лобби');
+      showToast(t('vtt.memberRemoved', 'Игрок убран из списка лобби'));
     } catch (err) {
       console.error('Ошибка удаления участника:', err);
     }
@@ -2103,12 +2104,12 @@ export default function VttBattleTab({
     } catch {}
     await updateProfile({ activeRoomId: '', savedRooms: nextSaved });
     setRoomCode('');
-    showToast('Вы вышли из лобби.');
+    showToast(t('vtt.leftLobby', 'Вы вышли из лобби.'));
   };
 
   const handleStepOutToMenu = () => {
     setRoomCode('');
-    showToast('Сессия сохранена. Вы можете вернуться в неё в любой момент.');
+    showToast(t('vtt.sessionSaved', 'Сессия сохранена. Вы можете вернуться в неё в любой момент.'));
   };
 
   const updateRoomSettings = async (patch) => {
@@ -2154,7 +2155,7 @@ export default function VttBattleTab({
     if (!isRoomDM || !imageUrl?.trim()) return;
     const existingMaps = Array.isArray(roomData?.maps) ? roomData.maps : [];
     const cleanTitle =
-      customTitle.trim() || `Карта #${existingMaps.length + 1}`;
+      customTitle.trim() || t('vtt.defaultMapTitle', 'Карта #{n}').replace('{n}', existingMaps.length + 1);
     const newMapItem = {
       id: createUniqueId('map'),
       title: cleanTitle,
@@ -2173,7 +2174,7 @@ export default function VttBattleTab({
       dmMapId: newMapItem.id
     });
     showToast(
-      `Карта «${cleanTitle}» открыта для подготовки. Нажмите «Показать игрокам», когда всё будет готово.`
+      t('vtt.mapOpenedForPrep', 'Карта «{title}» открыта для подготовки. Нажмите «Показать игрокам», когда всё будет готово.').replace('{title}', cleanTitle)
     );
   };
 
@@ -2181,7 +2182,7 @@ export default function VttBattleTab({
     if (!isRoomDM || !mapId) return;
     const trimmed = editingMapTitle.trim();
     if (!trimmed) {
-      showToast('Введите название карты');
+      showToast(t('vtt.enterMapTitle', 'Введите название карты'));
       return;
     }
     const existingMaps = Array.isArray(roomData?.maps) ? roomData.maps : [];
@@ -2189,7 +2190,7 @@ export default function VttBattleTab({
     await updateRoomSettings({ maps: nextMaps });
     setEditingMapId(null);
     setEditingMapTitle('');
-    showToast('Название карты обновлено');
+    showToast(t('vtt.mapRenamed', 'Название карты обновлено'));
   };
 
   const handlePreviewSavedMap = async (mapItem) => {
@@ -2219,7 +2220,7 @@ export default function VttBattleTab({
         mapItem.weatherIntensity
       )
     });
-    showToast(`Карта «${mapItem.title}» теперь видна всем игрокам!`);
+    showToast(t('vtt.mapNowVisible', 'Карта «{title}» теперь видна всем игрокам!').replace('{title}', mapItem.title));
   };
 
   const handleDeleteSavedMap = async (mapId) => {
@@ -2253,7 +2254,7 @@ export default function VttBattleTab({
       setEditingMapId(null);
       setEditingMapTitle('');
     }
-    showToast('Карта удалена из набора лобби');
+    showToast(t('vtt.mapDeleted', 'Карта удалена из набора лобби'));
   };
 
   const handleMapFileUpload = async (e) => {
@@ -2271,10 +2272,10 @@ export default function VttBattleTab({
       });
       await saveMapToLibrary(url, file.name.replace(/\.[^.]+$/, ''));
       if (warning === 'storage_unavailable') {
-        showToast('Карта сжата и добавлена (резервное сохранение в базе).');
+        showToast(t('vtt.mapCompressedFallback', 'Карта сжата и добавлена (резервное сохранение в базе).'));
       }
     } catch (err) {
-      showToast(err?.message || 'Не удалось загрузить карту.');
+      showToast(err?.message || t('vtt.mapUploadFailed', 'Не удалось загрузить карту.'));
     }
   };
 
@@ -2318,7 +2319,8 @@ export default function VttBattleTab({
         );
       }
 
-      const cleanBaseName = String(baseName || 'Существо').trim() || 'Существо';
+      const fallbackCreatureName = t('vtt.creature', 'Существо');
+      const cleanBaseName = String(baseName || fallbackCreatureName).trim() || fallbackCreatureName;
       const existingSamePrefix = mapScopedTokens.filter((t) => {
         const tn = String(t?.name || '').trim();
         return tn === cleanBaseName || tn.startsWith(`${cleanBaseName} `);
@@ -2431,7 +2433,8 @@ export default function VttBattleTab({
       activeGridOffsetY,
       mapScopedTokens,
       actorUid,
-      viewedMapId
+      viewedMapId,
+      t
     ]
   );
 
@@ -2442,7 +2445,7 @@ export default function VttBattleTab({
     if (!user || !roomCode || !hasRoomData) return;
     if (!isRoomDM) {
       processedSpawnNonceRef.current = pendingBattleSpawns.nonce;
-      showToast('Только Мастер комнаты может добавлять существ на стол.');
+      showToast(t('vtt.dmOnlyAdd', 'Только Мастер комнаты может добавлять существ на стол.'));
       onConsumeBattleSpawns?.();
       return;
     }
@@ -2461,7 +2464,7 @@ export default function VttBattleTab({
     const hasDefaultBestiaryArt = !monster.avatar && Boolean(monsterArtUrl);
 
     spawnEnemyBatch({
-      baseName: monster.name || 'Существо',
+      baseName: monster.name || t('vtt.creature', 'Существо'),
       avatar: monsterArtUrl,
       color: '#ef4444',
       tokenFrame: 'none',
@@ -2490,12 +2493,17 @@ export default function VttBattleTab({
     })
       .then((addedCount) => {
         const suffix = addedCount > 1 ? ` ×${addedCount}` : '';
-        const visLabel = hiddenForPlayers ? ' (скрыто от игроков)' : '';
-        showToast(`На карту добавлено: ${monster.name}${suffix}${visLabel}`);
+        const visLabel = hiddenForPlayers ? t('vtt.hiddenSuffix', ' (скрыто от игроков)') : '';
+        showToast(
+          t('vtt.addedToMap', 'На карту добавлено: {name}{suffix}{vis}')
+            .replace('{name}', monster.name)
+            .replace('{suffix}', suffix)
+            .replace('{vis}', visLabel)
+        );
       })
       .catch((err) => {
         console.error('Ошибка добавления существа из Бестиария:', err);
-        showToast('Не удалось добавить существо на карту.');
+        showToast(t('vtt.addCreatureFailed', 'Не удалось добавить существо на карту.'));
       })
       .finally(() => {
         onConsumeBattleSpawns?.();
@@ -2508,7 +2516,8 @@ export default function VttBattleTab({
     isRoomDM,
     spawnEnemyBatch,
     showToast,
-    onConsumeBattleSpawns
+    onConsumeBattleSpawns,
+    t
   ]);
 
   const handleAddEnemyToken = async (e) => {
@@ -2552,9 +2561,10 @@ export default function VttBattleTab({
     setEnemyFramePanelOpen(false);
     setEnemyModalOpen(false);
     showToast(
-      `На карту добавлено: ${enemyForm.name}${qty > 1 ? ` ×${qty}` : ''}${
-        hidden ? ' (скрыто от игроков)' : ''
-      }`
+      t('vtt.addedToMap', 'На карту добавлено: {name}{suffix}{vis}')
+        .replace('{name}', enemyForm.name)
+        .replace('{suffix}', qty > 1 ? ` ×${qty}` : '')
+        .replace('{vis}', hidden ? t('vtt.hiddenSuffix', ' (скрыто от игроков)') : '')
     );
   };
 
@@ -2576,9 +2586,9 @@ export default function VttBattleTab({
         tokenImageY: 0,
         tokenImageFit: 'contain'
       }));
-      showToast('Портрет врага загружен без обрезки!');
+      showToast(t('vtt.enemyPortraitLoaded', 'Портрет врага загружен без обрезки!'));
     } catch (err) {
-      showToast(err?.message || 'Не удалось обработать изображение.');
+      showToast(err?.message || t('vtt.imageProcessFailed', 'Не удалось обработать изображение.'));
     }
   };
 
@@ -2608,9 +2618,9 @@ export default function VttBattleTab({
         tokenFrame: 'custom',
         tokenCustomFrame: url
       }));
-      showToast('Своя прозрачная рамка врага загружена!');
+      showToast(t('vtt.customFrameLoaded', 'Своя прозрачная рамка врага загружена!'));
     } catch (err) {
-      showToast(err?.message || 'Не удалось обработать PNG-рамку.');
+      showToast(err?.message || t('vtt.frameProcessFailed', 'Не удалось обработать PNG-рамку.'));
     }
   };
 
@@ -2627,7 +2637,7 @@ export default function VttBattleTab({
       (d) => (d.mapId || playersMapId || '') !== targetMap || !isOwnedByActor(d.ownerId)
     );
     await saveDrawingsToRoom(filtered);
-    showToast('Ваши рисунки и шаблоны на этой карте очищены.');
+    showToast(t('vtt.myDrawingsCleared', 'Ваши рисунки и шаблоны на этой карте очищены.'));
   };
 
   const handleClearAllDrawings = async () => {
@@ -2637,7 +2647,7 @@ export default function VttBattleTab({
     const targetMap = viewedMapId || '';
     const remaining = current.filter((d) => (d.mapId || playersMapId || '') !== targetMap);
     await saveDrawingsToRoom(remaining);
-    showToast('Все рисунки на текущей карте очищены Мастером.');
+    showToast(t('vtt.allDrawingsCleared', 'Все рисунки на текущей карте очищены Мастером.'));
   };
 
   const handleUndoLastDrawing = async () => {
@@ -2656,7 +2666,7 @@ export default function VttBattleTab({
     }
 
     if (idxToRemove === -1) {
-      showToast('На этой карте нет рисунков для отмены.');
+      showToast(t('vtt.noDrawingsToUndo', 'На этой карте нет рисунков для отмены.'));
       return;
     }
 
@@ -2666,7 +2676,7 @@ export default function VttBattleTab({
     }
     const next = current.filter((_, idx) => idx !== idxToRemove);
     await saveDrawingsToRoom(next);
-    showToast('Последний рисунок удалён.');
+    showToast(t('vtt.lastDrawingRemoved', 'Последний рисунок удалён.'));
   };
 
   const handleDeleteSingleDrawing = async (drawingId) => {
@@ -2690,8 +2700,8 @@ export default function VttBattleTab({
     await saveDrawingsToRoom(next);
     showToast(
       nextStyle === 'grid'
-        ? 'Шаблон переключён: по квадратам'
-        : 'Шаблон переключён: нормально'
+        ? t('vtt.templateModeGrid', 'Шаблон переключён: по квадратам')
+        : t('vtt.templateModeNormal', 'Шаблон переключён: нормально')
     );
   };
 
@@ -2767,7 +2777,7 @@ export default function VttBattleTab({
     } catch {}
     await updateProfile({ activeRoomId: '', savedRooms: nextSaved });
     setRoomCode('');
-    showToast('Лобби закрыто и удалено для всех участников.');
+    showToast(t('vtt.lobbyClosedAll', 'Лобби закрыто и удалено для всех участников.'));
   };
 
   const hasSpiritualWeaponSpell = Boolean(
@@ -2864,11 +2874,11 @@ export default function VttBattleTab({
     const damageDice = getSpiritualWeaponDamageDice(slotLevel);
     const createdRef = await addDoc(tokensCol, {
       ownerId: actorUid,
-      ownerName: activeChar?.name || profile.displayName || 'Игрок',
+      ownerName: activeChar?.name || profile.displayName || t('vtt.player', 'Игрок'),
       type: 'summon',
       summonKind: 'spiritual_weapon',
       mapId: viewedMapId || '',
-      name: name || 'Духовное оружие',
+      name: name || t('vtt.swTitle', 'Духовное оружие'),
       weaponForm: form || 'halberd',
       color: color || SPIRITUAL_WEAPON_COLORS[0].hex,
       slotLevel: Number(slotLevel) || 2,
@@ -2894,16 +2904,27 @@ export default function VttBattleTab({
     setSwAnimTick(nowTs);
     setSpiritualWeaponModalOpen(false);
     setSelectedMapTokenId(createdRef.id);
-    const formLabel =
-      SPIRITUAL_WEAPON_FORMS.find((f) => f.id === form)?.label || 'Оружие';
-    showToast(`Призвано «${name || 'Духовное оружие'}» (${formLabel}, ${slotLevel} круг)!`);
+    const formObj = SPIRITUAL_WEAPON_FORMS.find((f) => f.id === form);
+    const formLabel = formObj
+      ? t(`spiritual.form.${formObj.id}.label`, formObj.label)
+      : t('vtt.weaponDefault', 'Оружие');
+    const swDisplayName = name || t('vtt.swTitle', 'Духовное оружие');
+    showToast(
+      t('vtt.swSummonedToast', 'Призвано «{name}» ({form}, {level} круг)!')
+        .replace('{name}', swDisplayName)
+        .replace('{form}', formLabel)
+        .replace('{level}', slotLevel)
+    );
 
     try {
       const logsCol = collection(db, 'artifacts', appId, 'public', 'data', `vtt_logs_${roomCode}`);
       await addDoc(logsCol, {
         type: 'system',
-        author: activeChar?.name || profile.displayName || 'Игрок',
-        text: `Призывает «${name || 'Духовное оружие'}» (${formLabel}, ${slotLevel} круг)!`,
+        author: activeChar?.name || profile.displayName || t('vtt.player', 'Игрок'),
+        text: t('vtt.swSummonedLog', 'Призывает «{name}» ({form}, {level} круг)!')
+          .replace('{name}', swDisplayName)
+          .replace('{form}', formLabel)
+          .replace('{level}', slotLevel),
         timestamp: nowTs
       });
     } catch {}
@@ -2942,12 +2963,12 @@ export default function VttBattleTab({
 
     const createdRef = await addDoc(tokensCol, {
       ownerId: actorUid,
-      ownerName: activeChar?.name || profile.displayName || 'Игрок',
+      ownerName: activeChar?.name || profile.displayName || t('vtt.player', 'Игрок'),
       type: 'summon',
       summonKind: 'custom',
       templateId: tpl.id || '',
       mapId: viewedMapId || '',
-      name: tpl.name || 'Призыв',
+      name: tpl.name || t('vtt.summonDefault', 'Призыв'),
       avatar: tpl.avatar || '',
       color: vfxMeta.hex,
       vfxTheme: vfxMeta.id,
@@ -2980,21 +3001,35 @@ export default function VttBattleTab({
     setLeftDockPanel(null);
     setSelectedMapTokenId(createdRef.id);
     showToast(
-      `Призвано «${tpl.name}»${inInit ? ` (инициатива ${rolledInit})` : ''}!`
+      t('vtt.summonToast', 'Призвано «{name}»{initPart}!')
+        .replace('{name}', tpl.name)
+        .replace(
+          '{initPart}',
+          inInit ? t('vtt.initPartParens', ' (инициатива {n})').replace('{n}', rolledInit) : ''
+        )
     );
 
     try {
       const logsCol = collection(db, 'artifacts', appId, 'public', 'data', `vtt_logs_${roomCode}`);
       await addDoc(logsCol, {
         type: 'system',
-        author: activeChar?.name || profile.displayName || 'Игрок',
-        text: `Призывает «${tpl.name}» (${vfxMeta.label})${inInit ? ` — инициатива ${rolledInit}` : ''}!`,
+        author: activeChar?.name || profile.displayName || t('vtt.player', 'Игрок'),
+        text: t('vtt.summonLog', 'Призывает «{name}» ({vfx}){initPart}!')
+          .replace('{name}', tpl.name)
+          .replace('{vfx}', t(`summonVfx.${vfxMeta.id}.label`, vfxMeta.label))
+          .replace(
+            '{initPart}',
+            inInit ? t('vtt.initPartDash', ' — инициатива {n}').replace('{n}', rolledInit) : ''
+          ),
         timestamp: nowTs
       });
     } catch {}
   };
 
-  const handleDismissSpiritualWeapon = async (tokenId, label = 'Духовное оружие развеяно.') => {
+  const handleDismissSpiritualWeapon = async (
+    tokenId,
+    label = t('vtt.swDismissed', 'Духовное оружие развеяно.')
+  ) => {
     if (!roomCode || !tokenId) return;
     try {
       const tokenRef = doc(db, 'artifacts', appId, 'public', 'data', `vtt_tokens_${roomCode}`, tokenId);
@@ -3051,7 +3086,11 @@ export default function VttBattleTab({
         const curLA = Number(nextToken.legendaryActionsRemaining ?? maxLA);
         if (curLA < maxLA) {
           await updateToken(nextToken.id, { legendaryActionsRemaining: maxLA });
-          showToast(`«${nextToken.name}»: легендарные действия восстановлены (${maxLA}/${maxLA})`);
+          showToast(
+            t('vtt.laRestored', '«{name}»: легендарные действия восстановлены ({max}/{max})')
+              .replace('{name}', nextToken.name)
+              .replaceAll('{max}', maxLA)
+          );
         }
       }
     }
@@ -3060,7 +3099,7 @@ export default function VttBattleTab({
   const resetCombatRounds = async () => {
     if (!isDmModeActive) return;
     await updateRoomSettings({ activeTurnIndex: 0, round: 1 });
-    showToast('Раунды и порядок хода сброшены (Раунд 1).');
+    showToast(t('vtt.roundsReset', 'Раунды и порядок хода сброшены (Раунд 1).'));
   };
 
   const handleInitRollEntry = async (entryId) => {
@@ -3236,7 +3275,7 @@ export default function VttBattleTab({
           return {
             id: tok.id,
             ownerId: tok.ownerId || '',
-            name: tok.name || 'Боец',
+            name: tok.name || t('vtt.fighterDefault', 'Боец'),
             avatar: tokVisual.avatar,
             objectPosition: tokVisual.imagePosition,
             color: tok.color || (tok.type === 'enemy' ? '#ef4444' : '#38bdf8'),
@@ -3457,7 +3496,7 @@ export default function VttBattleTab({
 
     if (tool !== 'move') return;
     if (!isRoomDM && !isOwnedByActor(token.ownerId)) {
-      showToast('Вы можете перемещать только своего персонажа.');
+      showToast(t('vtt.moveOwnOnly', 'Вы можете перемещать только своего персонажа.'));
       return;
     }
     const worldPos = screenToWorld(clientX, clientY);
@@ -3485,7 +3524,7 @@ export default function VttBattleTab({
     }
     if (tool !== 'move') return;
     if (!isRoomDM && !isOwnedByActor(drawing.ownerId)) {
-      showToast('Вы можете изменять только свои рисунки.');
+      showToast(t('vtt.editOwnDrawingsOnly', 'Вы можете изменять только свои рисунки.'));
       return;
     }
     const worldPos = {
@@ -3965,7 +4004,9 @@ export default function VttBattleTab({
                 className="cursor-pointer"
               >
                 <title>
-                  {isGridNow ? 'Переключить на нормальный вид' : 'Переключить по квадратам'}
+                  {isGridNow
+                    ? t('vtt.toggleToNormal', 'Переключить на нормальный вид')
+                    : t('vtt.toggleToGrid', 'Переключить по квадратам')}
                 </title>
                 <circle r="13" fill="#f59e0b" fillOpacity="0.14" />
                 <circle
@@ -4056,7 +4097,7 @@ export default function VttBattleTab({
               <g transform={`translate(${sx}, ${sy - distPx - 12})`} className="pointer-events-none">
                 <rect x="-46" y="-11" width="92" height="20" rx="5" fill="#0f172a" stroke={color} />
                 <text x="0" y="3" textAnchor="middle" fill="#f8fafc" fontSize="11" fontWeight="bold" fontFamily="monospace">
-                  R: {exactFeet} фт. (Ø{exactFeet * 2})
+                  R: {exactFeet} {t('vtt.ft', 'фт.')} (Ø{exactFeet * 2})
                 </text>
               </g>
             )}
@@ -4117,7 +4158,7 @@ export default function VttBattleTab({
             <g transform={`translate(${snappedSx}, ${snappedSy - rCells * gs - 12})`} className="pointer-events-none">
               <rect x="-46" y="-11" width="92" height="20" rx="5" fill="#0f172a" stroke={color} />
               <text x="0" y="3" textAnchor="middle" fill="#f8fafc" fontSize="11" fontWeight="bold" fontFamily="monospace">
-                R: {steppedFeet} фт. (Ø{steppedFeet * 2})
+                R: {steppedFeet} {t('vtt.ft', 'фт.')} (Ø{steppedFeet * 2})
               </text>
             </g>
           )}
@@ -4172,7 +4213,7 @@ export default function VttBattleTab({
               <g transform={`translate(${ex}, ${ey - 14})`} className="pointer-events-none">
                 <rect x="-38" y="-11" width="76" height="20" rx="5" fill="#0f172a" stroke={color} />
                 <text x="0" y="3" textAnchor="middle" fill="#f8fafc" fontSize="11" fontWeight="bold" fontFamily="monospace">
-                  Конус {exactFeet} фт.
+                  {t('vtt.coneLabel', 'Конус {ft} фт.').replace('{ft}', exactFeet)}
                 </text>
               </g>
             )}
@@ -4265,7 +4306,7 @@ export default function VttBattleTab({
             <g transform={`translate(${ex}, ${ey - 14})`} className="pointer-events-none">
               <rect x="-38" y="-11" width="76" height="20" rx="5" fill="#0f172a" stroke={color} />
               <text x="0" y="3" textAnchor="middle" fill="#f8fafc" fontSize="11" fontWeight="bold" fontFamily="monospace">
-                Конус {steppedFeet} фт.
+                {t('vtt.coneLabel', 'Конус {ft} фт.').replace('{ft}', steppedFeet)}
               </text>
             </g>
           )}
@@ -4305,7 +4346,7 @@ export default function VttBattleTab({
             <g transform={`translate(${(sx + ex) / 2}, ${(sy + ey) / 2 - 14})`} className="pointer-events-none">
               <rect x="-36" y="-11" width="72" height="20" rx="5" fill="#0f172a" stroke={color} />
               <text x="0" y="3" textAnchor="middle" fill="#f8fafc" fontSize="11" fontWeight="bold" fontFamily="monospace">
-                Луч {distFeet} фт.
+                {t('vtt.lineLabel', 'Луч {ft} фт.').replace('{ft}', distFeet)}
               </text>
             </g>
           )}
@@ -4371,7 +4412,7 @@ export default function VttBattleTab({
             <g transform={`translate(${rx + rw / 2}, ${ry - 12})`} className="pointer-events-none">
               <rect x="-42" y="-11" width="84" height="20" rx="5" fill="#0f172a" stroke={color} />
               <text x="0" y="3" textAnchor="middle" fill="#f8fafc" fontSize="11" fontWeight="bold" fontFamily="monospace">
-                {wFeet}×{hFeet} фт.
+                {wFeet}×{hFeet} {t('vtt.ft', 'фт.')}
               </text>
             </g>
           )}
@@ -4939,7 +4980,7 @@ export default function VttBattleTab({
                       <span>{t('battle.deleteTableTitle', 'Удалить боевой стол?')}</span>
                     </h3>
                     <p className="text-xs text-slate-300/90 leading-relaxed">
-                      Стол <span className="font-bold text-amber-200">«{confirmDeleteRoom.name}»</span> будет удалён безвозвратно для всех участников.
+                      {t('vtt.deleteRoomConfirm', 'Стол «{name}» будет удалён безвозвратно для всех участников.').replace('{name}', confirmDeleteRoom.name)}
                     </p>
                   </div>
                   <button
@@ -5130,7 +5171,7 @@ export default function VttBattleTab({
                   ref={mapImgRef}
                   key={displayedMapImage}
                   src={displayedMapImage}
-                  alt="Боевая карта"
+                  alt={t('vtt.battleMapAlt', 'Боевая карта')}
                   draggable={false}
                   onLoad={(e) => {
                     const imgEl = e.currentTarget;
@@ -5151,8 +5192,8 @@ export default function VttBattleTab({
               ) : (
                 <div className="w-[1400px] h-[1000px] bg-slate-900/60 border border-dashed border-slate-700 flex items-center justify-center text-slate-600 text-sm">
                   {isRoomDM
-                    ? 'Загрузите карту в панели настроек слева'
-                    : 'Ожидание загрузки карты Мастером...'}
+                    ? t('vtt.uploadMapHintDm', 'Загрузите карту в панели настроек слева')
+                    : t('vtt.waitingForMap', 'Ожидание загрузки карты Мастером...')}
                 </div>
               )}
 
@@ -5548,14 +5589,14 @@ export default function VttBattleTab({
                             });
                             showToast(
                               nextHidden
-                                ? `Токен «${t.name}» скрыт для игроков`
-                                : `Токен «${t.name}» снова виден игрокам`
+                                ? tr('vtt.tokenHiddenToast', 'Токен «{name}» скрыт для игроков').replace('{name}', t.name)
+                                : tr('vtt.tokenVisibleToast', 'Токен «{name}» снова виден игрокам').replace('{name}', t.name)
                             );
                           }}
                           title={
                             isHiddenFromPlayers
-                              ? 'Показать токен игрокам'
-                              : 'Скрыть токен от игроков'
+                              ? tr('vtt.showTokenToPlayers', 'Показать токен игрокам')
+                              : tr('vtt.hideTokenFromPlayers', 'Скрыть токен от игроков')
                           }
                           className={`pointer-events-auto absolute ${
                             showTokenName
@@ -5676,7 +5717,7 @@ export default function VttBattleTab({
                             return (
                               <span
                                 key={cid}
-                                title={meta.label}
+                                title={tr(`condition.${cid}.label`, meta.label)}
                                 className={`w-4 h-4 rounded-full border flex items-center justify-center shadow ${meta.badgeClass}`}
                               >
                                 <TokenConditionIcon id={cid} className="w-2.5 h-2.5" />
@@ -5694,7 +5735,7 @@ export default function VttBattleTab({
                               : 'bg-slate-950/95 border-sky-400 text-sky-200'
                           }`}
                         >
-                          {dragFeet} фт.
+                          {dragFeet} {tr('vtt.ft', 'фт.')}
                           {heroSpeed !== null && (
                             <span className="opacity-75 font-normal"> / {heroSpeed}</span>
                           )}
@@ -5741,7 +5782,9 @@ export default function VttBattleTab({
                 const rulerDist = getRulerDistance();
                 const midX = (activeRulerStart.x + activeRulerEnd.x) / 2;
                 const midY = (activeRulerStart.y + activeRulerEnd.y) / 2;
-                const labelText = rulerDist ? `${rulerDist.feet} фт. (${rulerDist.cells} кл.)` : '0 фт.';
+                const labelText = rulerDist
+                  ? `${rulerDist.feet} ${t('vtt.ft', 'фт.')} (${rulerDist.cells} ${t('vtt.cellsShort', 'кл.')})`
+                  : `0 ${t('vtt.ft', 'фт.')}`;
                 const badgeW = Math.max(94, labelText.length * 7 + 16);
 
                 return (
@@ -5970,13 +6013,13 @@ export default function VttBattleTab({
                   <EyeOff className="w-8 h-8 text-amber-400" />
                 </div>
                 <h4 className="text-base sm:text-lg font-extrabold text-slate-100">
-                  Ваш персонаж ослеплён (Состояние: Ослеплён)
+                  {t('vtt.blindedTitle', 'Ваш персонаж ослеплён (Состояние: Ослеплён)')}
                 </h4>
                 <p className="text-xs sm:text-sm text-slate-400 max-w-md mt-1.5 leading-relaxed">
-                  По правилам D&amp;D 5e вы ничего не видите и автоматически проваливаете проверки характеристик, связанные со зрением. Броски атаки совершаются с помехой, а атаки по вам — с преимуществом.
+                  {t('vtt.blindedDesc', 'По правилам D&D 5e вы ничего не видите и автоматически проваливаете проверки характеристик, связанные со зрением. Броски атаки совершаются с помехой, атаки по вам — с преимуществом.')}
                 </p>
                 <span className="mt-3 px-3 py-1 rounded-xl bg-slate-900 border border-slate-800 text-[11px] text-amber-300">
-                  Карта откроется автоматически, когда эффект «Ослеплён» будет снят
+                  {t('vtt.blindedHint', 'Карта откроется автоматически, когда эффект «Ослеплён» будет снят')}
                 </span>
               </div>
             )}
@@ -5985,10 +6028,10 @@ export default function VttBattleTab({
               <div className="absolute top-3 left-3 bg-slate-900/95 border border-amber-500/50 px-3 py-1.5 rounded-xl text-xs font-mono text-amber-300 shadow-lg pointer-events-none">
                 {isRemoteRulerOnThisMap && liveRuler?.ownerId && (
                   <span className="text-amber-200 font-sans font-semibold mr-2">
-                    {liveRuler.ownerName || 'Игрок'}:
+                    {liveRuler.ownerName || t('vtt.player', 'Игрок')}:
                   </span>
                 )}
-                Дистанция: <strong>{getRulerDistance()?.feet} фт.</strong>
+                {t('vtt.distanceLabel', 'Дистанция:')} <strong>{getRulerDistance()?.feet} {t('vtt.ft', 'фт.')}</strong>
               </div>
             )}
 
@@ -6001,14 +6044,14 @@ export default function VttBattleTab({
             >
               <div className="flex items-center bg-slate-950/90 border border-slate-800 rounded-xl p-1 gap-0.5 shrink-0">
                 {[
-                  { id: 'move', label: 'Токены', icon: Move, title: 'Перемещение токенов и карты' },
-                  { id: 'wisp', label: 'Пинг-указатель', icon: WispToolIcon, title: 'Пинг-указатель: следует за курсором, клик ставит временную точку для всех' },
-                  { id: 'ruler', label: 'Линейка', icon: Ruler, title: 'Измерение дистанции' },
-                  { id: 'freehand', label: 'Кисть', icon: Pencil, title: 'Свободное рисование' },
-                  { id: 'circle', label: 'Сфера', icon: Circle, title: 'AoE Сфера' },
-                  { id: 'cone', label: 'Конус', icon: Triangle, title: 'AoE Конус' },
-                  { id: 'line', label: 'Линия', icon: Minus, title: 'AoE Линия' },
-                  { id: 'square', label: 'Куб', icon: Square, title: 'AoE Куб' }
+                  { id: 'move', label: t('vtt.toolMove', 'Токены'), icon: Move, title: t('vtt.toolMoveTitle', 'Перемещение токенов и карты') },
+                  { id: 'wisp', label: t('vtt.toolWisp', 'Пинг-указатель'), icon: WispToolIcon, title: t('vtt.toolWispTitle', 'Пинг-указатель: следует за курсором, клик ставит временную точку для всех') },
+                  { id: 'ruler', label: t('vtt.toolRuler', 'Линейка'), icon: Ruler, title: t('vtt.toolRulerTitle', 'Измерение дистанции') },
+                  { id: 'freehand', label: t('vtt.toolFreehand', 'Кисть'), icon: Pencil, title: t('vtt.toolFreehandTitle', 'Свободное рисование') },
+                  { id: 'circle', label: t('vtt.toolCircle', 'Сфера'), icon: Circle, title: t('vtt.toolCircleTitle', 'AoE Сфера') },
+                  { id: 'cone', label: t('vtt.toolCone', 'Конус'), icon: Triangle, title: t('vtt.toolConeTitle', 'AoE Конус') },
+                  { id: 'line', label: t('vtt.toolLine', 'Линия'), icon: Minus, title: t('vtt.toolLineTitle', 'AoE Линия') },
+                  { id: 'square', label: t('vtt.toolSquare', 'Куб'), icon: Square, title: t('vtt.toolSquareTitle', 'AoE Куб') }
                 ].map((item) => {
                   const IconComp = item.icon;
                   return (
@@ -6040,7 +6083,7 @@ export default function VttBattleTab({
                       type="button"
                       onClick={() => setDrawColor(c.hex)}
                       style={{ backgroundColor: c.hex }}
-                      title={c.name}
+                      title={t(`vtt.aoeColor.${c.hex.slice(1).toLowerCase()}`, c.name)}
                       className={`w-4 h-4 rounded-full transition-transform ${
                         drawColor === c.hex ? 'ring-2 ring-white scale-110' : 'opacity-75 hover:opacity-100'
                       }`}
@@ -6052,7 +6095,7 @@ export default function VttBattleTab({
               {['circle', 'cone'].includes(tool) && (
                 <div
                   className="flex items-center gap-0.5 bg-slate-950/90 border border-amber-500/40 rounded-xl p-0.5 shrink-0"
-                  title="Режим отображения сферы и конуса"
+                  title={t('vtt.aoeModeTitle', 'Режим отображения сферы и конуса')}
                 >
                   <button
                     type="button"
@@ -6063,7 +6106,7 @@ export default function VttBattleTab({
                         : 'text-slate-400 hover:text-slate-200 border border-transparent'
                     }`}
                   >
-                    Обычно
+                    {t('vtt.aoeModeNormal', 'Обычно')}
                   </button>
                   <button
                     type="button"
@@ -6074,7 +6117,7 @@ export default function VttBattleTab({
                         : 'text-slate-400 hover:text-slate-200 border border-transparent'
                     }`}
                   >
-                    По квадратам
+                    {t('vtt.aoeModeGrid', 'По квадратам')}
                   </button>
                 </div>
               )}
@@ -6085,8 +6128,8 @@ export default function VttBattleTab({
                     type="button"
                     onClick={handleUndoLastDrawing}
                     className="w-7 h-7 rounded-lg flex items-center justify-center text-amber-200/85 hover:text-amber-100 hover:bg-amber-500/15 transition-colors cursor-pointer"
-                    title="Убрать последний элемент"
-                    aria-label="Убрать последний элемент"
+                    title={t('vtt.undoDrawing', 'Убрать последний элемент')}
+                    aria-label={t('vtt.undoDrawing', 'Убрать последний элемент')}
                   >
                     <Undo2 className="w-3.5 h-3.5" />
                   </button>
@@ -6094,8 +6137,8 @@ export default function VttBattleTab({
                     type="button"
                     onClick={handleClearMyDrawings}
                     className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-300 hover:text-amber-200 hover:bg-slate-800/80 transition-colors cursor-pointer"
-                    title="Очистить мои рисунки"
-                    aria-label="Очистить мои рисунки"
+                    title={t('vtt.clearMyDrawings', 'Очистить мои рисунки')}
+                    aria-label={t('vtt.clearMyDrawings', 'Очистить мои рисунки')}
                   >
                     <Eraser className="w-3.5 h-3.5" />
                   </button>
@@ -6104,8 +6147,8 @@ export default function VttBattleTab({
                       type="button"
                       onClick={handleClearAllDrawings}
                       className="w-7 h-7 rounded-lg flex items-center justify-center text-rose-300/85 hover:text-rose-200 hover:bg-rose-950/60 transition-colors cursor-pointer"
-                      title="Стереть все рисунки на поле"
-                      aria-label="Стереть все рисунки на поле"
+                      title={t('vtt.clearAllDrawings', 'Стереть все рисунки на поле')}
+                      aria-label={t('vtt.clearAllDrawings', 'Стереть все рисунки на поле')}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -6121,7 +6164,7 @@ export default function VttBattleTab({
                     : 'bg-slate-950/90 border-slate-800 text-slate-400'
                 }`}
               >
-                <Grid className="w-3.5 h-3.5" /> Сетка: {snapToGrid ? 'Вкл' : 'Выкл'}
+                <Grid className="w-3.5 h-3.5" /> {t('vtt.gridSnap', 'Сетка:')} {snapToGrid ? t('vtt.on', 'Вкл') : t('vtt.off', 'Выкл')}
               </button>
 
               {isAnyWeatherActive && (
@@ -6132,8 +6175,8 @@ export default function VttBattleTab({
                     onClick={() => setLocalWeatherEnabled((prev) => !prev)}
                     title={
                       localWeatherEnabled
-                        ? 'Скрыть эффекты погоды у себя'
-                        : 'Показать эффекты погоды'
+                        ? t('vtt.hideWeatherLocal', 'Скрыть эффекты погоды у себя')
+                        : t('vtt.showWeatherLocal', 'Показать эффекты погоды')
                     }
                     className={`ud-vtt-effects-btn px-2.5 py-1 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors ${
                       localWeatherEnabled
@@ -6143,7 +6186,7 @@ export default function VttBattleTab({
                   >
                     <CloudRain className="w-3.5 h-3.5" />
                     <span className="hidden md:inline">
-                      {localWeatherEnabled ? 'Эффекты: Вкл' : 'Эффекты: Выкл'}
+                      {localWeatherEnabled ? t('vtt.effectsOn', 'Эффекты: Вкл') : t('vtt.effectsOff', 'Эффекты: Выкл')}
                     </span>
                   </button>
 
@@ -6160,8 +6203,8 @@ export default function VttBattleTab({
                       }}
                       title={
                         weatherSoundEnabled
-                          ? 'Выключить звук погоды'
-                          : 'Включить звук погоды'
+                          ? t('vtt.muteWeather', 'Выключить звук погоды')
+                          : t('vtt.unmuteWeather', 'Включить звук погоды')
                       }
                       className={`ud-vtt-sound-toggle text-xs font-medium flex items-center gap-1.5 transition-colors ${
                         weatherSoundEnabled
@@ -6175,7 +6218,7 @@ export default function VttBattleTab({
                         <VolumeX className="w-3.5 h-3.5" />
                       )}
                       <span className="hidden md:inline">
-                        {weatherSoundEnabled ? 'Звук' : 'Выкл'}
+                        {weatherSoundEnabled ? t('vtt.soundLabel', 'Звук') : t('vtt.off', 'Выкл')}
                       </span>
                     </button>
                     <input
@@ -6192,8 +6235,8 @@ export default function VttBattleTab({
                           ensureWeatherAudioContext();
                         }
                       }}
-                      title={`Громкость звука погоды: ${Math.round(weatherSoundVolume * 100)}%`}
-                      aria-label="Громкость звука погоды"
+                      title={t('vtt.soundVolume', 'Громкость звука погоды: {pct}%').replace('{pct}', Math.round(weatherSoundVolume * 100))}
+                      aria-label={t('vtt.soundVolumeAria', 'Громкость звука погоды')}
                       className="ud-weather-range w-16 sm:w-20 h-1 bg-slate-800 rounded-lg appearance-none accent-amber-500 cursor-pointer"
                     />
                     <span className="ud-vtt-sound-value hidden lg:inline font-mono text-[10px] font-bold text-amber-300 w-7 text-right">
@@ -6221,7 +6264,7 @@ export default function VttBattleTab({
                         prev === 'map_settings' ? null : 'map_settings'
                       );
                     }}
-                    title="Настройки карты и тактической сетки"
+                    title={t('vtt.mapSettingsTitle', 'Настройки карты и тактической сетки')}
                     className={`ud-vtt-rail-btn w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
                       leftDockPanel === 'map_settings'
                         ? 'bg-amber-500/18 border border-amber-400/55 text-amber-200 shadow-sm'
@@ -6238,7 +6281,7 @@ export default function VttBattleTab({
                     onClick={() => {
                       setLeftDockPanel((prev) => (prev === 'weather' ? null : 'weather'));
                     }}
-                    title="Погода и атмосфера"
+                    title={t('vtt.weatherTitle', 'Погода и атмосфера')}
                     className={`ud-vtt-rail-btn relative w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
                       leftDockPanel === 'weather'
                         ? 'bg-amber-500/20 border border-amber-400/70 text-amber-300 shadow-sm'
@@ -6262,7 +6305,7 @@ export default function VttBattleTab({
                       setEnemyFramePanelOpen(false);
                       setEnemyModalOpen(true);
                     }}
-                    title="Добавить существо или врага на карту"
+                    title={t('vtt.addCreatureTitle', 'Добавить существо или врага на карту')}
                     className={`ud-vtt-rail-btn w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
                       enemyModalOpen
                         ? 'bg-rose-500/25 border border-rose-400 text-rose-200 shadow-sm'
@@ -6278,8 +6321,8 @@ export default function VttBattleTab({
                     onClick={toggleCombatMode}
                     title={
                       isCombatActive
-                        ? 'Бой активен — нажмите, чтобы завершить и скрыть очерёдность хода'
-                        : 'Бой — начать бой и открыть очерёдность хода'
+                        ? t('vtt.combatActiveTitle', 'Бой активен — нажмите, чтобы завершить и скрыть очерёдность хода')
+                        : t('vtt.combatStartTitle', 'Бой — начать бой и открыть очерёдность хода')
                     }
                     className={`ud-vtt-rail-btn w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
                       isCombatActive
@@ -6299,7 +6342,7 @@ export default function VttBattleTab({
                       setSecretRequestOpen(false);
                       handleSendPlayerRequest('public');
                     }}
-                    title="Сделать заявку — оповещение в логе стола и короткий сигнал для всех"
+                    title={t('vtt.requestTitle', 'Сделать заявку — оповещение в логе стола и короткий сигнал для всех')}
                     className="ud-vtt-rail-btn w-9 h-9 rounded-xl flex items-center justify-center transition-all text-amber-300/90 hover:bg-slate-800 hover:text-amber-200 active:scale-95 border border-transparent disabled:opacity-50"
                   >
                     <Hand className="w-4 h-4" />
@@ -6312,7 +6355,7 @@ export default function VttBattleTab({
                       setLeftDockPanel(null);
                       setSecretRequestOpen((prev) => !prev);
                     }}
-                    title="Скрытая заявка — увидит только Мастер в логе стола"
+                    title={t('vtt.secretRequestTitle', 'Скрытая заявка — увидит только Мастер в логе стола')}
                     className={`ud-vtt-rail-btn w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
                       secretRequestOpen
                         ? 'bg-purple-500/25 border border-purple-400 text-purple-200 shadow-sm'
@@ -6344,7 +6387,7 @@ export default function VttBattleTab({
                           setLeftDockPanel((prev) => (prev === 'summons' ? null : 'summons'));
                         }
                       }}
-                      title="Призывы и питомцы"
+                      title={t('vtt.summonsTitle', 'Призывы и питомцы')}
                       className={`ud-vtt-rail-btn relative w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
                         leftDockPanel === 'summons' || myActiveSummonTokens.length > 0
                           ? 'bg-amber-500/20 border border-amber-400/80 text-amber-200 shadow-[0_0_12px_rgba(251,191,36,0.35)]'
@@ -6373,7 +6416,7 @@ export default function VttBattleTab({
                     prev === 'lobby_players' ? null : 'lobby_players'
                   );
                 }}
-                title={`Игроки в лобби (${membersList.length})`}
+                title={t('vtt.lobbyPlayersTitle', 'Игроки в лобби ({n})').replace('{n}', membersList.length)}
                 className={`ud-vtt-rail-btn relative w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
                   leftDockPanel === 'lobby_players'
                     ? 'bg-amber-500/20 border border-amber-400/70 text-amber-300 shadow-sm'
@@ -6398,7 +6441,7 @@ export default function VttBattleTab({
                     prev === 'table_log' ? null : 'table_log'
                   );
                 }}
-                title="Лог стола и бросков"
+                title={t('vtt.logTitle', 'Лог стола и бросков')}
                 className={`ud-vtt-rail-btn relative w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
                   leftDockPanel === 'table_log'
                     ? 'bg-amber-500/20 border border-amber-400/70 text-amber-300 shadow-sm'
@@ -6422,7 +6465,7 @@ export default function VttBattleTab({
                 <div className="ud-ornate relative w-full max-h-[68vh] flex flex-col bg-slate-950/95 backdrop-blur-xl rounded-2xl p-3.5 shadow-2xl text-slate-100 border border-amber-400/40 overflow-hidden">
                   <div className="flex items-center justify-between border-b border-slate-800 pb-2 mb-2.5 shrink-0">
                     <h4 className="text-xs font-extrabold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-                      <SummonSigilIcon className="w-4 h-4" /> Призывы и питомцы
+                      <SummonSigilIcon className="w-4 h-4" /> {t('vtt.summonsTitle', 'Призывы и питомцы')}
                     </h4>
                     <button
                       type="button"
@@ -6446,10 +6489,10 @@ export default function VttBattleTab({
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="text-xs font-bold text-amber-200 truncate">
-                            Духовное оружие
+                            {t('vtt.swTitle', 'Духовное оружие')}
                           </div>
                           <div className="text-[10px] text-slate-400">
-                            {mySpiritualWeaponToken ? 'Призвано на карту' : 'Заклинание 2+ круга'}
+                            {mySpiritualWeaponToken ? t('vtt.swOnMap', 'Призвано на карту') : t('vtt.swSpellHint', 'Заклинание 2+ круга')}
                           </div>
                         </div>
                         <button
@@ -6464,7 +6507,7 @@ export default function VttBattleTab({
                           }}
                           className="px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/60 text-[10px] font-bold text-amber-200 shrink-0"
                         >
-                          {mySpiritualWeaponToken ? 'Открыть' : 'Призвать'}
+                          {mySpiritualWeaponToken ? t('vtt.open', 'Открыть') : t('vtt.summonBtn', 'Призвать')}
                         </button>
                       </div>
                     )}
@@ -6503,7 +6546,7 @@ export default function VttBattleTab({
                               )}
                             </div>
                             <div className="text-[10px] text-slate-400 truncate">
-                              ХП {tpl.hp} • КД {tpl.ac} • {vfx.short}
+                              {t('vtt.hpShort', 'ХП')} {tpl.hp} • {t('vtt.acShort', 'КД')} {tpl.ac} • {t(`summonVfx.${vfx.id}.short`, vfx.short)}
                             </div>
                           </div>
                           <button
@@ -6516,7 +6559,7 @@ export default function VttBattleTab({
                               color: vfx.secondary
                             }}
                           >
-                            Призвать
+                            {t('vtt.summonBtn', 'Призвать')}
                           </button>
                         </div>
                       );
@@ -6539,7 +6582,7 @@ export default function VttBattleTab({
               >
                 <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
                   <span className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 text-purple-300">
-                    <EyeOff className="w-3.5 h-3.5" /> Скрытая заявка
+                    <EyeOff className="w-3.5 h-3.5" /> {t('vtt.secretRequest', 'Скрытая заявка')}
                   </span>
                   <button
                     type="button"
@@ -6551,13 +6594,13 @@ export default function VttBattleTab({
                 </div>
 
                 <p className="text-[11px] text-slate-400 leading-snug">
-                  Эту заявку в логе стола увидит только Мастер.
+                  {t('vtt.secretRequestDesc', 'Эту заявку в логе стола увидит только Мастер.')}
                 </p>
 
                 <textarea
                   rows={2}
                   autoFocus
-                  placeholder="Опишите тайное действие для Мастера..."
+                  placeholder={t('vtt.secretRequestPh', 'Опишите тайное действие для Мастера...')}
                   value={playerRequestText}
                   onChange={(e) => setPlayerRequestText(e.target.value)}
                   onKeyDown={(e) => {
@@ -6575,7 +6618,7 @@ export default function VttBattleTab({
                     onClick={() => setSecretRequestOpen(false)}
                     className="px-3 py-1.5 rounded-xl text-[11px] text-slate-400 hover:text-white"
                   >
-                    Отмена
+                    {t('vtt.cancel', 'Отмена')}
                   </button>
                   <button
                     type="submit"
@@ -6583,7 +6626,7 @@ export default function VttBattleTab({
                     className="px-3.5 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all disabled:opacity-50 bg-purple-500/20 hover:bg-purple-500/30 border border-purple-400 text-purple-200 shadow-lg shadow-purple-500/15"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>Отправить тайно</span>
+                    <span>{t('vtt.sendSecret', 'Отправить тайно')}</span>
                   </button>
                 </div>
               </form>
@@ -6601,14 +6644,14 @@ export default function VttBattleTab({
                   <div className="relative flex items-center justify-center shrink-0 pt-0.5">
                     <h3 className="ud-lobby-title flex items-center justify-center gap-2 w-full text-xs font-bold uppercase tracking-[0.12em] text-amber-300 px-7">
                       <Users className="w-4 h-4 text-amber-400 shrink-0" />
-                      <span className="whitespace-nowrap">Игроки в лобби</span>
+                      <span className="whitespace-nowrap">{t('vtt.lobbyPlayers', 'Игроки в лобби')}</span>
                     </h3>
                     <button
                       type="button"
                       onClick={() => setLeftDockPanel(null)}
                       className="absolute right-0 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/70 transition-colors cursor-pointer"
-                      title="Закрыть"
-                      aria-label="Закрыть"
+                      title={t('vtt.close', 'Закрыть')}
+                      aria-label={t('vtt.close', 'Закрыть')}
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -6621,17 +6664,17 @@ export default function VttBattleTab({
                       data-copied={lobbyInviteCopied ? 'true' : 'false'}
                       onClick={handleCopyLobbyInvite}
                       className="ud-invite-btn flex-1 px-3 py-1.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-                      title="Скопировать код приглашения в буфер обмена"
+                      title={t('vtt.copyInviteCode', 'Скопировать код приглашения в буфер обмена')}
                     >
                       {lobbyInviteCopied ? (
                         <>
                           <Check className="w-3.5 h-3.5 shrink-0" />
-                          <span>Код скопирован!</span>
+                          <span>{t('vtt.codeCopied', 'Код скопирован!')}</span>
                         </>
                       ) : (
                         <>
                           <UserPlus className="w-3.5 h-3.5 shrink-0" />
-                          <span>Пригласить игроков</span>
+                          <span>{t('vtt.invitePlayers', 'Пригласить игроков')}</span>
                         </>
                       )}
                     </button>
@@ -6641,8 +6684,8 @@ export default function VttBattleTab({
                         type="button"
                         onClick={handleStepOutToMenu}
                         className="ud-lobby-icon-btn p-1.5 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-slate-700/80 text-slate-300 hover:text-amber-300 transition-colors cursor-pointer"
-                        title="Сменить лобби"
-                        aria-label="Сменить лобби"
+                        title={t('vtt.switchLobby', 'Сменить лобби')}
+                        aria-label={t('vtt.switchLobby', 'Сменить лобби')}
                       >
                         <DoorOpen className="w-3.5 h-3.5" />
                       </button>
@@ -6651,8 +6694,8 @@ export default function VttBattleTab({
                           type="button"
                           onClick={handleCloseRoom}
                           className="ud-lobby-icon-btn p-1.5 rounded-xl bg-rose-950/60 hover:bg-rose-900/75 border border-rose-500/40 text-rose-300 transition-colors cursor-pointer"
-                          title="Закрыть лобби для всех"
-                          aria-label="Закрыть лобби для всех"
+                          title={t('vtt.closeLobbyAll', 'Закрыть лобби для всех')}
+                          aria-label={t('vtt.closeLobbyAll', 'Закрыть лобби для всех')}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -6661,8 +6704,8 @@ export default function VttBattleTab({
                           type="button"
                           onClick={handleLeaveLobbyPermanently}
                           className="ud-lobby-icon-btn p-1.5 rounded-xl bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 text-rose-300 transition-colors cursor-pointer"
-                          title="Покинуть лобби"
-                          aria-label="Покинуть лобби"
+                          title={t('vtt.leaveLobby', 'Покинуть лобби')}
+                          aria-label={t('vtt.leaveLobby', 'Покинуть лобби')}
                         >
                           <LogOut className="w-3.5 h-3.5" />
                         </button>
@@ -6675,9 +6718,9 @@ export default function VttBattleTab({
                     <span className="flex items-center gap-1.5 min-w-0">
                       <Crown className="w-3.5 h-3.5 text-purple-400 shrink-0" />
                       <span className="truncate">
-                        Мастер:{' '}
+                        {t('vtt.dmLabel', 'Мастер:')}{' '}
                         <strong className="text-slate-100 font-semibold">
-                          {hostMemberEntry?.playerName || hostMemberEntry?.name || roomData.hostName || 'Ведущий'}
+                          {hostMemberEntry?.playerName || hostMemberEntry?.name || roomData.hostName || t('vtt.hostFallback', 'Ведущий')}
                         </strong>
                       </span>
                     </span>
@@ -6691,7 +6734,7 @@ export default function VttBattleTab({
                           isHostOnline ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.75)]' : 'bg-slate-600'
                         }`}
                       />
-                      {isHostOnline ? 'онлайн' : 'офлайн'}
+                      {isHostOnline ? t('vtt.online', 'онлайн') : t('vtt.offline', 'офлайн')}
                     </span>
                   </div>
 
@@ -6699,10 +6742,10 @@ export default function VttBattleTab({
                     <div className="ud-lobby-empty rounded-xl px-3 py-4 text-center space-y-1">
                       <Users className="w-6 h-6 mx-auto text-amber-400/45" />
                       <p className="text-xs text-slate-400">
-                        Игроки ещё не подключились
+                        {t('vtt.noPlayersYet', 'Игроки ещё не подключились')}
                       </p>
                       <p className="text-[10.5px] text-slate-500">
-                        Нажмите «Пригласить игроков», чтобы скопировать код
+                        {t('vtt.inviteHint', 'Нажмите «Пригласить игроков», чтобы скопировать код')}
                       </p>
                     </div>
                   ) : (
@@ -6718,7 +6761,7 @@ export default function VttBattleTab({
                           ) ||
                           tokens.find((t) => t.ownerId === m.uid && t.type === 'player') ||
                           null;
-                        const primaryLabel = m.characterName || playerToken?.name || m.name || 'Игрок';
+                        const primaryLabel = m.characterName || playerToken?.name || m.name || t('vtt.player', 'Игрок');
                         const secondaryLabel =
                           m.playerName && m.playerName !== primaryLabel ? m.playerName : '';
                         const isSelf = isOwnedByActor(m.uid);
@@ -6739,10 +6782,10 @@ export default function VttBattleTab({
                               disabled={!playerToken || isDmPreviewingMap}
                               title={
                                 isDmPreviewingMap
-                                  ? 'Игрок находится на активной карте игроков'
+                                  ? t('vtt.playerOnMap', 'Игрок находится на активной карте игроков')
                                   : playerToken
-                                  ? 'Показать токен на карте'
-                                  : 'Токен ещё не на карте'
+                                  ? t('vtt.showTokenOnMap', 'Показать токен на карте')
+                                  : t('vtt.tokenNotOnMap', 'Токен ещё не на карте')
                               }
                               className={`flex items-center gap-2.5 min-w-0 flex-1 text-left ${
                                 playerToken ? 'hover:opacity-90 cursor-pointer' : 'cursor-default'
@@ -6765,17 +6808,17 @@ export default function VttBattleTab({
                                 <div className="text-xs font-bold text-slate-100 flex items-center gap-1.5 min-w-0">
                                   {(playerToken?.isSpecial || (isSelf && activeChar?.isSpecial)) && (
                                     <span className="px-1.5 py-0.5 rounded bg-purple-500/20 border border-purple-400/45 text-[9px] font-bold uppercase tracking-wider text-purple-200 shrink-0">
-                                      Особый
+                                      {t('vtt.specialBadge', 'Особый')}
                                     </span>
                                   )}
                                   <span className="truncate">{primaryLabel}</span>
                                   {isSelf && (
-                                    <span className="text-[10px] font-normal text-sky-400 shrink-0">(вы)</span>
+                                    <span className="text-[10px] font-normal text-sky-400 shrink-0">{t('vtt.youSuffix', '(вы)')}</span>
                                   )}
                                 </div>
                                 {secondaryLabel && (
                                   <div className="text-[10px] text-slate-400 truncate">
-                                    Игрок: {secondaryLabel}
+                                    {t('vtt.playerPrefix', 'Игрок:')} {secondaryLabel}
                                   </div>
                                 )}
                               </div>
@@ -6792,14 +6835,14 @@ export default function VttBattleTab({
                                     online ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.75)]' : 'bg-slate-600'
                                   }`}
                                 />
-                                {online ? 'онлайн' : 'офлайн'}
+                                {online ? t('vtt.online', 'онлайн') : t('vtt.offline', 'офлайн')}
                               </span>
                               {isDmModeActive && (
                                 <button
                                   type="button"
                                   onClick={() => removeLobbyMember(m.uid)}
                                   className="p-0.5 rounded text-slate-600 hover:text-rose-400 transition-colors cursor-pointer"
-                                  title="Убрать игрока из списка"
+                                  title={t('vtt.removeMember', 'Убрать игрока из списка')}
                                 >
                                   <X className="w-3 h-3" />
                                 </button>
@@ -6817,14 +6860,14 @@ export default function VttBattleTab({
                       onClick={() => spawnMyActiveToken()}
                       className="w-full py-1.5 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 text-xs font-bold transition-colors shrink-0 cursor-pointer"
                     >
-                      Выставить «{activeChar.name}» на карту
+                      {t('vtt.placeCharOnMap', 'Выставить «{name}» на карту').replace('{name}', activeChar.name)}
                     </button>
                   )}
 
                   {isRoomDM && (characters.length > 0 || activeChar) && (
                     <div className="pt-2.5 border-t border-slate-800/80 space-y-1.5 shrink-0">
                       <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-amber-300/85">
-                        Мои персонажи
+                        {t('vtt.myCharacters', 'Мои персонажи')}
                       </div>
                       <div className="space-y-1 max-h-36 overflow-y-auto pr-0.5 ud-homm-scroll">
                         {(characters.length > 0 ? characters : [activeChar]).filter(Boolean).map((char) => {
@@ -6846,7 +6889,7 @@ export default function VttBattleTab({
                                 className={`flex items-center gap-2 min-w-0 flex-1 text-left ${
                                   existingTok ? 'cursor-pointer hover:opacity-90' : 'cursor-default'
                                 }`}
-                                title={existingTok ? 'Показать токен на карте' : char.name}
+                                title={existingTok ? t('vtt.showTokenOnMap', 'Показать токен на карте') : char.name}
                               >
                                 <div className="w-6 h-6 rounded-full bg-slate-900 border border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
                                   {char.avatar ? (
@@ -6857,24 +6900,24 @@ export default function VttBattleTab({
                                     />
                                   ) : (
                                     <span className="text-[9px] font-bold text-amber-300 uppercase">
-                                      {(char.name || 'П').slice(0, 2)}
+                                      {(char.name || t('vtt.defaultPlayerInitial', 'П')).slice(0, 2)}
                                     </span>
                                   )}
                                 </div>
                                 <div className="flex items-center gap-1.5 min-w-0">
                                   {char.isSpecial && (
                                     <span className="px-1.5 py-0.5 rounded bg-purple-500/20 border border-purple-400/45 text-[9px] font-bold uppercase tracking-wider text-purple-200 shrink-0">
-                                      Особый
+                                      {t('vtt.specialBadge', 'Особый')}
                                     </span>
                                   )}
                                   <span className="text-xs font-semibold text-slate-100 truncate">
-                                    {char.name || 'Персонаж'}
+                                    {char.name || t('vtt.characterDefault', 'Персонаж')}
                                   </span>
                                 </div>
                               </button>
                               {existingTok ? (
                                 <span className="text-[10px] font-semibold text-emerald-400 shrink-0 px-1.5">
-                                  На карте
+                                  {t('vtt.onMap', 'На карте')}
                                 </span>
                               ) : (
                                 <button
@@ -6882,7 +6925,7 @@ export default function VttBattleTab({
                                   onClick={() => spawnMyActiveToken(char)}
                                   className="px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 text-[10.5px] font-bold transition-colors shrink-0 cursor-pointer"
                                 >
-                                  На карту
+                                  {t('vtt.toMap', 'На карту')}
                                 </button>
                               )}
                             </div>
@@ -6906,7 +6949,7 @@ export default function VttBattleTab({
                   <div className="flex items-center gap-2">
                     <MessageSquare className="w-4 h-4 text-amber-400 drop-shadow-[0_0_6px_rgba(251,191,36,0.45)] shrink-0" />
                     <h3 className="text-[11px] font-serif font-bold uppercase tracking-wider text-amber-300">
-                      Лог стола и бросков
+                      {t('vtt.logTitle', 'Лог стола и бросков')}
                     </h3>
                   </div>
                   <div className="flex items-center gap-1">
@@ -6916,17 +6959,17 @@ export default function VttBattleTab({
                         disabled={clearingLogs}
                         onClick={handleClearRoomLogs}
                         className="px-2 py-1 rounded-lg text-[10px] font-serif font-semibold text-slate-400 hover:text-rose-300 hover:bg-rose-950/50 transition-colors flex items-center gap-1 disabled:opacity-50"
-                        title="Очистить лог стола и бросков"
+                        title={t('vtt.clearLogTitle', 'Очистить лог стола и бросков')}
                       >
                         <Trash2 className="w-3 h-3" />
-                        <span>Очистить</span>
+                        <span>{t('vtt.clear', 'Очистить')}</span>
                       </button>
                     )}
                     <button
                       type="button"
                       onClick={() => setLeftDockPanel(null)}
                       className="p-1 rounded-lg text-slate-400 hover:text-amber-200 hover:bg-slate-800/70 transition-colors"
-                      title="Скрыть лог"
+                      title={t('vtt.hideLog', 'Скрыть лог')}
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -6936,16 +6979,19 @@ export default function VttBattleTab({
                 <div className="overflow-y-auto p-3 space-y-2">
                   {visibleRoomLogs.length === 0 ? (
                     <p className="text-xs text-slate-500 italic px-1 py-1">
-                      Броски участников появятся здесь...
+                      {t('vtt.logEmpty', 'Броски участников появятся здесь...')}
                     </p>
                   ) : (
                     [...visibleRoomLogs].reverse().map((log, idx) => {
                       const isLatest = idx === 0;
                       const timeStr = log.timestamp
-                        ? new Date(log.timestamp).toLocaleTimeString('ru-RU', {
-                            hour: '2-digit',
-                            minute: '2-digit'
-                          })
+                        ? new Date(log.timestamp).toLocaleTimeString(
+                            language === 'en' ? 'en-US' : language === 'uk' ? 'uk-UA' : 'ru-RU',
+                            {
+                              hour: '2-digit',
+                              minute: '2-digit'
+                            }
+                          )
                         : '';
 
                       if (log.type === 'secret_request') {
@@ -6972,7 +7018,7 @@ export default function VttBattleTab({
                                   )}
                                 </div>
                                 <span className="px-1.5 py-0.5 rounded-md bg-purple-500/20 border border-purple-400/45 text-[9px] font-serif font-bold uppercase tracking-wider text-purple-200 shrink-0">
-                                  Скрытая заявка
+                                  {t('vtt.secretRequest', 'Скрытая заявка')}
                                 </span>
                               </div>
                               <div className="text-[11px] text-purple-100/95 leading-snug whitespace-pre-wrap break-words">
@@ -7007,7 +7053,7 @@ export default function VttBattleTab({
                                   )}
                                 </div>
                                 <span className="px-1.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/45 text-[9px] font-serif font-bold uppercase tracking-wider text-amber-200 shrink-0">
-                                  Заявка
+                                  {t('vtt.requestBadge', 'Заявка')}
                                 </span>
                               </div>
                               <div className="text-[11px] text-amber-50/95 leading-snug whitespace-pre-wrap break-words">
@@ -7183,7 +7229,7 @@ export default function VttBattleTab({
                                 </span>
                                 {(log.isCrit || log.isFumble) && (
                                   <span className="text-[9px] font-serif font-bold uppercase tracking-wider mt-0.5 leading-none">
-                                    {log.isCrit ? 'Крит' : 'Провал'}
+                                    {log.isCrit ? t('vtt.crit', 'Крит') : t('vtt.fumble', 'Провал')}
                                   </span>
                                 )}
                               </div>
@@ -7209,7 +7255,7 @@ export default function VttBattleTab({
                   >
                     <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-amber-500/20 shrink-0">
                       <span className="text-xs font-bold uppercase tracking-wider text-amber-200 flex items-center gap-1.5">
-                        <Settings className="w-3.5 h-3.5 text-amber-300" /> Карта и сетка
+                        <Settings className="w-3.5 h-3.5 text-amber-300" /> {t('vtt.mapAndGrid', 'Карта и сетка')}
                       </span>
                       <button
                         type="button"
@@ -7222,8 +7268,8 @@ export default function VttBattleTab({
 
                     <div className="grid grid-cols-2 gap-1 px-2 py-1.5 border-b border-amber-500/15 shrink-0">
                       {[
-                        { id: 'maps', label: 'Карта', icon: ImageIcon },
-                        { id: 'grid', label: 'Сетка', icon: Grid }
+                        { id: 'maps', label: t('vtt.tabMap', 'Карта'), icon: ImageIcon },
+                        { id: 'grid', label: t('vtt.tabGrid', 'Сетка'), icon: Grid }
                       ].map((tabItem) => {
                         const TabIcon = tabItem.icon;
                         const active = mapSettingsTab === tabItem.id;
@@ -7250,10 +7296,10 @@ export default function VttBattleTab({
                         <div className="space-y-2">
                           <div className="flex items-center justify-between gap-2">
                             <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                              Карты лобби ({mapsList.length})
+                              {t('vtt.lobbyMaps', 'Карты лобби ({n})').replace('{n}', mapsList.length)}
                             </div>
                             <label
-                              title="Загрузить новую карту с устройства"
+                              title={t('vtt.uploadMapDevice', 'Загрузить новую карту с устройства')}
                               className="w-7 h-7 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 flex items-center justify-center cursor-pointer transition-colors shrink-0"
                             >
                               <Plus className="w-4 h-4" />
@@ -7316,12 +7362,12 @@ export default function VttBattleTab({
                                               setEditingMapTitle('');
                                             }
                                           }}
-                                          placeholder="Название карты..."
+                                          placeholder={t('vtt.mapNamePh', 'Название карты...')}
                                           className="min-w-0 flex-1 px-2 py-1 rounded-lg bg-slate-950 border border-amber-500/60 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
                                         />
                                         <button
                                           type="submit"
-                                          title="Сохранить название"
+                                          title={t('vtt.saveTitle', 'Сохранить название')}
                                           className="p-1 rounded-lg text-emerald-400 hover:bg-emerald-500/15 shrink-0"
                                         >
                                           <Check className="w-3.5 h-3.5" />
@@ -7332,7 +7378,7 @@ export default function VttBattleTab({
                                             setEditingMapId(null);
                                             setEditingMapTitle('');
                                           }}
-                                          title="Отмена"
+                                          title={t('vtt.cancel', 'Отмена')}
                                           className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-900 shrink-0"
                                         >
                                           <X className="w-3.5 h-3.5" />
@@ -7344,7 +7390,7 @@ export default function VttBattleTab({
                                           type="button"
                                           onClick={() => handlePreviewSavedMap(m)}
                                           className="flex items-center gap-2 text-left min-w-0 flex-1"
-                                          title="Открыть карту для подготовки (игроки останутся на своей карте)"
+                                          title={t('vtt.openForPrep', 'Открыть карту для подготовки (игроки останутся на своей карте)')}
                                         >
                                           {m.image ? (
                                             <img
@@ -7361,12 +7407,12 @@ export default function VttBattleTab({
                                             <div className="text-xs font-bold truncate">{m.title}</div>
                                             <div className="text-[10px] opacity-85 truncate">
                                               {isLiveForPlayers && isDmViewing
-                                                ? 'Видна игрокам • Вы здесь'
+                                                ? t('vtt.mapVisPlayersHere', 'Видна игрокам • Вы здесь')
                                                 : isLiveForPlayers
-                                                ? 'Сейчас у игроков'
+                                                ? t('vtt.mapVisPlayersNow', 'Сейчас у игроков')
                                                 : isDmViewing
-                                                ? 'Предпросмотр Мастера'
-                                                : 'Скрыта от игроков'}
+                                                ? t('vtt.mapVisDmPreview', 'Предпросмотр Мастера')
+                                                : t('vtt.mapVisHidden', 'Скрыта от игроков')}
                                             </div>
                                           </div>
                                         </button>
@@ -7378,16 +7424,16 @@ export default function VttBattleTab({
                                               handlePublishMapToPlayers(m);
                                             }}
                                             className="p-1 rounded-lg text-slate-400 hover:text-emerald-300 hover:bg-slate-900 shrink-0"
-                                            title="Переключить всех игроков на эту карту"
+                                            title={t('vtt.switchPlayersMap', 'Переключить всех игроков на эту карту')}
                                           >
                                             <Eye className="w-3.5 h-3.5" />
                                           </button>
                                         ) : (
                                           <span
                                             className="px-1.5 py-0.5 rounded-md bg-emerald-950/90 border border-emerald-500/40 text-[9px] font-bold text-emerald-300 shrink-0"
-                                            title="Эта карта сейчас открыта для игроков"
+                                            title={t('vtt.mapOpenPlayers', 'Эта карта сейчас открыта для игроков')}
                                           >
-                                            У игроков
+                                            {t('vtt.atPlayers', 'У игроков')}
                                           </span>
                                         )}
                                         <button
@@ -7398,7 +7444,7 @@ export default function VttBattleTab({
                                             setEditingMapTitle(m.title || '');
                                           }}
                                           className="p-1 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-slate-900 shrink-0"
-                                          title="Изменить название карты"
+                                          title={t('vtt.editMapName', 'Изменить название карты')}
                                         >
                                           <Pencil className="w-3.5 h-3.5" />
                                         </button>
@@ -7406,7 +7452,7 @@ export default function VttBattleTab({
                                           type="button"
                                           onClick={() => handleDeleteSavedMap(m.id)}
                                           className="p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-slate-900 shrink-0"
-                                          title="Удалить карту"
+                                          title={t('vtt.deleteMap', 'Удалить карту')}
                                         >
                                           <Trash2 className="w-3.5 h-3.5" />
                                         </button>
@@ -7418,7 +7464,7 @@ export default function VttBattleTab({
                             </div>
                           ) : (
                             <p className="text-[11px] text-slate-500 pt-1">
-                              Нажмите «+», чтобы загрузить карту с устройства.
+                              {t('vtt.noMapsHint', 'Нажмите «+», чтобы загрузить карту с устройства.')}
                             </p>
                           )}
                         </div>
@@ -7436,7 +7482,7 @@ export default function VttBattleTab({
                                   : 'bg-transparent border-slate-700/60 text-slate-400 hover:border-amber-500/35'
                               }`}
                             >
-                              Сетка: {activeGridEnabled ? 'Вкл' : 'Скрыта'}
+                              {t('vtt.gridLabel', 'Сетка:')} {activeGridEnabled ? t('vtt.on', 'Вкл') : t('vtt.hidden', 'Скрыта')}
                             </button>
                             <button
                               type="button"
@@ -7447,7 +7493,7 @@ export default function VttBattleTab({
                                   : 'bg-transparent border-slate-700/60 text-slate-400 hover:border-amber-500/35'
                               }`}
                             >
-                              Магнит: {snapToGrid ? 'Вкл' : 'Выкл'}
+                              {t('vtt.magnetLabel', 'Магнит:')} {snapToGrid ? t('vtt.on', 'Вкл') : t('vtt.off', 'Выкл')}
                             </button>
                           </div>
 
@@ -7456,7 +7502,7 @@ export default function VttBattleTab({
                           {/* Cell size (unboxed) */}
                           <div className="space-y-1.5 py-0.5">
                             <div className="flex items-center justify-between text-[11px]">
-                              <span className="text-slate-300">Размер клетки</span>
+                              <span className="text-slate-300">{t('vtt.cellSize', 'Размер клетки')}</span>
                               <span className="font-mono font-bold text-amber-300">
                                 {activeGridSize} px
                               </span>
@@ -7480,12 +7526,12 @@ export default function VttBattleTab({
                           <div className="grid grid-cols-2 gap-4 py-0.5">
                             <div className="space-y-1">
                               <div className="flex items-center justify-between text-[10.5px]">
-                                <span className="text-slate-300">Сдвиг X</span>
+                                <span className="text-slate-300">{t('vtt.offsetX', 'Сдвиг X')}</span>
                                 <button
                                   type="button"
                                   onClick={() => updateActiveMapSettings({ gridOffsetX: 0 })}
                                   className="font-mono font-bold text-amber-300 hover:underline cursor-pointer"
-                                  title="Сбросить на 0"
+                                  title={t('vtt.resetZero', 'Сбросить на 0')}
                                 >
                                   {activeGridOffsetX}
                                 </button>
@@ -7505,12 +7551,12 @@ export default function VttBattleTab({
 
                             <div className="space-y-1">
                               <div className="flex items-center justify-between text-[10.5px]">
-                                <span className="text-slate-300">Сдвиг Y</span>
+                                <span className="text-slate-300">{t('vtt.offsetY', 'Сдвиг Y')}</span>
                                 <button
                                   type="button"
                                   onClick={() => updateActiveMapSettings({ gridOffsetY: 0 })}
                                   className="font-mono font-bold text-amber-300 hover:underline cursor-pointer"
-                                  title="Сбросить на 0"
+                                  title={t('vtt.resetZero', 'Сбросить на 0')}
                                 >
                                   {activeGridOffsetY}
                                 </button>
@@ -7534,20 +7580,20 @@ export default function VttBattleTab({
                           {/* Color & opacity (unboxed) */}
                           <div className="space-y-2 py-0.5">
                             <div className="flex items-center justify-between text-[11px]">
-                              <span className="text-slate-300">Цвет и прозрачность</span>
+                              <span className="text-slate-300">{t('vtt.colorAndOpacity', 'Цвет и прозрачность')}</span>
                               <span className="font-mono font-bold text-amber-300">
                                 {Math.round(activeGridOpacity * 100)}%
                               </span>
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5">
                               {[
-                                { label: 'Золотой', hex: '#f59e0b' },
-                                { label: 'Белый', hex: '#f8fafc' },
-                                { label: 'Чёрный', hex: '#020617' },
-                                { label: 'Небесный', hex: '#38bdf8' },
-                                { label: 'Изумрудный', hex: '#10b981' },
-                                { label: 'Алый', hex: '#ef4444' },
-                                { label: 'Бронзовый', hex: '#a88b68' }
+                                { label: t('vtt.colorGold', 'Золотой'), hex: '#f59e0b' },
+                                { label: t('vtt.colorWhite', 'Белый'), hex: '#f8fafc' },
+                                { label: t('vtt.colorBlack', 'Чёрный'), hex: '#020617' },
+                                { label: t('vtt.colorSky', 'Небесный'), hex: '#38bdf8' },
+                                { label: t('vtt.colorEmerald', 'Изумрудный'), hex: '#10b981' },
+                                { label: t('vtt.colorCrimson', 'Алый'), hex: '#ef4444' },
+                                { label: t('vtt.colorBronze', 'Бронзовый'), hex: '#a88b68' }
                               ].map((presetColor) => {
                                 const active = activeGridColor.toLowerCase() === presetColor.hex;
                                 return (
@@ -7568,7 +7614,7 @@ export default function VttBattleTab({
                                 );
                               })}
                               <label
-                                title="Свой RGB-цвет"
+                                title={t('vtt.customRgb', 'Свой RGB-цвет')}
                                 className="ml-auto px-2 py-0.5 rounded-lg bg-transparent hover:bg-amber-500/10 border border-amber-500/25 text-[10px] font-semibold text-slate-300 flex items-center gap-1 cursor-pointer"
                               >
                                 <span>RGB</span>
@@ -7697,14 +7743,14 @@ export default function VttBattleTab({
                           className="text-sm font-extrabold leading-tight truncate"
                           style={{ color: swColorMeta.core }}
                         >
-                          {sw.name || 'Духовное оружие'}
+                          {sw.name || t('vtt.swTitle', 'Духовное оружие')}
                         </h3>
                         <p className="text-[11px] text-slate-400 mt-0.5 truncate">
-                          {swFormMeta.label} • {sw.slotLevel || 2} круг
+                          {t(`spiritual.form.${swFormMeta.id}.label`, swFormMeta.label)} • {sw.slotLevel || 2} {t('vtt.levelSuffix', 'круг')}
                         </p>
                         {sw.ownerName && (
                           <p className="text-[10px] text-slate-500 truncate">
-                            Призыватель: {sw.ownerName}
+                            {t('vtt.summonerPrefix', 'Призыватель:')} {sw.ownerName}
                           </p>
                         )}
                       </div>
@@ -7712,7 +7758,7 @@ export default function VttBattleTab({
                         type="button"
                         onClick={() => setSelectedMapTokenId(null)}
                         className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors shrink-0"
-                        title="Закрыть"
+                        title={t('vtt.close', 'Закрыть')}
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -7727,14 +7773,14 @@ export default function VttBattleTab({
                             updateToken(sw.id, { attackedAt: ts });
                             setSwAnimTick(ts);
                             onRoll?.(
-                              `${sw.name || 'Духовное оружие'} — Атака`,
+                              t('vtt.swAttackLabel', '{name} — Атака').replace('{name}', sw.name || t('vtt.swTitle', 'Духовное оружие')),
                               `1d20${formatMod(atkBonus)}`
                             );
                           }}
                           className="py-2 px-2 rounded-xl border bg-amber-500/15 hover:bg-amber-500/25 border-amber-400/60 text-amber-200 font-mono text-xs font-extrabold flex flex-col items-center gap-0.5 transition-colors"
                         >
                           <span className="font-sans text-[10px] uppercase tracking-wider text-amber-300/85">
-                            Атака
+                            {t('vtt.attack', 'Атака')}
                           </span>
                           <span>1d20{formatMod(atkBonus)}</span>
                         </button>
@@ -7742,27 +7788,27 @@ export default function VttBattleTab({
                           type="button"
                           onClick={() =>
                             onRoll?.(
-                              `${sw.name || 'Духовное оружие'} — Урон (силовое поле)`,
+                              t('vtt.swDamageLabel', '{name} — Урон (силовое поле)').replace('{name}', sw.name || t('vtt.swTitle', 'Духовное оружие')),
                               dmgFormula
                             )
                           }
                           className="py-2 px-2 rounded-xl border bg-sky-500/15 hover:bg-sky-500/25 border-sky-400/60 text-sky-200 font-mono text-xs font-extrabold flex flex-col items-center gap-0.5 transition-colors"
                         >
                           <span className="font-sans text-[10px] uppercase tracking-wider text-sky-300/85">
-                            Урон (поле)
+                            {t('vtt.damageForce', 'Урон (поле)')}
                           </span>
                           <span>{dmgFormula}</span>
                         </button>
                       </div>
 
                       <div className="text-[10px] text-slate-400 bg-slate-900/70 border border-slate-800 rounded-xl px-2.5 py-1.5 flex items-center justify-between">
-                        <span>Перемещение (бон. действ.)</span>
-                        <span className="font-mono font-bold text-slate-200">20 фт.</span>
+                        <span>{t('vtt.swMoveBonus', 'Перемещение (бон. действ.)')}</span>
+                        <span className="font-mono font-bold text-slate-200">20 {t('vtt.ft', 'фт.')}</span>
                       </div>
 
                       <div className="space-y-1.5">
                         <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          Сменить форму
+                          {t('vtt.changeForm', 'Сменить форму')}
                         </div>
                         <div className="grid grid-cols-3 gap-1.5">
                           {SPIRITUAL_WEAPON_FORMS.map((wf) => {
@@ -7789,7 +7835,7 @@ export default function VttBattleTab({
                                   />
                                 </div>
                                 <span className="text-[9px] font-semibold leading-none">
-                                  {wf.short}
+                                  {t(`spiritual.form.${wf.id}.short`, wf.short)}
                                 </span>
                               </button>
                             );
@@ -7799,7 +7845,7 @@ export default function VttBattleTab({
 
                       <div className="space-y-1.5">
                         <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          Цвет энергии
+                          {t('vtt.energyColor', 'Цвет энергии')}
                         </div>
                         <div className="flex items-center gap-2">
                           {SPIRITUAL_WEAPON_COLORS.map((c) => {
@@ -7808,7 +7854,7 @@ export default function VttBattleTab({
                               <button
                                 key={c.id}
                                 type="button"
-                                title={c.label}
+                                title={t(`spiritual.color.${c.id}`, c.label)}
                                 onClick={() => updateToken(sw.id, { color: c.hex })}
                                 style={{
                                   backgroundColor: c.hex,
@@ -7836,7 +7882,7 @@ export default function VttBattleTab({
                           className="py-1.5 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-semibold text-amber-200 flex items-center justify-center gap-1 transition-colors"
                         >
                           <Sparkles className="w-3 h-3" />
-                          <span>Эффект</span>
+                          <span>{t('vtt.effectBtn', 'Эффект')}</span>
                         </button>
                         <button
                           type="button"
@@ -7844,7 +7890,7 @@ export default function VttBattleTab({
                           className="py-1.5 px-2 rounded-xl bg-rose-950/70 hover:bg-rose-900/80 border border-rose-500/40 text-[11px] font-semibold text-rose-200 flex items-center justify-center gap-1 transition-colors"
                         >
                           <Trash2 className="w-3 h-3" />
-                          <span>Развеять</span>
+                          <span>{t('vtt.dismissBtn', 'Развеять')}</span>
                         </button>
                       </div>
                     </div>
@@ -7901,11 +7947,11 @@ export default function VttBattleTab({
                           {sm.name}
                         </h3>
                         <p className="text-[11px] text-slate-400 mt-0.5 truncate">
-                          {vfx.label} • {sm.size || 1}×{sm.size || 1}
+                          {t(`summonVfx.${vfx.id}.label`, vfx.label)} • {sm.size || 1}×{sm.size || 1}
                         </p>
                         {sm.ownerName && (
                           <p className="text-[10px] text-slate-500 truncate">
-                            Призыватель: {sm.ownerName}
+                            {t('vtt.summonerPrefix', 'Призыватель:')} {sm.ownerName}
                           </p>
                         )}
                       </div>
@@ -7913,7 +7959,7 @@ export default function VttBattleTab({
                         type="button"
                         onClick={() => setSelectedMapTokenId(null)}
                         className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors shrink-0"
-                        title="Закрыть"
+                        title={t('vtt.close', 'Закрыть')}
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -7922,7 +7968,7 @@ export default function VttBattleTab({
                     <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
                       <div className="grid grid-cols-3 gap-1.5">
                         <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-2 text-center">
-                          <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">КД</div>
+                          <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{t('vtt.acShort', 'КД')}</div>
                           <input
                             type="text"
                             inputMode="numeric"
@@ -7936,7 +7982,7 @@ export default function VttBattleTab({
                         </div>
                         <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-2 text-center">
                           <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                            {sm.inInitiative ? 'Иниц.' : 'Вне хода'}
+                            {sm.inInitiative ? t('vtt.initShort', 'Иниц.') : t('vtt.outOfTurn', 'Вне хода')}
                           </div>
                           {sm.inInitiative ? (
                             <input
@@ -7956,16 +8002,16 @@ export default function VttBattleTab({
                           )}
                         </div>
                         <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-2 text-center">
-                          <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Скор.</div>
+                          <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{t('vtt.speedShort', 'Скор.')}</div>
                           <div className="font-mono text-xs font-bold text-emerald-300 leading-5">
-                            {sm.speed || 30} фт.
+                            {sm.speed || 30} {t('vtt.ft', 'фт.')}
                           </div>
                         </div>
                       </div>
 
                       <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 space-y-2">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="font-bold text-rose-300">Хиты</span>
+                          <span className="font-bold text-rose-300">{t('vtt.hitsLabel', 'Хиты')}</span>
                           <div className="flex items-center gap-1 font-mono tabular-nums">
                             <input
                               type="text"
@@ -8031,7 +8077,7 @@ export default function VttBattleTab({
                               }`}
                             >
                               <TokenConditionIcon id={cond.id} className="w-2.5 h-2.5" />
-                              <span>{cond.label}</span>
+                              <span>{t(`condition.${cond.id}.label`, cond.label)}</span>
                             </button>
                           );
                         })}
@@ -8042,7 +8088,7 @@ export default function VttBattleTab({
                           <DiceFormulaText
                             text={sm.traits}
                             onRoll={onRoll}
-                            rollLabel={`${sm.name} — Особенность`}
+                            rollLabel={`${sm.name} — ${t('vtt.traitSuffix', 'Особенность')}`}
                           />
                         </div>
                       )}
@@ -8050,7 +8096,7 @@ export default function VttBattleTab({
                       {actions.length > 0 && (
                         <div className="space-y-1.5">
                           <h4 className="text-[10px] font-bold uppercase tracking-wider text-amber-400 border-b border-slate-800 pb-1">
-                            Действия
+                            {t('vtt.actionsLabel', 'Действия')}
                           </h4>
                           {actions.map((act, idx) => (
                             <div
@@ -8067,24 +8113,24 @@ export default function VttBattleTab({
                                       updateToken(sm.id, { attackedAt: ts });
                                       setSwAnimTick(ts);
                                       onRoll?.(
-                                        `${sm.name}: ${act.name} (Попадание)`,
+                                        `${sm.name}: ${act.name} (${t('vtt.hitLabel', 'Попадание')})`,
                                         `1d20${String(act.bonus).startsWith('+') || String(act.bonus).startsWith('-') ? act.bonus : `+${act.bonus}`}`
                                       );
                                     }}
                                     className="px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 font-mono text-[11px] font-bold"
                                   >
-                                    Попадание {act.bonus}
+                                    {t('vtt.hitLabel', 'Попадание')} {act.bonus}
                                   </button>
                                 )}
                                 {act.damage && (
                                   <button
                                     type="button"
                                     onClick={() =>
-                                      onRoll?.(`${sm.name}: ${act.name} (Урон)`, act.damage)
+                                      onRoll?.(`${sm.name}: ${act.name} (${t('vtt.damageLabel', 'Урон')})`, act.damage)
                                     }
                                     className="px-2 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 hover:bg-rose-500/30 font-mono text-[11px] font-bold"
                                   >
-                                    Урон {act.damage}
+                                    {t('vtt.damageLabel', 'Урон')} {act.damage}
                                   </button>
                                 )}
                               </div>
@@ -8095,23 +8141,23 @@ export default function VttBattleTab({
 
                       <div className="space-y-1.5">
                         <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          Стиль эффекта
+                          {t('vtt.effectStyle', 'Стиль эффекта')}
                         </div>
                         <div className="flex items-center gap-2">
-                          {SUMMON_VFX_THEMES.map((t) => {
-                            const active = (sm.vfxTheme || 'divine') === t.id;
+                          {SUMMON_VFX_THEMES.map((theme) => {
+                            const active = (sm.vfxTheme || 'divine') === theme.id;
                             return (
                               <button
-                                key={t.id}
+                                key={theme.id}
                                 type="button"
-                                title={t.label}
+                                title={t(`summonVfx.${theme.id}.label`, theme.label)}
                                 onClick={() =>
-                                  updateToken(sm.id, { vfxTheme: t.id, color: t.hex })
+                                  updateToken(sm.id, { vfxTheme: theme.id, color: theme.hex })
                                 }
                                 style={{
-                                  backgroundColor: t.hex,
+                                  backgroundColor: theme.hex,
                                   boxShadow: active
-                                    ? `0 0 0 2px #020617, 0 0 0 3.5px ${t.hex}`
+                                    ? `0 0 0 2px #020617, 0 0 0 3.5px ${theme.hex}`
                                     : undefined
                                 }}
                                 className={`w-6 h-6 rounded-full transition-transform ${
@@ -8134,17 +8180,20 @@ export default function VttBattleTab({
                           className="py-1.5 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-semibold text-amber-200 flex items-center justify-center gap-1"
                         >
                           <Sparkles className="w-3 h-3" />
-                          <span>Эффект</span>
+                          <span>{t('vtt.effectBtn', 'Эффект')}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() =>
-                            handleDismissSpiritualWeapon(sm.id, `«${sm.name}» отозван с карты.`)
+                            handleDismissSpiritualWeapon(
+                              sm.id,
+                              t('vtt.summonDismissed', '«{name}» отозван с карты.').replace('{name}', sm.name)
+                            )
                           }
                           className="py-1.5 px-2 rounded-xl bg-rose-950/70 hover:bg-rose-900/80 border border-rose-500/40 text-[11px] font-semibold text-rose-200 flex items-center justify-center gap-1"
                         >
                           <Trash2 className="w-3 h-3" />
-                          <span>Отозвать</span>
+                          <span>{t('vtt.recallBtn', 'Отозвать')}</span>
                         </button>
                       </div>
                     </div>
@@ -8166,7 +8215,7 @@ export default function VttBattleTab({
                 type="button"
                 onClick={() => handleZoomByStep(-0.15)}
                 className="ud-zoom-btn p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-amber-400 transition-colors"
-                title="Отдалить карту"
+                title={t('vtt.zoomOut', 'Отдалить карту')}
               >
                 <ZoomOut className="w-3.5 h-3.5" />
               </button>
@@ -8177,7 +8226,7 @@ export default function VttBattleTab({
                 type="button"
                 onClick={() => handleZoomByStep(0.15)}
                 className="ud-zoom-btn p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-amber-400 transition-colors"
-                title="Приблизить карту"
+                title={t('vtt.zoomIn', 'Приблизить карту')}
               >
                 <ZoomIn className="w-3.5 h-3.5" />
               </button>
@@ -8191,7 +8240,7 @@ export default function VttBattleTab({
                   )
                 }
                 className="ud-zoom-btn p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition-colors"
-                title="Отцентрировать карту"
+                title={t('vtt.centerMap', 'Отцентрировать карту')}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
@@ -8199,12 +8248,12 @@ export default function VttBattleTab({
 
             <div className="hidden 2xl:block absolute bottom-3.5 left-[174px] bg-slate-950/80 border border-slate-800/80 px-3 py-1.5 rounded-xl text-[11px] text-slate-400 pointer-events-none">
               {tool === 'move'
-                ? '1 клетка = 5 фт.'
+                ? t('vtt.hintMove', '1 клетка = 5 фт.')
                 : tool === 'wisp'
-                ? 'Кликните по карте — пинг-указатель вспыхнет для всех'
+                ? t('vtt.hintWisp', 'Кликните по карте — пинг-указатель вспыхнет для всех')
                 : tool === 'ruler'
-                ? 'Тяните от токена или точки для измерения'
-                : 'Зажмите и тяните — AoE-шаблон виден всем'}
+                ? t('vtt.hintRuler', 'Тяните от токена или точки для измерения')
+                : t('vtt.hintAoe', 'Зажмите и тяните — AoE-шаблон виден всем')}
             </div>
 
             {/* Всплывающая по центру экрана надпись номера раунда при начале боя и смене раундов */}
@@ -8228,10 +8277,10 @@ export default function VttBattleTab({
                   />
                   <div className="relative space-y-1">
                     <div className="text-[10px] sm:text-xs font-serif font-bold uppercase tracking-[0.35em] text-amber-300/90 drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]">
-                      {roundBanner.isStart ? 'Начало боя' : 'Новый раунд'}
+                      {roundBanner.isStart ? t('vtt.combatStart', 'Начало боя') : t('vtt.newRound', 'Новый раунд')}
                     </div>
                     <div className="text-3xl sm:text-5xl font-serif font-extrabold uppercase tracking-[0.18em] text-amber-300 drop-shadow-[0_4px_24px_rgba(245,158,11,0.6)]">
-                      Раунд {roundBanner.round}
+                      {t('vtt.roundLabel', 'Раунд {n}').replace('{n}', roundBanner.round)}
                     </div>
                   </div>
                 </div>
@@ -8249,7 +8298,7 @@ export default function VttBattleTab({
                 >
                   <div className="pointer-events-auto flex flex-col items-center gap-1 pb-3 shrink-0">
                     <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] tabular-nums whitespace-nowrap">
-                      Раунд {roomData.round || 1}
+                      {t('vtt.roundLabel', 'Раунд {n}').replace('{n}', roomData.round || 1)}
                     </span>
                     <div className="flex items-center gap-1">
                       {isDmModeActive && ((roomData.round || 1) > 1 || normalizedTurnIndex > 0) && (
@@ -8257,7 +8306,7 @@ export default function VttBattleTab({
                           type="button"
                           onClick={resetCombatRounds}
                           className="w-7 h-7 rounded-full bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 text-slate-300 hover:text-amber-300 flex items-center justify-center shadow-lg transition-colors"
-                          title="Сбросить раунды (вернуть к исходному порядку по инициативе)"
+                          title={t('vtt.resetRounds', 'Сбросить раунды (вернуть к исходному порядку по инициативе)')}
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                         </button>
@@ -8267,7 +8316,7 @@ export default function VttBattleTab({
                           type="button"
                           onClick={toggleCombatMode}
                           className="w-7 h-7 rounded-full bg-rose-950/85 hover:bg-rose-900 border border-rose-500/45 text-rose-300 flex items-center justify-center shadow-lg transition-colors"
-                          title="Завершить бой"
+                          title={t('vtt.endCombat', 'Завершить бой')}
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -8275,7 +8324,7 @@ export default function VttBattleTab({
                     </div>
                   </div>
                   <span className="pointer-events-auto text-[11px] text-slate-300/80 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] pb-4 px-2">
-                    Нет токенов на карте
+                    {t('vtt.noTokensOnMap', 'Нет токенов на карте')}
                   </span>
                 </div>
               ) : (
@@ -8299,7 +8348,7 @@ export default function VttBattleTab({
                         className="pointer-events-auto absolute bottom-12 sm:bottom-5 right-[calc(50%+46px)] z-20 flex flex-col items-center gap-1"
                       >
                         <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] tabular-nums whitespace-nowrap">
-                          Раунд {roomData.round || 1}
+                          {t('vtt.roundLabel', 'Раунд {n}').replace('{n}', roomData.round || 1)}
                         </span>
                         {isDmModeActive && (
                           <div className="flex items-center gap-1">
@@ -8308,7 +8357,7 @@ export default function VttBattleTab({
                                 type="button"
                                 onClick={resetCombatRounds}
                                 className="w-7 h-7 rounded-full bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 text-slate-300 hover:text-amber-300 flex items-center justify-center shadow-lg transition-colors"
-                                title="Сбросить раунды (вернуть к исходному порядку по инициативе)"
+                                title={t('vtt.resetRounds', 'Сбросить раунды (вернуть к исходному порядку по инициативе)')}
                               >
                                 <RotateCcw className="w-3.5 h-3.5" />
                               </button>
@@ -8317,7 +8366,7 @@ export default function VttBattleTab({
                               type="button"
                               onClick={toggleCombatMode}
                               className="w-7 h-7 rounded-full bg-rose-950/85 hover:bg-rose-900 border border-rose-500/45 text-rose-300 flex items-center justify-center shadow-lg transition-colors"
-                              title="Завершить бой"
+                              title={t('vtt.endCombat', 'Завершить бой')}
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
@@ -8385,7 +8434,7 @@ export default function VttBattleTab({
                                       'transform 420ms cubic-bezier(0.22, 1, 0.36, 1), width 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 280ms ease',
                                     zIndex: isCurrentTurn ? 25 : isLastInQueue ? 2 : 18 - Math.min(idx, 12)
                                   }}
-                                  title={`${c.name} • Инициатива ${c.initiative ?? 0} (нажмите для управления)`}
+                                  title={t('vtt.tokenInitTooltip', '{name} • Инициатива {init} (нажмите для управления)').replace('{name}', c.name).replace('{init}', c.initiative ?? 0)}
                                   className="group absolute bottom-0 left-0 flex flex-col items-center focus:outline-none hover:-translate-y-0.5"
                                 >
                                   <span
@@ -8396,7 +8445,7 @@ export default function VttBattleTab({
                                       textShadow: '0 1px 4px rgba(0, 0, 0, 1)'
                                     }}
                                   >
-                                    Ход
+                                    {t('vtt.turnShort', 'Ход')}
                                   </span>
 
                                   <div
@@ -8446,7 +8495,7 @@ export default function VttBattleTab({
                                     {condList.length > 0 && (
                                       <span
                                         className="absolute -top-1 -right-1 z-20 w-4 h-4 rounded-full bg-purple-950 border border-purple-400 text-[9px] font-bold text-purple-200 flex items-center justify-center shadow"
-                                        title={`Эффекты: ${condList.length}`}
+                                        title={t('vtt.effectsCount', 'Эффекты: {n}').replace('{n}', condList.length)}
                                       >
                                         {condList.length}
                                       </span>
@@ -8487,10 +8536,10 @@ export default function VttBattleTab({
                               type="button"
                               onClick={nextTurn}
                               className="ud-btn-gold px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-full backdrop-blur-md active:scale-95 font-extrabold text-[11px] sm:text-xs flex items-center gap-1 sm:gap-1.5 transition-all whitespace-nowrap"
-                              title="Передать ход следующему (первый токен уйдёт в конец очереди)"
+                              title={t('vtt.nextTurnTitle', 'Передать ход следующему (первый токен уйдёт в конец очереди)')}
                             >
-                              <span className="hidden sm:inline">След. ход</span>
-                              <span className="sm:hidden">Ход</span>
+                              <span className="hidden sm:inline">{t('vtt.nextTurn', 'След. ход')}</span>
+                              <span className="sm:hidden">{t('vtt.turnShort', 'Ход')}</span>
                               <SkipForward className="w-3.5 h-3.5" />
                             </button>
                           </div>
@@ -8531,11 +8580,11 @@ export default function VttBattleTab({
                       <div className="min-w-0">
                         <div className="ud-vtt-token-name text-xs font-extrabold text-amber-300 truncate">{c.name}</div>
                         <div className="ud-vtt-token-meta text-[10px] text-slate-400">
-                          КД:{' '}
+                          {t('vtt.acShort', 'КД')}:{' '}
                           <span className="font-mono font-bold text-sky-300">
-                            {hideStats ? '???' : `${c.ac ?? 10}${condList.includes('cover') ? ' (+укр.)' : ''}`}
+                            {hideStats ? '???' : `${c.ac ?? 10}${condList.includes('cover') ? t('vtt.coverBonus', ' (+укр.)') : ''}`}
                           </span>{' '}
-                          • ХП:{' '}
+                          • {t('vtt.hpShort', 'ХП')}:{' '}
                           <span className="font-mono font-bold text-rose-300">
                             {hideStats ? '???' : `${c.hpCurrent ?? 0}/${c.hpMax ?? 0}`}
                           </span>
@@ -8546,7 +8595,7 @@ export default function VttBattleTab({
                           type="button"
                           onClick={() => focusTokenOnMap(c)}
                           className="ud-vtt-token-icon-btn p-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-amber-300 transition-colors"
-                          title="Найти токен на карте"
+                          title={t('vtt.findToken', 'Найти токен на карте')}
                         >
                           <Crosshair className="w-3.5 h-3.5" />
                         </button>
@@ -8554,7 +8603,7 @@ export default function VttBattleTab({
                           type="button"
                           onClick={() => setSelectedQueueTokenId(null)}
                           className="ud-vtt-token-icon-btn p-1.5 rounded-lg text-slate-400 hover:text-white transition-colors"
-                          title="Закрыть"
+                          title={t('vtt.close', 'Закрыть')}
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -8563,7 +8612,7 @@ export default function VttBattleTab({
 
                     <div className="ud-vtt-token-body max-h-[68vh] overflow-y-auto p-3 space-y-2.5">
                       <div className="ud-vtt-token-section flex items-center justify-between gap-2 rounded-xl p-2">
-                        <span className="ud-vtt-token-label text-[11px] text-slate-400">Инициатива</span>
+                        <span className="ud-vtt-token-label text-[11px] text-slate-400">{t('vtt.initiative', 'Инициатива')}</span>
                         <input
                           type="text"
                           inputMode="numeric"
@@ -8581,7 +8630,7 @@ export default function VttBattleTab({
 
                       {canEditToken && (
                         <div className="ud-vtt-token-section flex items-center justify-between gap-1.5 rounded-xl p-2">
-                          <span className="ud-vtt-token-label text-[11px] text-slate-400">Здоровье</span>
+                          <span className="ud-vtt-token-label text-[11px] text-slate-400">{t('vtt.health', 'Здоровье')}</span>
                           <div className="flex items-center gap-1">
                             {[-5, -1, 1, 5].map((delta) => (
                               <button
@@ -8613,9 +8662,9 @@ export default function VttBattleTab({
                         <div className="ud-vtt-token-section space-y-2.5 rounded-xl p-2.5">
                           <div>
                             <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-                              <span className="ud-vtt-token-section-title">Цвет контура</span>
+                              <span className="ud-vtt-token-section-title">{t('vtt.borderColor', 'Цвет контура')}</span>
                               <span className="text-[9px] font-normal normal-case text-slate-500">
-                                {activeColor === 'transparent' ? 'без контура' : activeColor}
+                                {activeColor === 'transparent' ? t('vtt.noBorder', 'без контура') : activeColor}
                               </span>
                             </div>
                             <div className="flex items-center gap-1.5 flex-wrap">
@@ -8626,7 +8675,7 @@ export default function VttBattleTab({
                                   <button
                                     key={preset.id}
                                     type="button"
-                                    title={preset.label}
+                                    title={t(`tokenColor.${preset.id}`, preset.label)}
                                     onClick={() => updateToken(c.id, { color: preset.hex })}
                                     style={!isTransparent ? { backgroundColor: preset.hex } : undefined}
                                     className={`w-5 h-5 rounded-full border flex items-center justify-center transition-all ${
@@ -8642,7 +8691,7 @@ export default function VttBattleTab({
                                 );
                               })}
                               <label
-                                title="Выбрать произвольный RGB-цвет"
+                                title={t('vtt.customBorderRgb', 'Выбрать произвольный RGB-цвет')}
                                 className="w-5 h-5 rounded-full border border-slate-600 bg-slate-950 overflow-hidden cursor-pointer flex items-center justify-center hover:border-amber-400"
                               >
                                 <input
@@ -8657,7 +8706,7 @@ export default function VttBattleTab({
 
                           <div>
                             <div className="ud-vtt-token-section-title text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-                              Рамка токена
+                              {t('vtt.tokenFrame', 'Рамка токена')}
                             </div>
                             <div className="ud-vtt-token-frames grid grid-cols-2 gap-1 max-h-28 overflow-y-auto pr-0.5">
                               {TOKEN_FRAMES.filter(
@@ -8676,7 +8725,7 @@ export default function VttBattleTab({
                                         : 'bg-slate-950/90 border-slate-800 text-slate-400 hover:text-slate-200'
                                     }`}
                                   >
-                                    {frame.label}
+                                    {t(`tokenFrame.${frame.id}.label`, frame.label)}
                                   </button>
                                 );
                               })}
@@ -8686,7 +8735,7 @@ export default function VttBattleTab({
                           {activeFrame !== 'default' && activeFrame !== 'none' && (
                             <div className="space-y-1">
                               <div className="flex items-center justify-between text-[10px] text-slate-400">
-                                <span className="ud-vtt-token-section-title font-bold uppercase tracking-wider">Размер рамки</span>
+                                <span className="ud-vtt-token-section-title font-bold uppercase tracking-wider">{t('vtt.frameSize', 'Размер рамки')}</span>
                                 <div className="flex items-center gap-1.5">
                                   <span className="font-mono text-amber-300">
                                     {Math.round((c.tokenFrameScale ?? 1) * 100)}%
@@ -8719,7 +8768,7 @@ export default function VttBattleTab({
                       {canEditToken && (
                         <div className="ud-vtt-token-section space-y-1.5 rounded-xl p-2.5">
                           <div className="ud-vtt-token-section-title text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            Состояния D&amp;D 5e
+                            {t('vtt.conditionsHeading', 'Состояния D&D 5e')}
                           </div>
                           <div className="grid grid-cols-2 gap-1.5">
                             {TOKEN_CONDITIONS.map((cond) => {
@@ -8728,7 +8777,7 @@ export default function VttBattleTab({
                                 <button
                                   key={cond.id}
                                   type="button"
-                                  title={cond.ruleHint}
+                                  title={t(`condition.${cond.id}.hint`, cond.ruleHint)}
                                   data-active={active ? 'true' : 'false'}
                                   onClick={() => toggleTokenCondition(c, cond.id)}
                                   className={`ud-vtt-token-chip ud-vtt-cond-btn px-2 py-1.5 rounded-lg border text-left text-[10px] font-semibold flex items-center gap-1.5 transition-all ${
@@ -8740,7 +8789,7 @@ export default function VttBattleTab({
                                   <span className="ud-vtt-cond-icon-wrap w-4 h-4 rounded-md flex items-center justify-center shrink-0">
                                     <TokenConditionIcon id={cond.id} className="w-3 h-3" />
                                   </span>
-                                  <span className="truncate">{cond.label}</span>
+                                  <span className="truncate">{t(`condition.${cond.id}.label`, cond.label)}</span>
                                 </button>
                               );
                             })}
@@ -8753,11 +8802,11 @@ export default function VttBattleTab({
                           <div className="flex items-center justify-between gap-2">
                             <span className="ud-vtt-token-section-title text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
                               <CircleDot className="w-3 h-3 text-amber-400" />
-                              Ауры
+                              {t('vtt.aurasHeading', 'Ауры')}
                             </span>
                             {auraList.length > 0 && (
                               <span className="text-[9px] font-mono text-amber-300">
-                                {auraList.length} акт.
+                                {auraList.length} {t('vtt.activeShort', 'акт.')}
                               </span>
                             )}
                           </div>
@@ -8769,7 +8818,7 @@ export default function VttBattleTab({
                                 <button
                                   key={aura.id}
                                   type="button"
-                                  title={aura.ruleHint}
+                                  title={t(`aura.${aura.id}.hint`, aura.ruleHint)}
                                   data-active={active ? 'true' : 'false'}
                                   onClick={() => toggleTokenAura(c, aura)}
                                   style={
@@ -8801,7 +8850,7 @@ export default function VttBattleTab({
                                     }}
                                     className="ud-vtt-aura-dot w-2.5 h-2.5 rounded-full shrink-0 border border-white/30"
                                   />
-                                  <span className="truncate flex-1">{aura.label}</span>
+                                  <span className="truncate flex-1">{t(`aura.${aura.id}.label`, aura.label)}</span>
                                   <span className="ud-vtt-aura-ft text-[9px] font-mono opacity-80 shrink-0">
                                     {activeEntry ? activeEntry.radiusFt : aura.defaultRadiusFt}
                                   </span>
@@ -8824,10 +8873,10 @@ export default function VttBattleTab({
                                           style={{ backgroundColor: entry.color || meta.color }}
                                           className="w-2 h-2 rounded-full shrink-0"
                                         />
-                                        <span className="truncate">{meta.label}</span>
+                                        <span className="truncate">{t(`aura.${meta.id}.label`, meta.label)}</span>
                                       </span>
                                       <span className="font-mono text-amber-300 shrink-0">
-                                        {entry.radiusFt} фт.
+                                        {entry.radiusFt} {t('vtt.ft', 'фт.')}
                                       </span>
                                     </div>
                                     <div className="flex items-center gap-1 flex-wrap">
@@ -8868,10 +8917,10 @@ export default function VttBattleTab({
                                               e.currentTarget.blur();
                                             }
                                           }}
-                                          aria-label="Свой радиус ауры в футах"
+                                          aria-label={t('vtt.customAuraRadiusAria', 'Свой радиус ауры в футах')}
                                           className="w-12 px-1 py-0.5 rounded border border-slate-700 bg-slate-950/90 font-mono text-[9px] font-bold text-amber-200 focus:outline-none focus:border-amber-400"
                                         />
-                                        <span>фт.</span>
+                                        <span>{t('vtt.ft', 'фт.')}</span>
                                       </label>
                                     </div>
                                   </div>
@@ -8897,17 +8946,17 @@ export default function VttBattleTab({
                               {c.hideStats ?? true ? (
                                 <>
                                   <EyeOff className="w-3.5 h-3.5" />
-                                  <span>Статы скрыты</span>
+                                  <span>{t('vtt.statsHidden', 'Статы скрыты')}</span>
                                 </>
                               ) : (
                                 <>
                                   <Eye className="w-3.5 h-3.5" />
-                                  <span>Статы видны</span>
+                                  <span>{t('vtt.statsVisible', 'Статы видны')}</span>
                                 </>
                               )}
                             </button>
                           ) : (
-                            <span className="text-[10px] text-slate-500">Токен игрока</span>
+                            <span className="text-[10px] text-slate-500">{t('vtt.playerToken', 'Токен игрока')}</span>
                           )}
                           <button
                             type="button"
@@ -8916,10 +8965,10 @@ export default function VttBattleTab({
                               setSelectedQueueTokenId(null);
                             }}
                             className="ud-vtt-token-delete px-2.5 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 text-rose-300 text-[11px] font-semibold flex items-center gap-1"
-                            title="Убрать токен с карты"
+                            title={t('vtt.removeTokenTitle', 'Убрать токен с карты')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
-                            <span>Убрать</span>
+                            <span>{t('vtt.removeToken', 'Убрать')}</span>
                           </button>
                         </div>
                       )}

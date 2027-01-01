@@ -15,11 +15,108 @@ import { useI18n } from '../i18n/useI18n.js';
 import { lockBodyScroll } from '../utils/scrollLock.js';
 
 const PAGE_SIZE = 48;
-let cachedSpells = null;
+const cachedSpellsByLang = new Map();
+
+function normalizeLangKey(language) {
+  if (language === 'uk') return 'uk';
+  if (language === 'en') return 'en';
+  return 'ru';
+}
+
+const SCHOOL_LABELS_BY_LANG = {
+  ru: {
+    'Воплощение': 'Воплощение',
+    'Ограждение': 'Ограждение',
+    'Прорицание': 'Прорицание',
+    'Иллюзия': 'Иллюзия',
+    'Некромантия': 'Некромантия',
+    'Преобразование': 'Преобразование',
+    'Очарование': 'Очарование',
+    'Вызов': 'Вызов'
+  },
+  uk: {
+    'Воплощение': 'Втілення',
+    'Ограждение': 'Огородження',
+    'Прорицание': 'Віщування',
+    'Иллюзия': 'Ілюзія',
+    'Некромантия': 'Некромантія',
+    'Преобразование': 'Перетворення',
+    'Очарование': 'Зачарування',
+    'Вызов': 'Виклик'
+  },
+  en: {
+    'Воплощение': 'Evocation',
+    'Ограждение': 'Abjuration',
+    'Прорицание': 'Divination',
+    'Иллюзия': 'Illusion',
+    'Некромантия': 'Necromancy',
+    'Преобразование': 'Transmutation',
+    'Очарование': 'Enchantment',
+    'Вызов': 'Conjuration'
+  }
+};
+
+const SCHOOL_TO_RU = {};
+Object.values(SCHOOL_LABELS_BY_LANG).forEach((map) => {
+  Object.entries(map).forEach(([ru, localized]) => {
+    SCHOOL_TO_RU[localized] = ru;
+  });
+});
+
+function getCanonicalSchool(school) {
+  return SCHOOL_TO_RU[school] || school;
+}
+
+const CLASS_LABELS_BY_LANG = {
+  ru: {
+    'Бард': 'Бард',
+    'Волшебник': 'Волшебник',
+    'Друид': 'Друид',
+    'Жрец': 'Жрец',
+    'Колдун': 'Колдун',
+    'Паладин': 'Паладин',
+    'Следопыт': 'Следопыт',
+    'Чародей': 'Чародей'
+  },
+  uk: {
+    'Бард': 'Бард',
+    'Волшебник': 'Чарівник',
+    'Друид': 'Друїд',
+    'Жрец': 'Жрець',
+    'Колдун': 'Чаклун',
+    'Паладин': 'Паладин',
+    'Следопыт': 'Слідопит',
+    'Чародей': 'Чародій'
+  },
+  en: {
+    'Бард': 'Bard',
+    'Волшебник': 'Wizard',
+    'Друид': 'Druid',
+    'Жрец': 'Cleric',
+    'Колдун': 'Warlock',
+    'Паладин': 'Paladin',
+    'Следопыт': 'Ranger',
+    'Чародей': 'Sorcerer'
+  }
+};
+
+const CLASS_TO_RU = {};
+Object.values(CLASS_LABELS_BY_LANG).forEach((map) => {
+  Object.entries(map).forEach(([ru, localized]) => {
+    CLASS_TO_RU[localized] = ru;
+  });
+});
+
+function getCanonicalClass(cls) {
+  return CLASS_TO_RU[cls] || cls;
+}
 
 function matchCharacterSpellClass(rawClass) {
   if (!rawClass || typeof rawClass !== 'string') return 'all';
   const low = rawClass.toLowerCase();
+  for (const [alias, ru] of Object.entries(CLASS_TO_RU)) {
+    if (low.includes(alias.toLowerCase())) return ru;
+  }
   const hit = SPELL_CLASSES.find((cls) => low.includes(cls.toLowerCase()));
   return hit || 'all';
 }
@@ -38,85 +135,281 @@ const SCHOOL_THEME = {
 
 const DEFAULT_SCHOOL_THEME = { rgb: '206, 158, 76', color: '#e6c276' };
 
-const DAMAGE_TYPE_OPTIONS = [
-  { value: 'all', label: 'Любой урон' },
-  { value: 'fire', label: 'Огонь' },
-  { value: 'cold', label: 'Холод' },
-  { value: 'lightning', label: 'Молния' },
-  { value: 'thunder', label: 'Звук' },
-  { value: 'radiant', label: 'Излучение' },
-  { value: 'necrotic', label: 'Некротика' },
-  { value: 'psychic', label: 'Психика' },
-  { value: 'force', label: 'Силовое поле' },
-  { value: 'acid', label: 'Кислота' },
-  { value: 'poison', label: 'Яд' }
-];
-
-const SAVE_TYPE_OPTIONS = [
-  { value: 'all', label: 'Любой' },
-  { value: 'any', label: 'Со спасброском' },
-  { value: 'str', label: 'Сила' },
-  { value: 'dex', label: 'Ловкость' },
-  { value: 'con', label: 'Телосложение' },
-  { value: 'int', label: 'Интеллект' },
-  { value: 'wis', label: 'Мудрость' },
-  { value: 'cha', label: 'Харизма' }
-];
-
-const CASTING_TIME_OPTIONS = [
-  { value: 'all', label: 'Любое' },
-  { value: 'action', label: '1 действие' },
-  { value: 'bonus', label: 'Бонусное действие' },
-  { value: 'reaction', label: 'Реакция' },
-  { value: 'long', label: 'Долгое (мин./час)' }
-];
-
-const RANGE_OPTIONS = [
-  { value: 'all', label: 'Любая' },
-  { value: 'self', label: 'На себя' },
-  { value: 'touch', label: 'Касание' },
-  { value: '30', label: 'До 30 фт.' },
-  { value: '60', label: '60 фт.' },
-  { value: '120', label: '90–120 фт.' },
-  { value: 'long', label: '150 фт. и более' }
-];
-
-const DURATION_OPTIONS = [
-  { value: 'all', label: 'Любая' },
-  { value: 'instant', label: 'Мгновенная' },
-  { value: 'round', label: '1 раунд' },
-  { value: '1min', label: 'До 1 мин.' },
-  { value: '10min', label: 'До 10 мин.' },
-  { value: '1h', label: 'До 1 часа' },
-  { value: 'long', label: '8–24 часа' }
-];
-
-const SOURCE_LABELS = {
-  PHB: 'Руководство игрока',
-  XGE: 'Руководство Занатара',
-  TCE: 'Котёл Таши',
-  EGW: 'Путеводитель по Дикогорью',
-  FTD: 'Сокровищница драконов Физбана',
-  SCC: 'Стриксхейвен',
-  AI: 'Acquisitions Inc.',
-  AAG: 'Путеводитель астрального искателя',
-  BMT: 'Книга многих вещей',
-  HB: 'Homebrew'
+const DAMAGE_TYPE_OPTIONS_BY_LANG = {
+  ru: [
+    { value: 'all', label: 'Любой урон' },
+    { value: 'fire', label: 'Огонь' },
+    { value: 'cold', label: 'Холод' },
+    { value: 'lightning', label: 'Молния' },
+    { value: 'thunder', label: 'Звук' },
+    { value: 'radiant', label: 'Излучение' },
+    { value: 'necrotic', label: 'Некротика' },
+    { value: 'psychic', label: 'Психика' },
+    { value: 'force', label: 'Силовое поле' },
+    { value: 'acid', label: 'Кислота' },
+    { value: 'poison', label: 'Яд' }
+  ],
+  uk: [
+    { value: 'all', label: 'Будь-яка шкода' },
+    { value: 'fire', label: 'Вогонь' },
+    { value: 'cold', label: 'Холод' },
+    { value: 'lightning', label: 'Блискавка' },
+    { value: 'thunder', label: 'Звук' },
+    { value: 'radiant', label: 'Випромінювання' },
+    { value: 'necrotic', label: 'Некротика' },
+    { value: 'psychic', label: 'Психіка' },
+    { value: 'force', label: 'Силове поле' },
+    { value: 'acid', label: 'Кислота' },
+    { value: 'poison', label: 'Отрута' }
+  ],
+  en: [
+    { value: 'all', label: 'Any damage' },
+    { value: 'fire', label: 'Fire' },
+    { value: 'cold', label: 'Cold' },
+    { value: 'lightning', label: 'Lightning' },
+    { value: 'thunder', label: 'Thunder' },
+    { value: 'radiant', label: 'Radiant' },
+    { value: 'necrotic', label: 'Necrotic' },
+    { value: 'psychic', label: 'Psychic' },
+    { value: 'force', label: 'Force' },
+    { value: 'acid', label: 'Acid' },
+    { value: 'poison', label: 'Poison' }
+  ]
 };
 
-const SOURCE_OPTIONS = [
-  { value: 'all', label: 'Все источники' },
-  { value: 'PHB', label: 'Руководство игрока' },
-  { value: 'XGE', label: 'Руководство Занатара' },
-  { value: 'TCE', label: 'Котёл Таши' },
-  { value: 'EGW', label: 'Путеводитель по Дикогорью' },
-  { value: 'FTD', label: 'Сокровищница драконов Физбана' },
-  { value: 'SCC', label: 'Стриксхейвен' },
-  { value: 'AI', label: 'Acquisitions Inc.' },
-  { value: 'AAG', label: 'Путеводитель астрального искателя' },
-  { value: 'BMT', label: 'Книга многих вещей' },
-  { value: 'HB', label: 'Homebrew' }
-];
+const SAVE_TYPE_OPTIONS_BY_LANG = {
+  ru: [
+    { value: 'all', label: 'Любой' },
+    { value: 'any', label: 'Со спасброском' },
+    { value: 'str', label: 'Сила' },
+    { value: 'dex', label: 'Ловкость' },
+    { value: 'con', label: 'Телосложение' },
+    { value: 'int', label: 'Интеллект' },
+    { value: 'wis', label: 'Мудрость' },
+    { value: 'cha', label: 'Харизма' }
+  ],
+  uk: [
+    { value: 'all', label: 'Будь-який' },
+    { value: 'any', label: 'З рятівним кидком' },
+    { value: 'str', label: 'Сила' },
+    { value: 'dex', label: 'Спритність' },
+    { value: 'con', label: 'Статура' },
+    { value: 'int', label: 'Інтелект' },
+    { value: 'wis', label: 'Мудрість' },
+    { value: 'cha', label: 'Харизма' }
+  ],
+  en: [
+    { value: 'all', label: 'Any' },
+    { value: 'any', label: 'Saving throw' },
+    { value: 'str', label: 'Strength' },
+    { value: 'dex', label: 'Dexterity' },
+    { value: 'con', label: 'Constitution' },
+    { value: 'int', label: 'Intelligence' },
+    { value: 'wis', label: 'Wisdom' },
+    { value: 'cha', label: 'Charisma' }
+  ]
+};
+
+const CASTING_TIME_OPTIONS_BY_LANG = {
+  ru: [
+    { value: 'all', label: 'Любое' },
+    { value: 'action', label: '1 действие' },
+    { value: 'bonus', label: 'Бонусное действие' },
+    { value: 'reaction', label: 'Реакция' },
+    { value: 'long', label: 'Долгое (мин./час)' }
+  ],
+  uk: [
+    { value: 'all', label: 'Будь-який' },
+    { value: 'action', label: '1 дія' },
+    { value: 'bonus', label: 'Бонусна дія' },
+    { value: 'reaction', label: 'Реакція' },
+    { value: 'long', label: 'Довге (хв./год.)' }
+  ],
+  en: [
+    { value: 'all', label: 'Any' },
+    { value: 'action', label: '1 action' },
+    { value: 'bonus', label: 'Bonus action' },
+    { value: 'reaction', label: 'Reaction' },
+    { value: 'long', label: 'Long (min/hr)' }
+  ]
+};
+
+const RANGE_OPTIONS_BY_LANG = {
+  ru: [
+    { value: 'all', label: 'Любая' },
+    { value: 'self', label: 'На себя' },
+    { value: 'touch', label: 'Касание' },
+    { value: '30', label: 'До 30 фт.' },
+    { value: '60', label: '60 фт.' },
+    { value: '120', label: '90–120 фт.' },
+    { value: 'long', label: '150 фт. и более' }
+  ],
+  uk: [
+    { value: 'all', label: 'Будь-яка' },
+    { value: 'self', label: 'На себе' },
+    { value: 'touch', label: 'Дотик' },
+    { value: '30', label: 'До 30 фт.' },
+    { value: '60', label: '60 фт.' },
+    { value: '120', label: '90–120 фт.' },
+    { value: 'long', label: '150 фт. і більше' }
+  ],
+  en: [
+    { value: 'all', label: 'Any' },
+    { value: 'self', label: 'Self' },
+    { value: 'touch', label: 'Touch' },
+    { value: '30', label: 'Up to 30 ft.' },
+    { value: '60', label: '60 ft.' },
+    { value: '120', label: '90–120 ft.' },
+    { value: 'long', label: '150 ft. or more' }
+  ]
+};
+
+const DURATION_OPTIONS_BY_LANG = {
+  ru: [
+    { value: 'all', label: 'Любая' },
+    { value: 'instant', label: 'Мгновенная' },
+    { value: 'round', label: '1 раунд' },
+    { value: '1min', label: 'До 1 мин.' },
+    { value: '10min', label: 'До 10 мин.' },
+    { value: '1h', label: 'До 1 часа' },
+    { value: 'long', label: '8–24 часа' }
+  ],
+  uk: [
+    { value: 'all', label: 'Будь-яка' },
+    { value: 'instant', label: 'Миттєва' },
+    { value: 'round', label: '1 раунд' },
+    { value: '1min', label: 'До 1 хв.' },
+    { value: '10min', label: 'До 10 хв.' },
+    { value: '1h', label: 'До 1 год.' },
+    { value: 'long', label: '8–24 год.' }
+  ],
+  en: [
+    { value: 'all', label: 'Any' },
+    { value: 'instant', label: 'Instantaneous' },
+    { value: 'round', label: '1 round' },
+    { value: '1min', label: 'Up to 1 min.' },
+    { value: '10min', label: 'Up to 10 min.' },
+    { value: '1h', label: 'Up to 1 hour' },
+    { value: 'long', label: '8–24 hours' }
+  ]
+};
+
+const SOURCE_LABELS_BY_LANG = {
+  ru: {
+    PHB: 'Руководство игрока',
+    XGE: 'Руководство Занатара',
+    TCE: 'Котёл Таши',
+    EGW: 'Путеводитель по Дикогорью',
+    FTD: 'Сокровищница драконов Физбана',
+    SCC: 'Стриксхейвен',
+    AI: 'Acquisitions Inc.',
+    AAG: 'Путеводитель астрального искателя',
+    BMT: 'Книга многих вещей',
+    HB: 'Homebrew'
+  },
+  uk: {
+    PHB: 'Книга гравця',
+    XGE: 'Путівник Занатара',
+    TCE: 'Котел Таші',
+    EGW: 'Путівник Дикогор’ям',
+    FTD: 'Скарбниця драконів Фізбана',
+    SCC: 'Стриксгейвен',
+    AI: 'Acquisitions Inc.',
+    AAG: 'Путівник астрального шукача',
+    BMT: 'Книга багатьох речей',
+    HB: 'Homebrew'
+  },
+  en: {
+    PHB: "Player's Handbook",
+    XGE: "Xanathar's Guide",
+    TCE: "Tasha's Cauldron",
+    EGW: "Explorer's Guide to Wildemount",
+    FTD: "Fizban's Treasury of Dragons",
+    SCC: 'Strixhaven',
+    AI: 'Acquisitions Inc.',
+    AAG: "Astral Adventurer's Guide",
+    BMT: 'Book of Many Things',
+    HB: 'Homebrew'
+  }
+};
+
+const SOURCE_OPTIONS_BY_LANG = {
+  ru: [
+    { value: 'all', label: 'Все источники' },
+    ...Object.entries(SOURCE_LABELS_BY_LANG.ru).map(([value, label]) => ({ value, label }))
+  ],
+  uk: [
+    { value: 'all', label: 'Усі джерела' },
+    ...Object.entries(SOURCE_LABELS_BY_LANG.uk).map(([value, label]) => ({ value, label }))
+  ],
+  en: [
+    { value: 'all', label: 'All sources' },
+    ...Object.entries(SOURCE_LABELS_BY_LANG.en).map(([value, label]) => ({ value, label }))
+  ]
+};
+
+const GRIMOIRE_COPY_BY_LANG = {
+  ru: {
+    allClasses: 'Все классы',
+    loadError: 'Не удалось загрузить базу заклинаний.',
+    healing: 'Лечение',
+    attack: 'Атака',
+    save: 'Спасбросок',
+    autoDetect: 'Автоопределение',
+    cantripLevel: '0 круг (Заговор)',
+    levelSuffix: 'круг',
+    compV: 'В',
+    compVTitle: 'Вербальный компонент',
+    compS: 'С',
+    compSTitle: 'Соматический компонент',
+    compM: 'М',
+    compMTitle: 'Материальный компонент',
+    defaultCasting: '1 действие',
+    defaultRange: '60 футов',
+    defaultComp: 'В, С',
+    defaultDuration: 'Мгновенная'
+  },
+  uk: {
+    allClasses: 'Усі класи',
+    loadError: 'Не вдалося завантажити базу заклинань.',
+    healing: 'Лікування',
+    attack: 'Атака',
+    save: 'Рятівний кидок',
+    autoDetect: 'Автовизначення',
+    cantripLevel: '0 коло (Замова)',
+    levelSuffix: 'коло',
+    compV: 'В',
+    compVTitle: 'Вербальний компонент',
+    compS: 'С',
+    compSTitle: 'Соматичний компонент',
+    compM: 'М',
+    compMTitle: 'Матеріальний компонент',
+    defaultCasting: '1 дія',
+    defaultRange: '60 футів',
+    defaultComp: 'В, С',
+    defaultDuration: 'Миттєва'
+  },
+  en: {
+    allClasses: 'All classes',
+    loadError: 'Failed to load spell database.',
+    healing: 'Healing',
+    attack: 'Attack',
+    save: 'Saving throw',
+    autoDetect: 'Auto-detect',
+    cantripLevel: 'Level 0 (Cantrip)',
+    levelSuffix: 'level',
+    compV: 'V',
+    compVTitle: 'Verbal component',
+    compS: 'S',
+    compSTitle: 'Somatic component',
+    compM: 'M',
+    compMTitle: 'Material component',
+    defaultCasting: '1 action',
+    defaultRange: '60 feet',
+    defaultComp: 'V, S',
+    defaultDuration: 'Instantaneous'
+  }
+};
 
 const INITIAL_ADVANCED_FILTERS = {
   concentration: false,
@@ -135,7 +428,7 @@ const INITIAL_ADVANCED_FILTERS = {
 };
 
 function getSchoolStyle(school) {
-  const t = SCHOOL_THEME[school] || DEFAULT_SCHOOL_THEME;
+  const t = SCHOOL_THEME[getCanonicalSchool(school)] || DEFAULT_SCHOOL_THEME;
   return {
     '--sc-rgb': t.rgb,
     '--sc-color': t.color
@@ -150,49 +443,50 @@ function parseSpellMeta(spell) {
   const compHead = (spell?.components || '').split('(')[0].toUpperCase();
 
   const damageTypes = [];
-  if (/урона огн/.test(desc)) damageTypes.push('fire');
-  if (/урона холод/.test(desc)) damageTypes.push('cold');
-  if (/урона электрич|молние/.test(desc)) damageTypes.push('lightning');
-  if (/урона звук/.test(desc)) damageTypes.push('thunder');
-  if (/урона излучен/.test(desc)) damageTypes.push('radiant');
-  if (/урона некрот/.test(desc)) damageTypes.push('necrotic');
-  if (/урона психич/.test(desc)) damageTypes.push('psychic');
-  if (/урона силов/.test(desc)) damageTypes.push('force');
-  if (/урона кислот/.test(desc)) damageTypes.push('acid');
-  if (/урона ядом/.test(desc)) damageTypes.push('poison');
+  if (/(?:урон[а-яё]*|шкод[а-яіїєґ]*)\s+(?:[а-яіїєґё]+,\s*|[а-яіїєґё]+\s+(?:или|або)\s+)?огн|вогнян\S*\s+шкод|(?:урон[а-яё]*|шкод[а-яіїєґ]*)\s+вогн|\bfire(?:\s+(?:or|and)\s+\w+|,\s*\w+)*\s+damage/.test(desc)) damageTypes.push('fire');
+  if (/(?:урон[а-яё]*|шкод[а-яіїєґ]*)\s+(?:[а-яіїєґё]+,\s*|[а-яіїєґё]+\s+(?:или|або)\s+)?холод|холодов\S*\s+шкод|\bcold(?:\s+(?:or|and)\s+\w+|,\s*\w+)*\s+damage/.test(desc)) damageTypes.push('cold');
+  if (/(?:урон[а-яё]*|шкод[а-яіїєґ]*)\s+(?:[а-яіїєґё]+,\s*|[а-яіїєґё]+\s+(?:или|або)\s+)?(?:электрич|електрик)|молние|блискавк|електричн\S*\s+шкод|\blightning(?:\s+(?:or|and)\s+\w+|,\s*\w+)*\s+damage/.test(desc)) damageTypes.push('lightning');
+  if (/(?:урон[а-яё]*|шкод[а-яіїєґ]*)\s+(?:[а-яіїєґё]+,\s*|[а-яіїєґё]+\s+(?:или|або)\s+)?звук|звуков\S*\s+шкод|\bthunder(?:\s+(?:or|and)\s+\w+|,\s*\w+)*\s+damage/.test(desc)) damageTypes.push('thunder');
+  if (/(?:урон[а-яё]*|шкод[а-яіїєґ]*)\s+(?:[а-яіїєґё]+,\s*|[а-яіїєґё]+\s+(?:или|або)\s+)?(?:излучен|випром)|випромінюван\S*\s+шкод|\bradiant(?:\s+(?:or|and)\s+\w+|,\s*\w+)*\s+damage/.test(desc)) damageTypes.push('radiant');
+  if (/(?:урон[а-яё]*|шкод[а-яіїєґ]*)\s+(?:[а-яіїєґё]+,\s*|[а-яіїєґё]+\s+(?:или|або)\s+)?некрот|некротичн\S*\s+шкод|\bnecrotic(?:\s+(?:or|and)\s+\w+|,\s*\w+)*\s+damage/.test(desc)) damageTypes.push('necrotic');
+  if (/(?:урон[а-яё]*|шкод[а-яіїєґ]*)\s+(?:[а-яіїєґё]+,\s*|[а-яіїєґё]+\s+(?:или|або)\s+)?псих|психічн\S*\s+шкод|\bpsychic(?:\s+(?:or|and)\s+\w+|,\s*\w+)*\s+damage/.test(desc)) damageTypes.push('psychic');
+  if (/(?:урон[а-яё]*|шкод[а-яіїєґ]*)\s+(?:[а-яіїєґё]+,\s*|[а-яіїєґё]+\s+(?:или|або)\s+)?силов|силов\S*\s+(?:полем\s+)?шкод|\bforce(?:\s+(?:or|and)\s+\w+|,\s*\w+)*\s+damage/.test(desc)) damageTypes.push('force');
+  if (/(?:урон[а-яё]*|шкод[а-яіїєґ]*)\s+(?:[а-яіїєґё]+,\s*|[а-яіїєґё]+\s+(?:или|або)\s+)?кислот|кислотн\S*\s+шкод|\bacid(?:\s+(?:or|and)\s+\w+|,\s*\w+)*\s+damage/.test(desc)) damageTypes.push('acid');
+  if (/(?:урон[а-яё]*|шкод[а-яіїєґ]*)\s+(?:[а-яіїєґё]+,\s*|[а-яіїєґё]+\s+(?:или|або)\s+)?(?:ядом|отрут)|отруйн\S*\s+шкод|\bpoison(?:\s+(?:or|and)\s+\w+|,\s*\w+)*\s+damage/.test(desc)) damageTypes.push('poison');
 
   const saves = [];
-  if (/спасброск[а-яё ]{0,24}сил/.test(desc)) saves.push('str');
-  if (/спасброск[а-яё ]{0,24}ловкост/.test(desc)) saves.push('dex');
-  if (/спасброск[а-яё ]{0,24}телосложен/.test(desc)) saves.push('con');
-  if (/спасброск[а-яё ]{0,24}интеллект/.test(desc)) saves.push('int');
-  if (/спасброск[а-яё ]{0,24}мудрост/.test(desc)) saves.push('wis');
-  if (/спасброск[а-яё ]{0,24}харизм/.test(desc)) saves.push('cha');
-  const hasAnySave = saves.length > 0 || /спасброск/.test(desc);
+  if (/(?:спасброс\S*|рятівн\S*\s+кид\S*)[а-яіїєґё ]{0,24}сил|strength (?:saving throw|save)/.test(desc)) saves.push('str');
+  if (/(?:спасброс\S*|рятівн\S*\s+кид\S*)[а-яіїєґё ]{0,24}(?:ловкост|спритн)|dexterity (?:saving throw|save)/.test(desc)) saves.push('dex');
+  if (/(?:спасброс\S*|рятівн\S*\s+кид\S*)[а-яіїєґё ]{0,24}(?:телосложен|статур)|constitution (?:saving throw|save)/.test(desc)) saves.push('con');
+  if (/(?:спасброс\S*|рятівн\S*\s+кид\S*)[а-яіїєґё ]{0,24}(?:интеллект|інтелект)|intelligence (?:saving throw|save)/.test(desc)) saves.push('int');
+  if (/(?:спасброс\S*|рятівн\S*\s+кид\S*)[а-яіїєґё ]{0,24}мудрост|wisdom (?:saving throw|save)/.test(desc)) saves.push('wis');
+  if (/(?:спасброс\S*|рятівн\S*\s+кид\S*)[а-яіїєґё ]{0,24}харизм|charisma (?:saving throw|save)/.test(desc)) saves.push('cha');
+  const hasAnySave = saves.length > 0 || /спасброс|рятівн\S*\s+кид|saving throw|\bsave\b/.test(desc);
 
-  const isHealing = /восстанавливает[^.]{0,35}хит|исцеляет/.test(desc);
+  const healDesc = desc.replace(/не может восстанавлива\S*|не може відновлюва\S*|cannot regain|can't regain/g, '');
+  const isHealing = /восстанавлива(?:ет|ют)[^.]{0,35}хит|исцеля(?:ет|ют)|відновлю(?:є|ють)[^.]{0,35}хіт|зцілю(?:є|ють)|(?:regain|restor)\w*[^.]{0,35}hit point|\bheal(?:s|ing)?\b/.test(healDesc);
 
   let castingBucket = 'other';
-  if (casting.includes('бонусн')) castingBucket = 'bonus';
-  else if (casting.includes('реакц')) castingBucket = 'reaction';
-  else if (casting.includes('мин') || casting.includes('час')) castingBucket = 'long';
-  else if (casting.includes('действ')) castingBucket = 'action';
+  if (casting.includes('бонусн') || casting.includes('bonus')) castingBucket = 'bonus';
+  else if (casting.includes('реакц') || casting.includes('reaction')) castingBucket = 'reaction';
+  else if (casting.includes('мин') || casting.includes('хв') || casting.includes('час') || casting.includes('год') || casting.includes('minute') || casting.includes('hour')) castingBucket = 'long';
+  else if (casting.includes('действ') || casting.includes('ді') || casting.includes('action')) castingBucket = 'action';
 
   let rangeBucket = 'other';
-  if (range.includes('на себя')) rangeBucket = 'self';
-  else if (range.includes('касание')) rangeBucket = 'touch';
-  else if (range.includes('мил') || range.includes('500') || range.includes('150')) rangeBucket = 'long';
+  if (range.includes('на себя') || range.includes('на себе') || range.includes('self')) rangeBucket = 'self';
+  else if (range.includes('касание') || range.includes('дотик') || range.includes('touch')) rangeBucket = 'touch';
+  else if (range.includes('мил') || range.includes('mile') || range.includes('500') || range.includes('150')) rangeBucket = 'long';
   else if (range.includes('120') || range.includes('90')) rangeBucket = '120';
   else if (range.includes('60')) rangeBucket = '60';
   else if (range.includes('30') || range.includes('10')) rangeBucket = '30';
 
   let durationBucket = 'other';
-  if (duration.includes('мгновен')) durationBucket = 'instant';
-  else if (duration.includes('раунд')) durationBucket = 'round';
-  else if (duration.includes('24 час') || duration.includes('8 час')) durationBucket = 'long';
-  else if (duration.includes('1 час') || duration.includes('до 1 час')) durationBucket = '1h';
-  else if (duration.includes('10 мин')) durationBucket = '10min';
-  else if (duration.includes('1 мин')) durationBucket = '1min';
+  if (duration.includes('мгновен') || duration.includes('миттєв') || duration.includes('instant')) durationBucket = 'instant';
+  else if (duration.includes('раунд') || duration.includes('round')) durationBucket = 'round';
+  else if (duration.includes('24 час') || duration.includes('8 час') || duration.includes('24 год') || duration.includes('8 год') || duration.includes('24 hour') || duration.includes('8 hour')) durationBucket = 'long';
+  else if (duration.includes('1 час') || duration.includes('до 1 час') || duration.includes('1 год') || duration.includes('до 1 год') || duration.includes('1 hour')) durationBucket = '1h';
+  else if (duration.includes('10 мин') || duration.includes('10 хв') || duration.includes('10 minute')) durationBucket = '10min';
+  else if (duration.includes('1 мин') || duration.includes('1 хв') || duration.includes('1 minute')) durationBucket = '1min';
 
   return {
     damageTypes,
@@ -202,45 +496,50 @@ function parseSpellMeta(spell) {
     castingBucket,
     rangeBucket,
     durationBucket,
-    hasV: compHead.includes('В'),
-    hasS: compHead.includes('С'),
-    hasM: compHead.includes('М')
+    hasV: compHead.includes('В') || compHead.includes('V'),
+    hasS: compHead.includes('С') || compHead.includes('S'),
+    hasM: compHead.includes('М') || compHead.includes('M')
   };
 }
 
-const DAMAGE_SHORT_LABELS = {
-  fire: 'Огонь',
-  cold: 'Холод',
-  lightning: 'Молния',
-  thunder: 'Звук',
-  radiant: 'Излучение',
-  necrotic: 'Некротика',
-  psychic: 'Психика',
-  force: 'Сил. поле',
-  acid: 'Кислота',
-  poison: 'Яд'
+const DAMAGE_SHORT_LABELS_BY_LANG = {
+  ru: {
+    fire: 'Огонь',
+    cold: 'Холод',
+    lightning: 'Молния',
+    thunder: 'Звук',
+    radiant: 'Излучение',
+    necrotic: 'Некротика',
+    psychic: 'Психика',
+    force: 'Сил. поле',
+    acid: 'Кислота',
+    poison: 'Яд'
+  },
+  uk: {
+    fire: 'Вогонь',
+    cold: 'Холод',
+    lightning: 'Блискавка',
+    thunder: 'Звук',
+    radiant: 'Випромінювання',
+    necrotic: 'Некротика',
+    psychic: 'Психіка',
+    force: 'Сил. поле',
+    acid: 'Кислота',
+    poison: 'Отрута'
+  },
+  en: {
+    fire: 'Fire',
+    cold: 'Cold',
+    lightning: 'Lightning',
+    thunder: 'Thunder',
+    radiant: 'Radiant',
+    necrotic: 'Necrotic',
+    psychic: 'Psychic',
+    force: 'Force',
+    acid: 'Acid',
+    poison: 'Poison'
+  }
 };
-
-const SPELL_DAMAGE_TYPE_OPTIONS = [
-  { value: '', label: 'Автоопределение' },
-  ...DAMAGE_TYPES.map((dt) => ({ value: dt, label: dt })),
-  { value: 'Лечение', label: 'Лечение' }
-];
-
-const SPELL_LEVEL_OPTIONS = [
-  { value: 0, label: '0 круг (Заговор)' },
-  { value: 1, label: '1 круг' },
-  { value: 2, label: '2 круг' },
-  { value: 3, label: '3 круг' },
-  { value: 4, label: '4 круг' },
-  { value: 5, label: '5 круг' },
-  { value: 6, label: '6 круг' },
-  { value: 7, label: '7 круг' },
-  { value: 8, label: '8 круг' },
-  { value: 9, label: '9 круг' }
-];
-
-const SPELL_SCHOOL_OPTIONS = SPELL_SCHOOLS.map((sc) => ({ value: sc, label: sc }));
 
 const EMPTY_CUSTOM_SPELL = {
   id: '',
@@ -262,17 +561,17 @@ const EMPTY_CUSTOM_SPELL = {
 };
 
 // Shows ONLY combat/effect cues (never duplicates К / Р badges or school name)
-function getSpellCue(spell, meta) {
+function getSpellCue(spell, meta, dmgShortLabels, copy) {
   const dice = spell?.damageDice || '';
   const explicitDmg = spell?.damageType || '';
-  const dmgLabel = explicitDmg || (meta?.damageTypes?.[0] ? DAMAGE_SHORT_LABELS[meta.damageTypes[0]] : '');
+  const dmgLabel = explicitDmg || (meta?.damageTypes?.[0] ? dmgShortLabels[meta.damageTypes[0]] : '');
 
-  if (explicitDmg === 'Лечение' || meta?.isHealing) return dice ? `${dice} · Лечение` : 'Лечение';
+  if (explicitDmg === 'Лечение' || meta?.isHealing) return dice ? `${dice} · ${copy.healing}` : copy.healing;
   if (dice && dmgLabel) return `${dice} · ${dmgLabel}`;
   if (dice) return dice;
   if (dmgLabel) return dmgLabel;
-  if (spell?.isAttack) return 'Атака';
-  if (meta?.hasAnySave) return 'Спасбросок';
+  if (spell?.isAttack) return copy.attack;
+  if (meta?.hasAnySave) return copy.save;
   return '';
 }
 
@@ -399,7 +698,7 @@ function GrimoireCorner({ className = '' }) {
 }
 
 function SchoolEmblemSvg({ school, className = 'w-8 h-8' }) {
-  switch (school) {
+  switch (getCanonicalSchool(school)) {
     case 'Воплощение':
       return (
         <svg viewBox="0 0 48 48" fill="none" className={className} aria-hidden="true">
@@ -550,8 +849,53 @@ export default function GrimoireModal({
   embedded = false,
   onBackToCharacter = null
 }) {
-  const { t } = useI18n();
-  const [loadedSpells, setLoadedSpells] = useState(() => spellsProp || cachedSpells || []);
+  const { t, language } = useI18n();
+  const langKey = normalizeLangKey(language);
+  const copy = GRIMOIRE_COPY_BY_LANG[langKey];
+  const schoolLabels = SCHOOL_LABELS_BY_LANG[langKey];
+  const classLabels = CLASS_LABELS_BY_LANG[langKey];
+  const damageTypeOptions = DAMAGE_TYPE_OPTIONS_BY_LANG[langKey];
+  const saveTypeOptions = SAVE_TYPE_OPTIONS_BY_LANG[langKey];
+  const castingTimeOptions = CASTING_TIME_OPTIONS_BY_LANG[langKey];
+  const rangeOptions = RANGE_OPTIONS_BY_LANG[langKey];
+  const durationOptions = DURATION_OPTIONS_BY_LANG[langKey];
+  const sourceLabels = SOURCE_LABELS_BY_LANG[langKey];
+  const sourceOptions = SOURCE_OPTIONS_BY_LANG[langKey];
+  const dmgShortLabels = DAMAGE_SHORT_LABELS_BY_LANG[langKey];
+
+  const getSchoolLabel = useCallback(
+    (sc) => schoolLabels[getCanonicalSchool(sc)] || sc,
+    [schoolLabels]
+  );
+  const getClassLabel = useCallback(
+    (cls) => classLabels[getCanonicalClass(cls)] || cls,
+    [classLabels]
+  );
+
+  const spellDamageTypeOptions = useMemo(
+    () => [
+      { value: '', label: copy.autoDetect },
+      ...DAMAGE_TYPES.map((dt) => ({ value: dt, label: dt })),
+      { value: 'Лечение', label: copy.healing }
+    ],
+    [copy]
+  );
+  const spellLevelOptions = useMemo(
+    () => [
+      { value: 0, label: copy.cantripLevel },
+      ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((lvl) => ({ value: lvl, label: `${lvl} ${copy.levelSuffix}` }))
+    ],
+    [copy]
+  );
+  const spellSchoolOptions = useMemo(
+    () => SPELL_SCHOOLS.map((sc) => ({ value: sc, label: schoolLabels[sc] || sc })),
+    [schoolLabels]
+  );
+
+  const [loadedState, setLoadedState] = useState(() => ({
+    lang: langKey,
+    list: spellsProp || cachedSpellsByLang.get(langKey) || []
+  }));
   const [loadError, setLoadError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [sourceScope, setSourceScope] = useState('all'); // 'all' | 'base' | 'custom'
@@ -567,9 +911,15 @@ export default function GrimoireModal({
   const [pageState, setPageState] = useState({ key: '', count: PAGE_SIZE });
   const scrollRef = useRef(null);
 
+  const cachedForLang = cachedSpellsByLang.get(langKey);
+  const currentLoadedList = useMemo(
+    () => spellsProp || cachedForLang || (loadedState.lang === langKey ? loadedState.list : []),
+    [spellsProp, cachedForLang, loadedState, langKey]
+  );
+
   const baseSpells = useMemo(
-    () => (spellsProp || cachedSpells || loadedSpells).map((sp) => ({ ...sp, isCustom: false })),
-    [spellsProp, loadedSpells]
+    () => currentLoadedList.map((sp) => ({ ...sp, isCustom: false })),
+    [currentLoadedList]
   );
 
   const normalizedCustomSpells = useMemo(
@@ -580,15 +930,15 @@ export default function GrimoireModal({
           ...sp,
           level: Number(sp.level) || 0,
           school: sp.school || 'Воплощение',
-          castingTime: sp.castingTime || '1 действие',
-          range: sp.range || '60 футов',
-          components: sp.components || 'В, С',
-          duration: sp.duration || 'Мгновенная',
+          castingTime: sp.castingTime || copy.defaultCasting,
+          range: sp.range || copy.defaultRange,
+          components: sp.components || copy.defaultComp,
+          duration: sp.duration || copy.defaultDuration,
           classes: Array.isArray(sp.classes) ? sp.classes : [],
           source: sp.source || 'HB',
           isCustom: true
         })),
-    [customSpells]
+    [customSpells, copy]
   );
 
   const spells = useMemo(
@@ -598,7 +948,7 @@ export default function GrimoireModal({
 
   const active = isOpen || embedded;
   const isLoadingSpells = Boolean(
-    active && !spellsProp && !cachedSpells && loadedSpells.length === 0 && !loadError
+    active && !spellsProp && !cachedForLang && currentLoadedList.length === 0 && !loadError
   );
 
   // Smart default filter: character's spellcasting class, otherwise all
@@ -614,6 +964,7 @@ export default function GrimoireModal({
   const filterKey = useMemo(
     () =>
       JSON.stringify([
+        langKey,
         searchQuery,
         sourceScope,
         classFilter,
@@ -621,40 +972,50 @@ export default function GrimoireModal({
         circleFilter,
         advFilters
       ]),
-    [searchQuery, sourceScope, classFilter, schoolFilter, circleFilter, advFilters]
+    [langKey, searchQuery, sourceScope, classFilter, schoolFilter, circleFilter, advFilters]
   );
 
   const visibleCount = pageState.key === filterKey ? pageState.count : PAGE_SIZE;
 
-  // Dynamic import of static JSON on first open (cached globally, 0 DB requests)
+  // Dynamic import of localized static JSON on first open / language switch (cached per language, 0 DB requests)
   useEffect(() => {
-    if (!active || spellsProp || cachedSpells) return undefined;
+    if (!active || spellsProp) return undefined;
+    const hit = cachedSpellsByLang.get(langKey);
+    if (hit) {
+      return undefined;
+    }
     let cancelled = false;
-    import('../data/spells.json')
+    const loader =
+      langKey === 'uk'
+        ? import('../data/spells.uk.json')
+        : langKey === 'en'
+          ? import('../data/spells.en.json')
+          : import('../data/spells.json');
+    loader
       .then((mod) => {
         const list = Array.isArray(mod?.default) ? mod.default : [];
-        cachedSpells = list;
+        cachedSpellsByLang.set(langKey, list);
         if (!cancelled) {
-          setLoadedSpells(list);
+          setLoadedState({ lang: langKey, list });
           setLoadError('');
         }
       })
       .catch(() => {
         if (!cancelled) {
-          setLoadError('Не удалось загрузить базу заклинаний.');
+          setLoadError(GRIMOIRE_COPY_BY_LANG[langKey].loadError);
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [active, spellsProp]);
+  }, [active, spellsProp, langKey]);
 
   const classOptions = useMemo(
     () => [
-      { value: 'all', label: 'Все классы' },
-      ...SPELL_CLASSES.map((cls) => ({ value: cls, label: cls }))
+      { value: 'all', label: copy.allClasses },
+      ...SPELL_CLASSES.map((cls) => ({ value: cls, label: classLabels[cls] || cls }))
     ],
-    []
+    [copy, classLabels]
   );
 
   const spellMetaMap = useMemo(() => {
@@ -730,11 +1091,15 @@ export default function GrimoireModal({
     setConfirmDeleteId('');
     setEditingSpell({
       ...EMPTY_CUSTOM_SPELL,
+      castingTime: copy.defaultCasting,
+      range: copy.defaultRange,
+      components: copy.defaultComp,
+      duration: copy.defaultDuration,
       level: circleFilter !== 'all' ? Number(circleFilter) : 1,
       school: schoolFilter !== 'all' ? schoolFilter : 'Воплощение',
       classes: matchedCharClass !== 'all' ? [matchedCharClass] : []
     });
-  }, [circleFilter, schoolFilter, matchedCharClass]);
+  }, [circleFilter, schoolFilter, matchedCharClass, copy]);
 
   const openEditCustomSpell = useCallback((sp) => {
     if (!sp?.isCustom) return;
@@ -743,21 +1108,21 @@ export default function GrimoireModal({
       id: sp.id,
       name: sp.name || '',
       level: Number(sp.level) || 0,
-      school: sp.school || 'Воплощение',
-      castingTime: sp.castingTime || '1 действие',
-      range: sp.range || '60 футов',
-      components: sp.components || 'В, С',
-      duration: sp.duration || 'Мгновенная',
+      school: getCanonicalSchool(sp.school) || 'Воплощение',
+      castingTime: sp.castingTime || copy.defaultCasting,
+      range: sp.range || copy.defaultRange,
+      components: sp.components || copy.defaultComp,
+      duration: sp.duration || copy.defaultDuration,
       damageDice: sp.damageDice || '',
       damageType: sp.damageType || '',
       concentration: Boolean(sp.concentration),
       ritual: Boolean(sp.ritual),
       isAttack: Boolean(sp.isAttack),
-      classes: Array.isArray(sp.classes) ? sp.classes : [],
+      classes: Array.isArray(sp.classes) ? sp.classes.map(getCanonicalClass) : [],
       description: sp.description || '',
       higherLevels: sp.higherLevels || ''
     });
-  }, []);
+  }, [copy]);
 
   const handleSubmitCustomSpell = useCallback(
     (e) => {
@@ -846,11 +1211,12 @@ export default function GrimoireModal({
       if (sourceScope === 'base' && sp.isCustom) return false;
       if (sourceScope === 'custom' && !sp.isCustom) return false;
       if (classFilter !== 'all') {
-        const hasClasses = Array.isArray(sp.classes) && sp.classes.length > 0;
+        const canonicalClasses = Array.isArray(sp.classes) ? sp.classes.map(getCanonicalClass) : [];
+        const hasClasses = canonicalClasses.length > 0;
         if (!sp.isCustom && !hasClasses) return false;
-        if (hasClasses && !sp.classes.includes(classFilter)) return false;
+        if (hasClasses && !canonicalClasses.includes(classFilter)) return false;
       }
-      if (q && !sp.name.toLowerCase().includes(q) && !sp.school.toLowerCase().includes(q)) {
+      if (q && !sp.name.toLowerCase().includes(q) && !sp.school.toLowerCase().includes(q) && !getSchoolLabel(sp.school).toLowerCase().includes(q)) {
         return false;
       }
       const meta = spellMetaMap.get(sp.id);
@@ -886,17 +1252,17 @@ export default function GrimoireModal({
       if (advFilters.compNoM && meta?.hasM) return false;
       return true;
     });
-  }, [spells, searchQuery, sourceScope, classFilter, advFilters, spellMetaMap]);
+  }, [spells, searchQuery, sourceScope, classFilter, advFilters, spellMetaMap, getSchoolLabel]);
 
   const filteredSpells = useMemo(() => {
     return baseFiltered
       .filter((sp) => {
-        if (schoolFilter !== 'all' && sp.school !== schoolFilter) return false;
+        if (schoolFilter !== 'all' && getCanonicalSchool(sp.school) !== schoolFilter) return false;
         if (circleFilter !== 'all' && Number(sp.level) !== Number(circleFilter)) return false;
         return true;
       })
-      .sort((a, b) => Number(a.level) - Number(b.level) || a.name.localeCompare(b.name, 'ru'));
-  }, [baseFiltered, schoolFilter, circleFilter]);
+      .sort((a, b) => Number(a.level) - Number(b.level) || a.name.localeCompare(b.name, langKey));
+  }, [baseFiltered, schoolFilter, circleFilter, langKey]);
 
   const schoolCounts = useMemo(() => {
     const counts = { all: 0 };
@@ -904,7 +1270,8 @@ export default function GrimoireModal({
     for (const sp of baseFiltered) {
       if (circleFilter !== 'all' && Number(sp.level) !== Number(circleFilter)) continue;
       counts.all += 1;
-      if (counts[sp.school] !== undefined) counts[sp.school] += 1;
+      const canon = getCanonicalSchool(sp.school);
+      if (counts[canon] !== undefined) counts[canon] += 1;
     }
     return counts;
   }, [baseFiltered, circleFilter]);
@@ -913,7 +1280,7 @@ export default function GrimoireModal({
     const counts = { all: 0 };
     for (let i = 0; i <= 9; i++) counts[i] = 0;
     for (const sp of baseFiltered) {
-      if (schoolFilter !== 'all' && sp.school !== schoolFilter) continue;
+      if (schoolFilter !== 'all' && getCanonicalSchool(sp.school) !== schoolFilter) continue;
       counts.all += 1;
       const lvl = Number(sp.level);
       if (lvl >= 0 && lvl <= 9) counts[lvl] += 1;
@@ -929,9 +1296,15 @@ export default function GrimoireModal({
     return Math.max(matched, knownNameSet.size);
   }, [spells, isSpellKnown, knownNameSet]);
 
+  const resolvedActiveSpell = useMemo(() => {
+    if (!activeSpell) return null;
+    if (activeSpell.isCustom) return activeSpell;
+    return spells.find((sp) => sp.id === activeSpell.id) || activeSpell;
+  }, [activeSpell, spells]);
+
   if (!active || (!embedded && typeof document === 'undefined')) return null;
 
-  const activeSpellKnown = isSpellKnown(activeSpell);
+  const activeSpellKnown = isSpellKnown(resolvedActiveSpell);
 
   const shellContent = (
       <div
@@ -1088,9 +1461,9 @@ export default function GrimoireModal({
                   {t('grimoire.compShort', 'Комп.:')}
                 </span>
                 {[
-                  { key: 'compV', label: 'В', title: 'Вербальный компонент' },
-                  { key: 'compS', label: 'С', title: 'Соматический компонент' },
-                  { key: 'compM', label: 'М', title: 'Материальный компонент' },
+                  { key: 'compV', label: copy.compV, title: copy.compVTitle },
+                  { key: 'compS', label: copy.compS, title: copy.compSTitle },
+                  { key: 'compM', label: copy.compM, title: copy.compMTitle },
                   { key: 'compNoM', label: t('grimoire.compNoM', 'Без М'), title: t('grimoire.compNoM', 'Без М') }
                 ].map((item) => (
                   <button
@@ -1127,7 +1500,7 @@ export default function GrimoireModal({
                 <ForgedDropdown
                   id="damage"
                   value={advFilters.damageType}
-                  options={DAMAGE_TYPE_OPTIONS}
+                  options={damageTypeOptions}
                   onChange={(v) => setAdvFilters((p) => ({ ...p, damageType: v }))}
                   openId={openDropdownId}
                   setOpenId={setOpenDropdownId}
@@ -1145,7 +1518,7 @@ export default function GrimoireModal({
                 <ForgedDropdown
                   id="save"
                   value={advFilters.saveType}
-                  options={SAVE_TYPE_OPTIONS}
+                  options={saveTypeOptions}
                   onChange={(v) => setAdvFilters((p) => ({ ...p, saveType: v }))}
                   openId={openDropdownId}
                   setOpenId={setOpenDropdownId}
@@ -1163,7 +1536,7 @@ export default function GrimoireModal({
                 <ForgedDropdown
                   id="casting"
                   value={advFilters.castingTime}
-                  options={CASTING_TIME_OPTIONS}
+                  options={castingTimeOptions}
                   onChange={(v) => setAdvFilters((p) => ({ ...p, castingTime: v }))}
                   openId={openDropdownId}
                   setOpenId={setOpenDropdownId}
@@ -1181,7 +1554,7 @@ export default function GrimoireModal({
                 <ForgedDropdown
                   id="range"
                   value={advFilters.range}
-                  options={RANGE_OPTIONS}
+                  options={rangeOptions}
                   onChange={(v) => setAdvFilters((p) => ({ ...p, range: v }))}
                   openId={openDropdownId}
                   setOpenId={setOpenDropdownId}
@@ -1199,7 +1572,7 @@ export default function GrimoireModal({
                 <ForgedDropdown
                   id="duration"
                   value={advFilters.duration}
-                  options={DURATION_OPTIONS}
+                  options={durationOptions}
                   onChange={(v) => setAdvFilters((p) => ({ ...p, duration: v }))}
                   openId={openDropdownId}
                   setOpenId={setOpenDropdownId}
@@ -1217,7 +1590,7 @@ export default function GrimoireModal({
                 <ForgedDropdown
                   id="source"
                   value={advFilters.source}
-                  options={SOURCE_OPTIONS}
+                  options={sourceOptions}
                   onChange={(v) => setAdvFilters((p) => ({ ...p, source: v }))}
                   openId={openDropdownId}
                   setOpenId={setOpenDropdownId}
@@ -1253,7 +1626,7 @@ export default function GrimoireModal({
                 className="ud-homm-tab-sm shrink-0 px-2 py-1 text-[11px] font-semibold flex items-center gap-1.5"
               >
                 <SchoolEmblemSvg school={sc} className="ud-homm-school-icon w-3.5 h-3.5" />
-                <span>{sc}</span>
+                <span>{getSchoolLabel(sc)}</span>
               </button>
             ))}
           </div>
@@ -1313,11 +1686,11 @@ export default function GrimoireModal({
                 style={getSchoolStyle(sc)}
                 onClick={() => setSchoolFilter(sc)}
                 className="ud-homm-school-tab w-full px-3 py-1.5 text-left text-[11px] font-semibold flex items-center justify-between gap-2"
-                title={`${sc} (${schoolCounts[sc]})`}
+                title={`${getSchoolLabel(sc)} (${schoolCounts[sc]})`}
               >
                 <span className="flex items-center gap-2 whitespace-nowrap">
                   <SchoolEmblemSvg school={sc} className="ud-homm-school-icon w-4 h-4 shrink-0" />
-                  <span>{sc}</span>
+                  <span>{getSchoolLabel(sc)}</span>
                 </span>
                 <span className="ud-homm-tab-count text-[10px] font-mono shrink-0">{schoolCounts[sc]}</span>
               </button>
@@ -1345,7 +1718,7 @@ export default function GrimoireModal({
                   />
                 )}
                 <span className="ud-homm-section-heading text-sm sm:text-base font-bold truncate">
-                  {schoolFilter === 'all' ? t('grimoire.allSchoolsFull', 'Все школы магии') : schoolFilter}
+                  {schoolFilter === 'all' ? t('grimoire.allSchoolsFull', 'Все школы магии') : getSchoolLabel(schoolFilter)}
                   {' · '}
                   {circleFilter === 'all'
                     ? t('grimoire.allCircles', 'Все круги')
@@ -1465,7 +1838,7 @@ export default function GrimoireModal({
                     {filteredSpells.slice(0, visibleCount).map((sp) => {
                       const known = isSpellKnown(sp);
                       const meta = spellMetaMap.get(sp.id);
-                      const cue = getSpellCue(sp, meta);
+                      const cue = getSpellCue(sp, meta, dmgShortLabels, copy);
                       return (
                         <button
                           key={sp.id}
@@ -1474,7 +1847,7 @@ export default function GrimoireModal({
                           style={getSchoolStyle(sp.school)}
                           onClick={() => setActiveSpell(sp)}
                           className="ud-homm-tile group relative flex flex-col items-center text-center p-1.5 transition-colors focus:outline-none"
-                          title={`${sp.name} (${sp.school}, ${Number(sp.level) === 0 ? t('compendium.detailCantrip', 'Заговор') : `${sp.level} ${t('grimoire.circleLabel', 'круг').toLowerCase()}`})`}
+                          title={`${sp.name} (${getSchoolLabel(sp.school)}, ${Number(sp.level) === 0 ? t('compendium.detailCantrip', 'Заговор') : `${sp.level} ${t('grimoire.circleLabel', 'круг').toLowerCase()}`})`}
                         >
                           {/* Compact framed icon box */}
                           <div className="ud-homm-tile-frame relative w-full h-[68px] sm:h-[74px] flex items-center justify-center overflow-hidden">
@@ -1611,7 +1984,7 @@ export default function GrimoireModal({
         </div>
 
         {/* FLOATING SEPARATE BOOK SHEET — Spell Detail Overlay */}
-        {activeSpell && (
+        {resolvedActiveSpell && (
           <div
             className="fixed inset-0 z-[10010] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
             onMouseDown={(e) => {
@@ -1622,7 +1995,7 @@ export default function GrimoireModal({
           >
             <article
               onMouseDown={(e) => e.stopPropagation()}
-              style={getSchoolStyle(activeSpell.school)}
+              style={getSchoolStyle(resolvedActiveSpell.school)}
               className="ud-homm-sheet relative w-full max-w-lg max-h-[88vh] flex flex-col overflow-hidden"
             >
               <GrimoireCorner className="w-8 h-8 text-[#d9b366]/85 absolute top-1 left-1 z-20" />
@@ -1635,27 +2008,27 @@ export default function GrimoireModal({
                 <div className="flex items-start gap-3.5 min-w-0">
                   <div className="ud-homm-sheet-medallion w-14 h-14 flex items-center justify-center shrink-0">
                     <SchoolEmblemSvg
-                      school={activeSpell.school}
+                      school={resolvedActiveSpell.school}
                       className="ud-homm-school-icon w-10 h-10"
                     />
                   </div>
                   <div className="min-w-0">
                     <div className="ud-homm-sheet-school text-[10px] uppercase tracking-[0.16em] font-semibold">
-                      {activeSpell.school} ·{' '}
-                      {Number(activeSpell.level) === 0
+                      {getSchoolLabel(resolvedActiveSpell.school)} ·{' '}
+                      {Number(resolvedActiveSpell.level) === 0
                         ? t('grimoire.cantripsFull', 'Заговор (0 круг)')
-                        : `${activeSpell.level} ${t('grimoire.circleLabel', 'круг').toLowerCase()}`}
+                        : `${resolvedActiveSpell.level} ${t('grimoire.circleLabel', 'круг').toLowerCase()}`}
                     </div>
                     <h3 className="ud-homm-sheet-title text-xl sm:text-2xl font-bold leading-tight mt-0.5">
-                      {activeSpell.name}
+                      {resolvedActiveSpell.name}
                     </h3>
                     <div className="flex flex-wrap items-center gap-1 mt-1.5">
-                      {(activeSpell.classes || []).map((cls) => (
+                      {(resolvedActiveSpell.classes || []).map((cls) => (
                         <span
                           key={cls}
                           className="ud-homm-class-chip px-1.5 py-0.5 text-[10px]"
                         >
-                          {cls}
+                          {getClassLabel(cls)}
                         </span>
                       ))}
                     </div>
@@ -1683,80 +2056,80 @@ export default function GrimoireModal({
                     <div className="ud-homm-meta-label text-[10px] uppercase tracking-wider flex items-center gap-1 mb-0.5">
                       <Clock className="w-3 h-3" /> {t('grimoire.castingTime', 'Время накладывания')}
                     </div>
-                    <div className="text-[#eee5d6] font-semibold">{activeSpell.castingTime}</div>
+                    <div className="text-[#eee5d6] font-semibold">{resolvedActiveSpell.castingTime}</div>
                   </div>
                   <div className="ud-homm-meta-box p-2.5">
                     <div className="ud-homm-meta-label text-[10px] uppercase tracking-wider flex items-center gap-1 mb-0.5">
                       <Crosshair className="w-3 h-3" /> {t('grimoire.range', 'Дистанция')}
                     </div>
-                    <div className="text-[#eee5d6] font-semibold">{activeSpell.range}</div>
+                    <div className="text-[#eee5d6] font-semibold">{resolvedActiveSpell.range}</div>
                   </div>
                   <div className="ud-homm-meta-box p-2.5">
                     <div className="ud-homm-meta-label text-[10px] uppercase tracking-wider flex items-center gap-1 mb-0.5">
                       <FlaskConical className="w-3 h-3" /> {t('grimoire.components', 'Компоненты')}
                     </div>
-                    <div className="text-[#eee5d6] font-semibold">{activeSpell.components}</div>
+                    <div className="text-[#eee5d6] font-semibold">{resolvedActiveSpell.components}</div>
                   </div>
                   <div className="ud-homm-meta-box p-2.5">
                     <div className="ud-homm-meta-label text-[10px] uppercase tracking-wider flex items-center gap-1 mb-0.5">
                       <Hourglass className="w-3 h-3" /> {t('grimoire.duration', 'Длительность')}
                     </div>
-                    <div className="text-[#eee5d6] font-semibold">{activeSpell.duration}</div>
+                    <div className="text-[#eee5d6] font-semibold">{resolvedActiveSpell.duration}</div>
                   </div>
                 </div>
 
-                {(activeSpell.isCustom || activeSpell.damageDice || activeSpell.damageType || activeSpell.isAttack || activeSpell.concentration || activeSpell.ritual || activeSpell.source) && (
+                {(resolvedActiveSpell.isCustom || resolvedActiveSpell.damageDice || resolvedActiveSpell.damageType || resolvedActiveSpell.isAttack || resolvedActiveSpell.concentration || resolvedActiveSpell.ritual || resolvedActiveSpell.source) && (
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {activeSpell.isCustom && (
+                    {resolvedActiveSpell.isCustom && (
                       <span className="px-2 py-0.5 text-[11px] font-bold rounded-[3px] bg-amber-500/20 border border-amber-400/50 text-[#fce8b2] inline-flex items-center gap-1">
                         <User className="w-3 h-3" />
                         <span>{t('grimoire.mySpell', 'Моё заклинание')}</span>
                       </span>
                     )}
-                    {activeSpell.damageDice && (
+                    {resolvedActiveSpell.damageDice && (
                       <span className="ud-homm-formula-chip px-2.5 py-0.5 text-[11px] font-mono font-bold">
-                        {t('grimoire.formula', 'Формула:')} {activeSpell.damageDice}
+                        {t('grimoire.formula', 'Формула:')} {resolvedActiveSpell.damageDice}
                       </span>
                     )}
-                    {activeSpell.damageType && (
+                    {resolvedActiveSpell.damageType && (
                       <span className="ud-homm-class-chip px-2 py-0.5 text-[11px] text-[#f3d488]">
-                        {activeSpell.damageType}
+                        {resolvedActiveSpell.damageType === 'Лечение' ? copy.healing : resolvedActiveSpell.damageType}
                       </span>
                     )}
-                    {activeSpell.isAttack && (
+                    {resolvedActiveSpell.isAttack && (
                       <span className="ud-homm-class-chip px-2 py-0.5 text-[11px]">
                         {t('grimoire.spellAttack', 'Атака заклинанием')}
                       </span>
                     )}
-                    {activeSpell.concentration && (
+                    {resolvedActiveSpell.concentration && (
                       <span className="ud-homm-class-chip px-2 py-0.5 text-[11px]">
                         {t('grimoire.concentration', 'Концентрация')}
                       </span>
                     )}
-                    {activeSpell.ritual && (
+                    {resolvedActiveSpell.ritual && (
                       <span className="ud-homm-class-chip px-2 py-0.5 text-[11px]">
                         {t('grimoire.ritual', 'Ритуал')}
                       </span>
                     )}
-                    {activeSpell.source && (
+                    {resolvedActiveSpell.source && (
                       <span className="ud-homm-class-chip px-2 py-0.5 text-[11px] text-[#e6c98a]">
-                        {t('grimoire.source', 'Источник')}: {SOURCE_LABELS[activeSpell.source] || activeSpell.source}
+                        {t('grimoire.source', 'Источник')}: {sourceLabels[resolvedActiveSpell.source] || resolvedActiveSpell.source}
                       </span>
                     )}
                   </div>
                 )}
 
                 <p className="ud-homm-sheet-desc text-sm text-[#e5dccd] leading-relaxed whitespace-pre-line">
-                  {activeSpell.description}
+                  {resolvedActiveSpell.description}
                 </p>
 
-                {activeSpell.higherLevels && (
+                {resolvedActiveSpell.higherLevels && (
                   <div className="ud-homm-meta-box p-3 space-y-1">
                     <div className="ud-homm-meta-label text-[10px] uppercase tracking-wider font-semibold">
                       {t('grimoire.higherLevels', 'На более высоких кругах')}
                     </div>
                     <p className="text-xs text-[#e5dccd] leading-relaxed">
-                      {activeSpell.higherLevels}
+                      {resolvedActiveSpell.higherLevels}
                     </p>
                   </div>
                 )}
@@ -1764,13 +2137,13 @@ export default function GrimoireModal({
 
               {/* Sheet Footer Actions */}
               <div className="ud-homm-sheet-footer px-6 py-3.5 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
-                {activeSpell.isCustom ? (
+                {resolvedActiveSpell.isCustom ? (
                   <>
                     <div className="flex items-center gap-2">
                       {onSaveCustomSpell && (
                         <button
                           type="button"
-                          onClick={() => openEditCustomSpell(activeSpell)}
+                          onClick={() => openEditCustomSpell(resolvedActiveSpell)}
                           className="ud-homm-btn-primary px-3.5 py-2 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
@@ -1778,11 +2151,11 @@ export default function GrimoireModal({
                         </button>
                       )}
                       {onDeleteCustomSpell && (
-                        confirmDeleteId === activeSpell.id ? (
+                        confirmDeleteId === resolvedActiveSpell.id ? (
                           <button
                             type="button"
                             onClick={() => {
-                              onDeleteCustomSpell(activeSpell.id, activeSpell.name);
+                              onDeleteCustomSpell(resolvedActiveSpell.id, resolvedActiveSpell.name);
                               setConfirmDeleteId('');
                               setActiveSpell(null);
                             }}
@@ -1794,7 +2167,7 @@ export default function GrimoireModal({
                         ) : (
                           <button
                             type="button"
-                            onClick={() => setConfirmDeleteId(activeSpell.id)}
+                            onClick={() => setConfirmDeleteId(resolvedActiveSpell.id)}
                             className="ud-homm-btn-danger px-3.5 py-2 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1824,7 +2197,7 @@ export default function GrimoireModal({
                       {onRemoveSpell && (
                         <button
                           type="button"
-                          onClick={() => onRemoveSpell(activeSpell.id, activeSpell.name)}
+                          onClick={() => onRemoveSpell(resolvedActiveSpell.id, resolvedActiveSpell.name)}
                           className="ud-homm-btn-danger px-3.5 py-2 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1851,7 +2224,7 @@ export default function GrimoireModal({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onAddSpell?.(activeSpell)}
+                      onClick={() => onAddSpell?.(resolvedActiveSpell)}
                       className="ud-homm-btn-primary px-4 py-2 text-xs font-bold transition-colors cursor-pointer"
                     >
                       {t('grimoire.addToSheet', '+ Добавить в лист')}
@@ -1934,7 +2307,7 @@ export default function GrimoireModal({
                     </span>
                     <FantasySelect
                       value={editingSpell.level}
-                      options={SPELL_LEVEL_OPTIONS}
+                      options={spellLevelOptions}
                       onChange={(val) => setEditingSpell((p) => ({ ...p, level: Number(val) }))}
                       title={t('grimoire.circleLabel', 'Круг')}
                       accent="gold"
@@ -1948,7 +2321,7 @@ export default function GrimoireModal({
                     </span>
                     <FantasySelect
                       value={editingSpell.school}
-                      options={SPELL_SCHOOL_OPTIONS}
+                      options={spellSchoolOptions}
                       onChange={(val) => setEditingSpell((p) => ({ ...p, school: val }))}
                       title={t('grimoire.schoolLabel', 'Школа магии')}
                       accent="gold"
@@ -2023,7 +2396,7 @@ export default function GrimoireModal({
                     </span>
                     <FantasySelect
                       value={editingSpell.damageType || ''}
-                      options={SPELL_DAMAGE_TYPE_OPTIONS}
+                      options={spellDamageTypeOptions}
                       onChange={(val) => setEditingSpell((p) => ({ ...p, damageType: val }))}
                       title={t('grimoire.dmgElement', 'Тип урона / стихия')}
                       accent="gold"
@@ -2067,7 +2440,7 @@ export default function GrimoireModal({
                           onClick={() => toggleEditorClass(cls)}
                           className="ud-homm-chip px-2 py-1 text-[10.5px] font-semibold cursor-pointer"
                         >
-                          {cls}
+                          {getClassLabel(cls)}
                         </button>
                       );
                     })}

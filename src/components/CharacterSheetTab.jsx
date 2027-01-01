@@ -558,12 +558,31 @@ export default function CharacterSheetTab({
     loadClassesCatalog().then((list) => {
       if (mounted) setClassesCatalog(list);
     });
-    import('../data/compendium/races.json')
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    const racesLoader =
+      language === 'uk'
+        ? import('../data/compendium/races.uk.json')
+        : language === 'en'
+          ? import('../data/compendium/races.en.json')
+          : import('../data/compendium/races.json');
+    racesLoader
       .then((mod) => {
         if (mounted && Array.isArray(mod?.default)) setRacesCatalog(mod.default);
       })
       .catch(() => {});
-    import('../data/compendium/backgrounds.json')
+    const loader =
+      language === 'uk'
+        ? import('../data/compendium/backgrounds.uk.json')
+        : language === 'en'
+          ? import('../data/compendium/backgrounds.en.json')
+          : import('../data/compendium/backgrounds.json');
+    loader
       .then((mod) => {
         if (mounted && Array.isArray(mod?.default)) setBackgroundsCatalog(mod.default);
       })
@@ -571,7 +590,7 @@ export default function CharacterSheetTab({
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [language]);
 
   const triggerLevelUpAnimation = () => {
     if (levelUpTimerRef.current) clearTimeout(levelUpTimerRef.current);
@@ -3338,7 +3357,7 @@ export default function CharacterSheetTab({
                 onCustomChange={(val) => onUpdateChar({ race: val })}
               />
 
-              <div ref={classDropdownRef} className="relative">
+              <div ref={classDropdownRef} className="relative flex items-center min-w-0">
                 {(() => {
                   const matchedClass = findClassEntry(
                     classesCatalog,
@@ -3351,6 +3370,11 @@ export default function CharacterSheetTab({
                   const displaySubclasses = allSubclasses.map((subName) =>
                     localizeSubclassName(subName, language)
                   );
+                  const classSubclasses = Array.isArray(matchedClass?.subclasses)
+                    ? matchedClass.subclasses
+                        .map((sc) => (typeof sc === 'string' ? { name: sc, source: '' } : sc))
+                        .filter((sc) => sc && sc.name)
+                    : [];
                   return (
                     <>
                       <button
@@ -3361,23 +3385,73 @@ export default function CharacterSheetTab({
                         }}
                         aria-label={t('sheet.classLabel', 'Класс')}
                         title={
-                          displaySubclasses.length > 0
-                            ? `${displayClass} · ${displaySubclasses.join(', ')}`
+                          activeChar.className
+                            ? `${displayClass} — ${t('sheet.selectClass', 'Выбрать класс')}`
                             : t('sheet.selectClass', 'Выбрать класс')
                         }
-                        className="w-full px-2 py-1 rounded-lg bg-transparent hover:bg-slate-950/25 border-0 text-sm text-slate-100 drop-shadow focus:outline-none focus:bg-slate-950/25 transition-colors flex items-center justify-between gap-1 text-left cursor-pointer"
+                        className={`${
+                          displaySubclasses.length > 0 ? 'shrink-0 max-w-[58%] pl-2 pr-1' : 'w-full px-2'
+                        } py-1 rounded-lg bg-transparent hover:bg-slate-950/25 border-0 text-sm text-slate-100 drop-shadow focus:outline-none focus:bg-slate-950/25 transition-colors flex items-center justify-between gap-1 text-left cursor-pointer`}
                       >
-                        <span className="truncate">
-                          <span className={activeChar.className ? '' : 'text-slate-100/85'}>
-                            {displayClass}
-                          </span>
-                          {displaySubclasses.length > 0 && (
-                            <span className="text-[11px] text-amber-200/85 ml-1">
-                              · {displaySubclasses.join(' · ')}
-                            </span>
-                          )}
+                        <span className={`truncate ${activeChar.className ? '' : 'text-slate-100/85'}`}>
+                          {displayClass}
                         </span>
                       </button>
+
+                      {displaySubclasses.length > 0 && (
+                        <HeaderFieldDropdown
+                          value={activeChar.subclassName || allSubclasses[0] || ''}
+                          displayValue={`· ${displaySubclasses.join(' · ')}`}
+                          placeholder={t('sheet.subclassLabel', 'Подкласс')}
+                          ariaLabel={t('sheet.subclassLabel', 'Подкласс')}
+                          title={`${displaySubclasses.join(' · ')} — ${t('sheet.selectSubclass', 'Сменить подкласс')}`}
+                          showChevron={false}
+                          searchable={classSubclasses.length > 6}
+                          searchPlaceholder={t('sheet.searchSubclassPlaceholder', 'Поиск подкласса...')}
+                          emptyText={t('sheet.searchEmpty', 'Ничего не найдено')}
+                          customBtnLabel={t('sheet.customSubclassBtn', 'Свой подкласс (вручную)...')}
+                          customLabel={t('sheet.customSubclassLabel', 'Своё название подкласса:')}
+                          customPlaceholder={t('sheet.customSubclassPlaceholder', 'Например, Коллегия Знаний')}
+                          clearLabel={t('sheet.clearSubclass', 'Убрать подкласс')}
+                          backLabel={t('sheet.backToList', '← К списку')}
+                          doneLabel={t('sheet.doneBtn', 'Готово')}
+                          wrapperClassName="min-w-0 flex-1"
+                          triggerButtonClassName="w-full pl-1 pr-2 py-1 rounded-lg bg-transparent hover:bg-slate-950/25 border-0 text-[11px] text-amber-200/90 hover:text-amber-100 drop-shadow focus:outline-none focus:bg-slate-950/25 transition-colors flex items-center text-left cursor-pointer min-w-0"
+                          items={classSubclasses.map((sc) => ({
+                            id: sc.name,
+                            value: sc.name,
+                            label: localizeSubclassName(sc.name, language),
+                            meta: sc.source || ''
+                          }))}
+                          onOpenChange={(isOpen) => {
+                            if (isOpen) setClassDropdownOpen(false);
+                          }}
+                          onSelect={(item) =>
+                            onUpdateChar({
+                              subclassName: item.value,
+                              extraSubclasses: isSpecial
+                                ? (Array.isArray(activeChar.extraSubclasses)
+                                    ? activeChar.extraSubclasses.filter(
+                                        (s) => String(s || '').trim().toLowerCase() !== item.value.toLowerCase()
+                                      )
+                                    : [])
+                                : []
+                            })
+                          }
+                          onCustomChange={(val) =>
+                            onUpdateChar({
+                              subclassName: val,
+                              ...(isSpecial ? {} : { extraSubclasses: [] })
+                            })
+                          }
+                          onClear={() =>
+                            onUpdateChar({
+                              subclassName: '',
+                              extraSubclasses: []
+                            })
+                          }
+                        />
+                      )}
 
                       {classDropdownOpen &&
                         typeof document !== 'undefined' &&
@@ -3559,19 +3633,6 @@ export default function CharacterSheetTab({
                 );
               })()}
             </div>
-
-            {allSubclasses.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 px-2 pt-0.5">
-                {allSubclasses.map((subName) => (
-                  <span
-                    key={`hdr_sub_${subName}`}
-                    className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-500/12 border border-amber-400/35 text-[10.5px] font-semibold text-amber-200"
-                  >
-                    {localizeSubclassName(subName, language)}
-                  </span>
-                ))}
-              </div>
-            )}
 
             <button
               type="button"

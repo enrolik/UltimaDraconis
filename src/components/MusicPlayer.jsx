@@ -64,7 +64,6 @@ export default function MusicPlayer({
   const [loopMode, setLoopMode] = useState(initial.loopMode);
   const [shuffle, setShuffle] = useState(initial.shuffle);
   const [syncEnabled, setSyncEnabled] = useState(initial.syncEnabled);
-  const [followRoomSync, setFollowRoomSync] = useState(true);
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [playerError, setPlayerError] = useState('');
   const [needsInteraction, setNeedsInteraction] = useState(false);
@@ -148,9 +147,12 @@ export default function MusicPlayer({
   const tracksRef = useRef(tracks);
   const categoryFilterRef = useRef(categoryFilter);
   const lastRemoteSeqRef = useRef(0);
+  const lastRemoteTrackUrlRef = useRef('');
   const lastRemoteRoomRef = useRef('');
   const localSeqRef = useRef(0);
   const isRoomDMRef = useRef(false);
+  const isPlayerInRoomRef = useRef(false);
+  const isRemoteBroadcastActiveRef = useRef(false);
   const syncEnabledRef = useRef(syncEnabled);
   const roomCodeRef = useRef(roomCode);
   const pendingAutoNextRef = useRef(null);
@@ -159,9 +161,10 @@ export default function MusicPlayer({
   const isRoomDM = Boolean(
     isInRoom && effectiveUid && roomData?.hostId && roomData.hostId === effectiveUid
   );
+  const isPlayerInRoom = isInRoom && !isRoomDM;
   const remoteMusicState = roomData?.musicState || null;
-  const isFollowingRemote = Boolean(
-    isInRoom && !isRoomDM && followRoomSync && remoteMusicState?.syncEnabled && remoteMusicState?.track
+  const isRemoteBroadcastActive = Boolean(
+    remoteMusicState?.syncEnabled && remoteMusicState?.track
   );
 
   const effectiveVolume = muted ? 0 : ducked ? Math.round(volume * 0.25) : volume;
@@ -207,6 +210,14 @@ export default function MusicPlayer({
   }, [isRoomDM]);
 
   useEffect(() => {
+    isPlayerInRoomRef.current = isPlayerInRoom;
+  }, [isPlayerInRoom]);
+
+  useEffect(() => {
+    isRemoteBroadcastActiveRef.current = isRemoteBroadcastActive;
+  }, [isRemoteBroadcastActive]);
+
+  useEffect(() => {
     syncEnabledRef.current = syncEnabled;
   }, [syncEnabled]);
 
@@ -227,11 +238,11 @@ export default function MusicPlayer({
   }, [tracks, volume, muted, loopMode, shuffle, syncEnabled]);
 
   const activeTrack = useMemo(() => {
-    if (isFollowingRemote && remoteMusicState?.track) {
-      return remoteMusicState.track;
+    if (isPlayerInRoom) {
+      return isRemoteBroadcastActive ? remoteMusicState.track : null;
     }
     return tracks.find((tr) => tr.id === currentTrackId) || null;
-  }, [isFollowingRemote, remoteMusicState, tracks, currentTrackId]);
+  }, [isPlayerInRoom, isRemoteBroadcastActive, remoteMusicState, tracks, currentTrackId]);
 
   useEffect(() => {
     activeTrackRef.current = activeTrack;
@@ -249,22 +260,45 @@ export default function MusicPlayer({
     return tracks.filter((tr) => tr.category === categoryFilter);
   }, [tracks, categoryFilter]);
 
-  const publishRoomMusicState = useCallback((track, playing, positionSec = 0, nextLoop = loopModeRef.current) => {
-    if (!isRoomDMRef.current || !syncEnabledRef.current || !roomCodeRef.current) return;
+  const publishRoomMusicState = useCallback(
+    (track, playing, positionSec = 0, nextLoop = loopModeRef.current, nextSync = syncEnabledRef.current) => {
+      if (!isRoomDMRef.current || !roomCodeRef.current) return;
+      if (!nextSync && track) return;
+      localSeqRef.current = Math.max(localSeqRef.current + 1, Date.now());
+      const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'vtt_rooms', roomCodeRef.current);
+      updateDoc(roomRef, {
+        musicState: {
+          track: nextSync ? sanitizeTrackForRoomSync(track) : null,
+          isPlaying: nextSync ? Boolean(playing) : false,
+          positionSec: nextSync ? Math.max(0, Math.floor(Number(positionSec) || 0)) : 0,
+          updatedAt: Date.now(),
+          seq: localSeqRef.current,
+          loopMode: nextLoop,
+          syncEnabled: Boolean(nextSync)
+        }
+      }).catch((err) => {
+        console.warn('Не удалось синхронизировать музыку комнаты:', err?.code || err?.message);
+      });
+    },
+    []
+  );
+
+  const clearRoomMusicState = useCallback((nextSync = syncEnabledRef.current, nextLoop = loopModeRef.current) => {
+    if (!isRoomDMRef.current || !roomCodeRef.current) return;
     localSeqRef.current = Math.max(localSeqRef.current + 1, Date.now());
     const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'vtt_rooms', roomCodeRef.current);
     updateDoc(roomRef, {
       musicState: {
-        track: sanitizeTrackForRoomSync(track),
-        isPlaying: Boolean(playing),
-        positionSec: Math.max(0, Math.floor(Number(positionSec) || 0)),
+        track: null,
+        isPlaying: false,
+        positionSec: 0,
         updatedAt: Date.now(),
         seq: localSeqRef.current,
         loopMode: nextLoop,
-        syncEnabled: true
+        syncEnabled: Boolean(nextSync)
       }
     }).catch((err) => {
-      console.warn('Не удалось синхронизировать музыку комнаты:', err?.code || err?.message);
+      console.warn('Не удалось остановить музыку комнаты:', err?.code || err?.message);
     });
   }, []);
 
@@ -279,12 +313,24 @@ export default function MusicPlayer({
   }, []);
 
   const stopYouTube = useCallback(() => {
+    pendingYtLoadRef.current = null;
     if (ytPlayerRef.current && ytReadyRef.current) {
       try {
         ytPlayerRef.current.stopVideo();
       } catch {}
     }
   }, []);
+
+  const forceStopAllPlayback = useCallback(() => {
+    activeSourceRef.current = '';
+    stopDirectAudio();
+    stopYouTube();
+    setIsPlaying(false);
+    setCurrentTime(0);
+    setDuration(0);
+    setNeedsInteraction(false);
+    setPlayerError('');
+  }, [stopDirectAudio, stopYouTube]);
 
   const applyPendingYtLoad = useCallback((player, req) => {
     if (!player || !req) return;
@@ -352,6 +398,9 @@ export default function MusicPlayer({
             if (pendingYtLoadRef.current) {
               const req = pendingYtLoadRef.current;
               pendingYtLoadRef.current = null;
+              if (isPlayerInRoomRef.current && !isRemoteBroadcastActiveRef.current) {
+                return;
+              }
               applyPendingYtLoad(event.target, req);
             }
           },
@@ -360,6 +409,13 @@ export default function MusicPlayer({
             const state = event.data;
             // YT.PlayerState: PLAYING=1, PAUSED=2, ENDED=0, BUFFERING=3
             if (state === 1) {
+              if (isPlayerInRoomRef.current && !isRemoteBroadcastActiveRef.current) {
+                try {
+                  event.target.stopVideo();
+                } catch {}
+                setIsPlaying(false);
+                return;
+              }
               setNeedsInteraction(false);
               setPlayerError('');
               setIsPlaying(true);
@@ -450,6 +506,11 @@ export default function MusicPlayer({
               const p = audio.play();
               if (p && typeof p.then === 'function') {
                 p.then(() => {
+                  if (isPlayerInRoomRef.current && !isRemoteBroadcastActiveRef.current) {
+                    stopDirectAudio();
+                    setIsPlaying(false);
+                    return;
+                  }
                   setIsPlaying(true);
                   setNeedsInteraction(false);
                 }).catch((err) => {
@@ -480,19 +541,18 @@ export default function MusicPlayer({
 
   const playTrackById = useCallback(
     (trackId) => {
+      if (isPlayerInRoomRef.current) return;
       const target = tracksRef.current.find((tr) => tr.id === trackId);
       if (!target) return;
-      if (isInRoom && !isRoomDM) {
-        setFollowRoomSync(false);
-      }
       setCurrentTrackId(target.id);
       startTrackPlayback(target, { startSeconds: 0, autoPlay: true, syncToRoom: true });
     },
-    [isInRoom, isRoomDM, startTrackPlayback]
+    [startTrackPlayback]
   );
 
   const stepTrack = useCallback(
     (direction = 1, { fromAutoEnd = false } = {}) => {
+      if (isPlayerInRoomRef.current) return;
       const list =
         categoryFilterRef.current === 'all'
           ? tracksRef.current
@@ -536,33 +596,62 @@ export default function MusicPlayer({
 
   useEffect(() => {
     pendingAutoNextRef.current = () => {
-      if (isFollowingRemote) {
+      if (isPlayerInRoomRef.current) {
         setIsPlaying(false);
         return;
       }
       stepTrack(1, { fromAutoEnd: true });
     };
-  }, [isFollowingRemote, stepTrack]);
+  }, [stepTrack]);
 
-  // Listen to DM's musicState when a player is inside a VTT room
+  // Strictly enforce DM's musicState whenever a player is joined to a VTT room
   useEffect(() => {
     if (!isInRoom) {
       lastRemoteRoomRef.current = '';
       lastRemoteSeqRef.current = 0;
+      lastRemoteTrackUrlRef.current = '';
       return;
     }
     if (lastRemoteRoomRef.current !== roomCode) {
       lastRemoteRoomRef.current = roomCode;
       lastRemoteSeqRef.current = 0;
+      lastRemoteTrackUrlRef.current = '';
     }
-    if (isRoomDM || !followRoomSync) return;
-    if (!remoteMusicState?.syncEnabled || !remoteMusicState?.track) return;
+    if (isRoomDM) return;
+
+    // Broadcast off, track deleted, or empty room musicState -> silence immediately
+    if (!isRemoteBroadcastActive) {
+      const hadActivePlayback =
+        activeSourceRef.current !== '' ||
+        isPlayingRef.current ||
+        pendingYtLoadRef.current !== null ||
+        lastRemoteSeqRef.current !== 0 ||
+        lastRemoteTrackUrlRef.current !== '';
+      lastRemoteSeqRef.current = 0;
+      lastRemoteTrackUrlRef.current = '';
+      if (hadActivePlayback) {
+        const rafId = window.requestAnimationFrame(() => {
+          forceStopAllPlayback();
+        });
+        return () => window.cancelAnimationFrame(rafId);
+      }
+      return undefined;
+    }
 
     const seq = Number(remoteMusicState.seq) || 0;
-    if (seq === lastRemoteSeqRef.current) return;
+    const remoteUrl = remoteMusicState.track.url;
+    const sameTrackUrl = lastRemoteTrackUrlRef.current === remoteUrl;
+    const shouldForcePause = !remoteMusicState.isPlaying && isPlayingRef.current;
+
+    if (seq === lastRemoteSeqRef.current && sameTrackUrl && !shouldForcePause) return undefined;
     lastRemoteSeqRef.current = seq;
+    lastRemoteTrackUrlRef.current = remoteUrl;
 
     const rafId = window.requestAnimationFrame(() => {
+      if (isPlayerInRoomRef.current && !isRemoteBroadcastActiveRef.current) {
+        forceStopAllPlayback();
+        return;
+      }
       const elapsedSec =
         remoteMusicState.isPlaying && remoteMusicState.updatedAt
           ? Math.max(0, (Date.now() - Number(remoteMusicState.updatedAt)) / 1000)
@@ -570,7 +659,7 @@ export default function MusicPlayer({
       const targetSec = Math.max(0, (Number(remoteMusicState.positionSec) || 0) + elapsedSec);
 
       const sameTrack =
-        activeTrackRef.current && activeTrackRef.current.url === remoteMusicState.track.url;
+        activeTrackRef.current && activeTrackRef.current.url === remoteUrl;
       if (sameTrack && activeSourceRef.current === 'youtube' && ytPlayerRef.current && ytReadyRef.current) {
         try {
           if (Math.abs((ytPlayerRef.current.getCurrentTime?.() || 0) - targetSec) > 3) {
@@ -593,6 +682,11 @@ export default function MusicPlayer({
             audioRef.current
               .play()
               .then(() => {
+                if (isPlayerInRoomRef.current && !isRemoteBroadcastActiveRef.current) {
+                  stopDirectAudio();
+                  setIsPlaying(false);
+                  return;
+                }
                 setIsPlaying(true);
                 setNeedsInteraction(false);
               })
@@ -614,7 +708,16 @@ export default function MusicPlayer({
       }
     });
     return () => window.cancelAnimationFrame(rafId);
-  }, [isInRoom, roomCode, isRoomDM, followRoomSync, remoteMusicState, startTrackPlayback]);
+  }, [
+    isInRoom,
+    roomCode,
+    isRoomDM,
+    isRemoteBroadcastActive,
+    remoteMusicState,
+    startTrackPlayback,
+    forceStopAllPlayback,
+    stopDirectAudio
+  ]);
 
   // Poll YouTube progress while playing
   useEffect(() => {
@@ -647,6 +750,21 @@ export default function MusicPlayer({
   );
 
   const handleTogglePlayPause = () => {
+    if (isPlayerInRoom) {
+      if (!isRemoteBroadcastActive || !remoteMusicState?.track || !remoteMusicState.isPlaying) return;
+      const elapsedSec = remoteMusicState.updatedAt
+        ? Math.max(0, (Date.now() - Number(remoteMusicState.updatedAt)) / 1000)
+        : 0;
+      const targetSec = Math.max(0, (Number(remoteMusicState.positionSec) || 0) + elapsedSec);
+      setNeedsInteraction(false);
+      startTrackPlayback(remoteMusicState.track, {
+        startSeconds: targetSec,
+        autoPlay: true,
+        syncToRoom: false
+      });
+      return;
+    }
+
     if (!activeTrack) {
       if (filteredTracks.length > 0) {
         playTrackById(filteredTracks[0].id);
@@ -696,6 +814,7 @@ export default function MusicPlayer({
   };
 
   const handleSeek = (rawValue) => {
+    if (isPlayerInRoom) return;
     const targetSec = Math.max(0, Number(rawValue) || 0);
     setCurrentTime(targetSec);
     if (activeSourceRef.current === 'youtube' && ytPlayerRef.current && ytReadyRef.current) {
@@ -714,6 +833,7 @@ export default function MusicPlayer({
 
   const handleAddTrack = (e) => {
     e.preventDefault();
+    if (isPlayerInRoom) return;
     const parsed = parseMusicUrl(urlInput);
     if (!parsed.valid) {
       showToast?.(
@@ -739,29 +859,34 @@ export default function MusicPlayer({
     setTitleInput('');
     showToast?.(t('music.addedToast', 'Трек добавлен в очередь!'));
 
-    if (!activeTrack && (!isInRoom || isRoomDM || !followRoomSync)) {
+    if (!activeTrack) {
       setCurrentTrackId(newTrack.id);
       startTrackPlayback(newTrack, { startSeconds: 0, autoPlay: true, syncToRoom: true });
     }
   };
 
   const handleRemoveTrack = (id) => {
+    if (isPlayerInRoom) return;
+    const removed = tracksRef.current.find((tr) => tr.id === id) || null;
     setTracks((prev) => prev.filter((tr) => tr.id !== id));
-    if (currentTrackId === id) {
-      stopDirectAudio();
-      stopYouTube();
+    const matchesCurrent = currentTrackId === id;
+    const matchesRemote = Boolean(
+      isRoomDM &&
+        remoteMusicState?.track &&
+        (remoteMusicState.track.id === id ||
+          (removed && remoteMusicState.track.url === removed.url))
+    );
+    if (matchesCurrent) {
+      forceStopAllPlayback();
       setCurrentTrackId('');
-      setIsPlaying(false);
-      setCurrentTime(0);
-      setDuration(0);
-      if (isRoomDM && syncEnabled && roomCode) {
-        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'vtt_rooms', roomCode);
-        updateDoc(roomRef, { musicState: null }).catch(() => {});
-      }
+    }
+    if (isRoomDM && roomCode && (matchesCurrent || matchesRemote)) {
+      clearRoomMusicState(syncEnabledRef.current, loopModeRef.current);
     }
   };
 
   const moveTrack = (fromIdx, toIdx) => {
+    if (isPlayerInRoom) return;
     if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0) return;
     setTracks((prev) => {
       if (fromIdx >= prev.length || toIdx >= prev.length) return prev;
@@ -773,40 +898,32 @@ export default function MusicPlayer({
   };
 
   const cycleLoopMode = () => {
+    if (isPlayerInRoom) return;
     setLoopMode((prev) => {
       const next = prev === 'all' ? 'one' : prev === 'one' ? 'off' : 'all';
       if (activeTrack && isRoomDM && syncEnabled) {
-        publishRoomMusicState(activeTrack, isPlaying, currentTime, next);
+        publishRoomMusicState(activeTrack, isPlaying, currentTime, next, true);
       }
       return next;
     });
   };
 
   const handleToggleSync = () => {
+    if (!isRoomDM) return;
     const next = !syncEnabled;
     setSyncEnabled(next);
+    syncEnabledRef.current = next;
     if (isRoomDM && roomCode) {
-      const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'vtt_rooms', roomCode);
       if (next && activeTrack) {
-        localSeqRef.current += 1;
-        updateDoc(roomRef, {
-          musicState: {
-            track: sanitizeTrackForRoomSync(activeTrack),
-            isPlaying,
-            positionSec: Math.floor(currentTime || 0),
-            updatedAt: Date.now(),
-            seq: localSeqRef.current,
-            loopMode,
-            syncEnabled: true
-          }
-        }).catch(() => {});
+        publishRoomMusicState(activeTrack, isPlaying, currentTime, loopMode, true);
       } else {
-        updateDoc(roomRef, { 'musicState.syncEnabled': false }).catch(() => {});
+        clearRoomMusicState(next, loopMode);
       }
     }
   };
 
   const handlePlayScene = (catId) => {
+    if (isPlayerInRoom) return;
     setCategoryFilter(catId);
     const matches = catId === 'all' ? tracks : tracks.filter((tr) => tr.category === catId);
     if (matches.length > 0 && (!activeTrack || (catId !== 'all' && activeTrack.category !== catId))) {
@@ -947,24 +1064,22 @@ export default function MusicPlayer({
               ) : (
                 <>
                   <span className="flex items-center gap-1.5 text-slate-300 truncate">
-                    <Headphones className="w-3.5 h-3.5 text-purple-300 shrink-0" />
+                    <Headphones className={`w-3.5 h-3.5 shrink-0 ${isRemoteBroadcastActive ? 'text-purple-300' : 'text-slate-500'}`} />
                     <span className="truncate">
-                      {followRoomSync
+                      {isRemoteBroadcastActive
                         ? t('music.followingDm', 'Слушаете музыку Мастера')
-                        : t('music.localMode', 'Своя музыка (без синхронизации)')}
+                        : t('music.broadcastOff', 'Трансляция Мастера выключена')}
                     </span>
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setFollowRoomSync((v) => !v)}
-                    className={`px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer shrink-0 ${
-                      followRoomSync
+                  <span
+                    className={`px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase tracking-wider shrink-0 ${
+                      isRemoteBroadcastActive
                         ? 'bg-purple-500/20 border-purple-400/50 text-purple-200'
-                        : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-amber-200'
+                        : 'bg-slate-900 border-slate-700 text-slate-500'
                     }`}
                   >
-                    {followRoomSync ? t('music.syncOn', 'Вкл') : t('music.syncOff', 'Выкл')}
-                  </button>
+                    {isRemoteBroadcastActive ? t('music.syncOn', 'Вкл') : t('music.syncOff', 'Выкл')}
+                  </span>
                 </>
               )}
             </div>
@@ -975,7 +1090,11 @@ export default function MusicPlayer({
             <div className="flex items-center justify-between gap-2 min-w-0">
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-bold text-amber-100 truncate">
-                  {activeTrack ? activeTrack.title : t('music.nothingPlaying', 'Ничего не играет')}
+                  {activeTrack
+                    ? activeTrack.title
+                    : isPlayerInRoom
+                    ? t('music.waitingForDm', 'Ожидание музыки от Мастера')
+                    : t('music.nothingPlaying', 'Ничего не играет')}
                 </div>
                 <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-slate-400">
                   <span className="uppercase tracking-wider font-semibold">
@@ -983,6 +1102,8 @@ export default function MusicPlayer({
                       ? activeTrack.sourceType === 'audio'
                         ? 'AUDIO'
                         : 'YOUTUBE'
+                      : isPlayerInRoom
+                      ? t('music.dmManagedShort', 'Управляет Мастер')
                       : t('music.addFirstHint', 'Добавьте ссылку ниже')}
                   </span>
                   {activeTrack?.category && CATEGORY_BADGE_CLASSES[activeTrack.category] && (
@@ -1037,7 +1158,7 @@ export default function MusicPlayer({
                 min={0}
                 max={duration > 0 ? Math.floor(duration) : 100}
                 value={duration > 0 ? Math.min(Math.floor(duration), Math.floor(currentTime)) : 0}
-                disabled={!activeTrack || duration <= 0 || isFollowingRemote}
+                disabled={!activeTrack || duration <= 0 || isPlayerInRoom}
                 onChange={(e) => handleSeek(e.target.value)}
                 className="flex-1 h-1.5 accent-amber-400 cursor-pointer disabled:opacity-40"
                 aria-label={t('music.seek', 'Перемотка')}
@@ -1047,64 +1168,63 @@ export default function MusicPlayer({
               </span>
             </div>
 
-            {/* Playback buttons */}
-            <div className="flex items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={() => setShuffle((s) => !s)}
-                disabled={isFollowingRemote}
-                title={t('music.shuffle', 'Перемешать')}
-                className={`p-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-35 ${
-                  shuffle ? 'text-amber-300 bg-amber-500/15' : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <Shuffle className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => stepTrack(-1)}
-                disabled={isFollowingRemote || tracks.length === 0}
-                title={t('music.prev', 'Предыдущий трек')}
-                className="p-1.5 rounded-lg text-slate-300 hover:text-amber-200 hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-35"
-              >
-                <SkipBack className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={handleTogglePlayPause}
-                disabled={isFollowingRemote && !needsInteraction}
-                title={isPlaying ? t('music.pause', 'Пауза') : t('music.play', 'Играть')}
-                className="ud-btn-gold w-10 h-10 rounded-full flex items-center justify-center shadow-lg cursor-pointer disabled:opacity-40"
-              >
-                {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => stepTrack(1)}
-                disabled={isFollowingRemote || tracks.length === 0}
-                title={t('music.next', 'Следующий трек')}
-                className="p-1.5 rounded-lg text-slate-300 hover:text-amber-200 hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-35"
-              >
-                <SkipForward className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={cycleLoopMode}
-                disabled={isFollowingRemote}
-                title={
-                  loopMode === 'one'
-                    ? t('music.loopOne', 'Повтор одного трека')
-                    : loopMode === 'all'
-                    ? t('music.loopAll', 'Повтор очереди')
-                    : t('music.loopOff', 'Без повтора')
-                }
-                className={`p-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-35 ${
-                  loopMode !== 'off' ? 'text-amber-300 bg-amber-500/15' : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <LoopIcon className="w-4 h-4" />
-              </button>
-            </div>
+            {/* Playback buttons (players at a table can only unlock audio when needed) */}
+            {!isPlayerInRoom && (
+              <div className="flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShuffle((s) => !s)}
+                  title={t('music.shuffle', 'Перемешать')}
+                  className={`p-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-35 ${
+                    shuffle ? 'text-amber-300 bg-amber-500/15' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <Shuffle className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepTrack(-1)}
+                  disabled={tracks.length === 0}
+                  title={t('music.prev', 'Предыдущий трек')}
+                  className="p-1.5 rounded-lg text-slate-300 hover:text-amber-200 hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-35"
+                >
+                  <SkipBack className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleTogglePlayPause}
+                  title={isPlaying ? t('music.pause', 'Пауза') : t('music.play', 'Играть')}
+                  className="ud-btn-gold w-10 h-10 rounded-full flex items-center justify-center shadow-lg cursor-pointer disabled:opacity-40"
+                >
+                  {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepTrack(1)}
+                  disabled={tracks.length === 0}
+                  title={t('music.next', 'Следующий трек')}
+                  className="p-1.5 rounded-lg text-slate-300 hover:text-amber-200 hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-35"
+                >
+                  <SkipForward className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={cycleLoopMode}
+                  title={
+                    loopMode === 'one'
+                      ? t('music.loopOne', 'Повтор одного трека')
+                      : loopMode === 'all'
+                      ? t('music.loopAll', 'Повтор очереди')
+                      : t('music.loopOff', 'Без повтора')
+                  }
+                  className={`p-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-35 ${
+                    loopMode !== 'off' ? 'text-amber-300 bg-amber-500/15' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <LoopIcon className="w-4 h-4" />
+                </button>
+              </div>
+            )}
 
             {/* Volume + Mute + Duck */}
             <div className="flex items-center gap-2 pt-0.5">
@@ -1149,6 +1269,26 @@ export default function MusicPlayer({
             </div>
           </div>
 
+          {/* DM / Solo owns the playlist; players at a table only adjust personal volume */}
+          {isPlayerInRoom ? (
+            <div className="relative z-[1] px-4 py-7 text-center space-y-2">
+              <Radio
+                className={`w-7 h-7 mx-auto ${
+                  isRemoteBroadcastActive ? 'text-purple-300/90' : 'text-slate-600'
+                }`}
+              />
+              <p className="text-xs font-semibold text-amber-100">
+                {t('music.dmControlsPlaylistTitle', 'Плейлистом управляет Мастер стола')}
+              </p>
+              <p className="text-[11px] text-slate-400 leading-relaxed max-w-[290px] mx-auto">
+                {t(
+                  'music.dmControlsPlaylistHint',
+                  'Вы можете менять громкость и отключать звук для себя. Ваша личная очередь вернётся после выхода из комнаты.'
+                )}
+              </p>
+            </div>
+          ) : (
+            <>
           {/* Add track form */}
           <form onSubmit={handleAddTrack} className="relative z-[1] shrink-0 p-3 space-y-2 border-b border-amber-500/20 bg-gradient-to-b from-[#171216]/78 to-[#100d12]/72">
             <input
@@ -1339,6 +1479,8 @@ export default function MusicPlayer({
               })
             )}
           </div>
+            </>
+          )}
           </div>
         </div>
       )}

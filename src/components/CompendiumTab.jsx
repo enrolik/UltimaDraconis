@@ -62,13 +62,44 @@ const STATIC_LOADERS = {
   handbook: () => import('../data/rulesHandbook.js')
 };
 
+function mergeClassCoreOverlay(baseMod, overlayMod) {
+  const baseList = Array.isArray(baseMod?.default) ? baseMod.default : [];
+  const overlayList = Array.isArray(overlayMod?.default) ? overlayMod.default : [];
+  const byId = new Map(overlayList.map((entry) => [entry.id, entry]));
+  return {
+    default: baseList.map((cls) => {
+      const ov = byId.get(cls.id);
+      return ov ? { ...cls, ...ov } : cls;
+    })
+  };
+}
+
 const STATIC_LOADERS_UK = {
+  classes: () =>
+    Promise.all([
+      import('../data/compendium/classes.json'),
+      import('../data/compendium/classes.core.uk.json')
+    ]).then(([baseMod, overlayMod]) => mergeClassCoreOverlay(baseMod, overlayMod)),
+  races: () => import('../data/compendium/races.uk.json'),
+  feats: () => import('../data/compendium/feats.uk.json'),
+  backgrounds: () => import('../data/compendium/backgrounds.uk.json'),
   magic_items: () => import('../data/compendium/magic_items.uk.json'),
   gear: () => import('../data/compendium/gear.uk.json'),
   armor: () => import('../data/compendium/armor.uk.json'),
   weapons: () => import('../data/compendium/weapons.uk.json'),
   beginners: () => import('../data/beginnersGuide.uk.js'),
   handbook: () => import('../data/rulesHandbook.uk.js')
+};
+
+const STATIC_LOADERS_EN = {
+  classes: () =>
+    Promise.all([
+      import('../data/compendium/classes.json'),
+      import('../data/compendium/classes.core.en.json')
+    ]).then(([baseMod, overlayMod]) => mergeClassCoreOverlay(baseMod, overlayMod)),
+  races: () => import('../data/compendium/races.en.json'),
+  feats: () => import('../data/compendium/feats.en.json'),
+  backgrounds: () => import('../data/compendium/backgrounds.en.json')
 };
 
 const RARITY_KEY_MAP = {
@@ -224,11 +255,18 @@ export default function CompendiumTab({
 }) {
   const { t, language } = useI18n();
   const isUk = language === 'uk';
-  const langTag = isUk ? 'uk' : 'ru';
+  const isEn = language === 'en';
+  const langTag = isUk ? 'uk' : isEn ? 'en' : 'ru';
   const lbLabel = t('compendium.lb', 'фунт.');
   const [internalSection, setInternalSection] = useState('classes');
   const activeSection = controlledSection || internalSection;
-  const activeCacheKey = `${activeSection}_${isUk && STATIC_LOADERS_UK[activeSection] ? 'uk' : 'ru'}`;
+  const activeLangKey =
+    isUk && STATIC_LOADERS_UK[activeSection]
+      ? 'uk'
+      : isEn && STATIC_LOADERS_EN[activeSection]
+        ? 'en'
+        : 'ru';
+  const activeCacheKey = `${activeSection}_${activeLangKey}`;
   const [sectionDataMap, setSectionDataMap] = useState(() => {
     const init = {};
     SECTION_CACHE.forEach((val, key) => {
@@ -265,9 +303,14 @@ export default function CompendiumTab({
   // Lazy load JSON only when the active static section is opened
   useEffect(() => {
     const useUkLoader = isUk && Boolean(STATIC_LOADERS_UK[activeSection]);
-    const loader = useUkLoader ? STATIC_LOADERS_UK[activeSection] : STATIC_LOADERS[activeSection];
+    const useEnLoader = !useUkLoader && isEn && Boolean(STATIC_LOADERS_EN[activeSection]);
+    const loader = useUkLoader
+      ? STATIC_LOADERS_UK[activeSection]
+      : useEnLoader
+        ? STATIC_LOADERS_EN[activeSection]
+        : STATIC_LOADERS[activeSection];
     if (!loader) return undefined;
-    const cacheKey = `${activeSection}_${useUkLoader ? 'uk' : 'ru'}`;
+    const cacheKey = `${activeSection}_${useUkLoader ? 'uk' : useEnLoader ? 'en' : 'ru'}`;
     if (SECTION_CACHE.has(cacheKey)) return undefined;
 
     let cancelled = false;
@@ -298,7 +341,7 @@ export default function CompendiumTab({
     return () => {
       cancelled = true;
     };
-  }, [activeSection, isUk]);
+  }, [activeSection, isUk, isEn]);
 
   const handleSelectSection = (nextId) => {
     if (onSectionChange) {
@@ -948,7 +991,7 @@ export default function CompendiumTab({
                             {item.bonuses}
                           </div>
                         )}
-                        {item.prerequisite && item.prerequisite !== 'Нет' && (
+                        {item.prerequisite && item.prerequisite !== 'Нет' && item.prerequisite !== 'Немає' && item.prerequisite !== 'None' && (
                           <div className="text-[11px] text-rose-300/90">
                             {t('compendium.requirement', 'Требование:')} {item.prerequisite}
                           </div>
@@ -1314,7 +1357,7 @@ export default function CompendiumTab({
                           </div>
                           <div className="hidden md:block md:col-span-3 min-w-0 text-xs text-slate-300 truncate">
                             {[item.tools, item.languages]
-                              .filter((v) => v && v !== '—' && v !== 'Нет')
+                              .filter((v) => v && v !== '—' && v !== 'Нет' && v !== 'Немає' && v !== 'None')
                               .join(' · ') || '—'}
                           </div>
                           <div className="md:col-span-2 min-w-0 text-xs text-amber-200/90 truncate">

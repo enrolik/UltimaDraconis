@@ -1799,6 +1799,153 @@ export const BESTIARY_ARTWORK = {
     alt: 'Фазовый паук',
     objectPosition: '50% 42%',
     opacity: 1
+  },
+  srd52_shield_guardian: {
+    url: '/assets/bestiary/srd52_shield_guardian.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_shield_guardian.webp',
+    alt: 'Щитоносец',
+    objectPosition: '50% 22%',
+    opacity: 1
+  },
+  srd52_storm_giant: {
+    url: '/assets/bestiary/srd52_storm_giant.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_storm_giant.webp',
+    alt: 'Штормовой великан',
+    objectPosition: '50% 20%',
+    opacity: 1
+  },
+  srd52_spy: {
+    url: '/assets/bestiary/srd52_spy.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_spy.webp',
+    alt: 'Шпион',
+    objectPosition: '50% 18%',
+    opacity: 1
+  },
+  srd52_spined_devil: {
+    url: '/assets/bestiary/srd52_spined_devil.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_spined_devil.webp',
+    alt: 'Игольчатый дьявол',
+    objectPosition: '50% 26%',
+    opacity: 1
+  },
+  srd52_chuul: {
+    url: '/assets/bestiary/srd52_chuul.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_chuul.webp',
+    alt: 'Чуул',
+    objectPosition: '50% 34%',
+    opacity: 1
+  },
+  srd52_black_pudding: {
+    url: '/assets/bestiary/srd52_black_pudding.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_black_pudding.webp',
+    alt: 'Чёрный пудинг',
+    objectPosition: '50% 44%',
+    opacity: 1
+  },
+  srd52_black_bear: {
+    url: '/assets/bestiary/srd52_black_bear.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_black_bear.webp',
+    alt: 'Чёрный медведь',
+    objectPosition: '50% 22%',
+    opacity: 1
+  },
+  srd52_cyclops: {
+    url: '/assets/bestiary/srd52_cyclops.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_cyclops.webp',
+    alt: 'Циклоп',
+    objectPosition: '50% 24%',
+    opacity: 1
+  },
+  srd52_chain_devil: {
+    url: '/assets/bestiary/srd52_chain_devil.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_chain_devil.webp',
+    alt: 'Цепной дьявол',
+    objectPosition: '50% 20%',
+    opacity: 1
+  },
+  srd52_hill_giant: {
+    url: '/assets/bestiary/srd52_hill_giant.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_hill_giant.webp',
+    alt: 'Холмовой великан',
+    objectPosition: '50% 22%',
+    opacity: 1
+  },
+  srd52_hobgoblin_captain: {
+    url: '/assets/bestiary/srd52_hobgoblin_captain.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_hobgoblin_captain.webp',
+    alt: 'Хобгоблин-капитан',
+    objectPosition: '50% 22%',
+    opacity: 1
+  },
+  srd52_hobgoblin: {
+    url: '/assets/bestiary/srd52_hobgoblin.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_hobgoblin.webp',
+    alt: 'Хобгоблин-воин',
+    objectPosition: '50% 22%',
+    opacity: 1
+  },
+  srd52_poisonous_snake: {
+    url: '/assets/bestiary/srd52_poisonous_snake.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_poisonous_snake.webp',
+    alt: 'Ядовитая змея',
+    objectPosition: '50% 28%',
+    opacity: 1
+  },
+  srd52_erinyes: {
+    url: '/assets/bestiary/srd52_erinyes.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_erinyes.webp',
+    alt: 'Эриния',
+    objectPosition: '50% 24%',
+    opacity: 1
+  },
+  srd52_ettin: {
+    url: '/assets/bestiary/srd52_ettin.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_ettin.webp',
+    alt: 'Эттин',
+    objectPosition: '50% 24%',
+    opacity: 1
+  },
+  srd52_hawk: {
+    url: '/assets/bestiary/srd52_hawk.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_hawk.webp',
+    alt: 'Ястреб',
+    objectPosition: '50% 22%',
+    opacity: 1
+  },
+  srd52_chimera: {
+    url: '/assets/bestiary/srd52_chimera.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_chimera.webp',
+    alt: 'Химера',
+    objectPosition: '50% 36%',
+    opacity: 1
+  },
+  srd52_violet_fungus: {
+    url: '/assets/bestiary/srd52_violet_fungus.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_violet_fungus.webp',
+    alt: 'Фиолетовый гриб',
+    objectPosition: '50% 34%',
+    opacity: 1
+  },
+  srd52_hezrou: {
+    url: '/assets/bestiary/srd52_hezrou.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_hezrou.webp',
+    alt: 'Хезру',
+    objectPosition: '50% 28%',
+    opacity: 1
+  },
+  srd52_cultist_fanatic: {
+    url: '/assets/bestiary/srd52_cultist_fanatic.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_cultist_fanatic.webp',
+    alt: 'Фанатик культа',
+    objectPosition: '50% 18%',
+    opacity: 1
+  },
+  srd52_lizardfolk: {
+    url: '/assets/bestiary/srd52_lizardfolk.webp',
+    thumbUrl: '/assets/bestiary/thumbs/srd52_lizardfolk.webp',
+    alt: 'Ящеролюд',
+    objectPosition: '50% 22%',
+    opacity: 1
   }
 };
 

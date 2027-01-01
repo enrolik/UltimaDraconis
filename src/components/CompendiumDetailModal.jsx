@@ -32,6 +32,12 @@ import { getClassArtwork } from '../constants/classArt.js';
 import { getRaceArtwork } from '../constants/raceArt.js';
 import ClassRichText from './ClassRichText.jsx';
 import { lockBodyScroll } from '../utils/scrollLock.js';
+import {
+  localizeExtraColumnLabel,
+  localizeFeatureName,
+  localizeSubclassName,
+  localizeSubclassDescription
+} from '../data/compendium/classesLevelUpI18n.js';
 
 const RARITY_TIER_MAP = {
   Обычный: 'common',
@@ -198,7 +204,10 @@ export default function CompendiumDetailModal({
   onClose,
   onAddToBackpack
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const isUk = language === 'uk';
+  const isEn = language === 'en';
+  const loc = (ru, uk, en) => (isUk ? uk : isEn ? en : ru);
   const [classTabState, setClassTabState] = useState({ itemId: null, tab: 'overview' });
   const classTab = classTabState.itemId === item?.id ? classTabState.tab : 'overview';
   const setClassTab = (tab) => setClassTabState({ itemId: item?.id ?? null, tab });
@@ -344,11 +353,24 @@ export default function CompendiumDetailModal({
   const filteredSubclasses = subclasses.filter((sc) => {
     if (subclassOrigin !== 'all' && getSubclassOrigin(sc) !== subclassOrigin) return false;
     if (!normalizedSubclassQuery) return true;
-    if (typeof sc === 'string') return sc.toLowerCase().includes(normalizedSubclassQuery);
+    if (typeof sc === 'string') {
+      const disp = language !== 'ru' ? localizeSubclassName(sc, language) : sc;
+      return (
+        sc.toLowerCase().includes(normalizedSubclassQuery) ||
+        disp.toLowerCase().includes(normalizedSubclassQuery)
+      );
+    }
+    const localizedName = language !== 'ru' ? localizeSubclassName(sc?.name, language) : '';
+    const localizedDesc =
+      language !== 'ru'
+        ? localizeSubclassDescription(sc?.name, sc?.description, language, item?.id)
+        : '';
     const hay = [
       sc?.name,
+      localizedName,
       sc?.source,
       sc?.description,
+      localizedDesc,
       ...(Array.isArray(sc?.features) ? sc.features.flatMap((f) => [f?.name, f?.desc]) : [])
     ]
       .filter(Boolean)
@@ -359,7 +381,7 @@ export default function CompendiumDetailModal({
 
   const ORIGIN_BADGE_MAP = {
     official: {
-      label: 'Официальный',
+      label: loc('Официальный', 'Офіційний', 'Official'),
       className: 'text-amber-300 border-amber-500/35 bg-amber-500/10'
     },
     ua: {
@@ -556,7 +578,7 @@ export default function CompendiumDetailModal({
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 py-4 border-y border-amber-500/25">
                       <div>
                         <div className="text-[11px] uppercase tracking-wider text-slate-400">
-                          Кость хитов
+                          {loc('Кость хитов', 'Кістка хітів', 'Hit Die')}
                         </div>
                         <div className="mt-1 font-mono text-xl font-bold text-rose-300 tabular-nums flex items-center gap-1.5">
                           <Heart className="w-4 h-4" /> {item.hitDie}
@@ -573,21 +595,21 @@ export default function CompendiumDetailModal({
 
                       <div>
                         <div className="text-[11px] uppercase tracking-wider text-slate-400">
-                          Ключевая
+                          {loc('Ключевая', 'Ключова', 'Primary Ability')}
                         </div>
                         <div className="mt-1 text-base font-bold text-amber-200">
                           {item.primaryAbility}
                         </div>
                         {item.spellcastingAbility && (
                           <div className="text-[11px] text-purple-300 mt-0.5">
-                            Магия: {item.spellcastingAbility}
+                            {loc('Магия:', 'Магія:', 'Spellcasting:')} {item.spellcastingAbility}
                           </div>
                         )}
                       </div>
 
                       <div>
                         <div className="text-[11px] uppercase tracking-wider text-slate-400">
-                          Спасброски
+                          {loc('Спасброски', 'Рятівні кидки', 'Saving Throws')}
                         </div>
                         <div className="mt-1 text-base font-bold text-sky-200">
                           {item.savingThrows}
@@ -596,7 +618,7 @@ export default function CompendiumDetailModal({
 
                       <div>
                         <div className="text-[11px] uppercase tracking-wider text-slate-400">
-                          Источник
+                          {loc('Источник', 'Джерело', 'Source')}
                         </div>
                         <div className="mt-1 text-base font-bold text-amber-300">
                           {item.source || 'PHB / SRD'}
@@ -610,30 +632,30 @@ export default function CompendiumDetailModal({
                     <section className="space-y-4">
                       <h3 className="text-lg font-bold text-amber-300 flex items-center gap-2 border-b border-amber-500/25 pb-2">
                         <Shield className="w-4 h-4" />
-                        <span>Владения</span>
+                        <span>{loc('Владения', 'Володіння', 'Proficiencies')}</span>
                       </h3>
                       <dl className="space-y-3 text-sm leading-relaxed">
                         {item.armorProf && (
                           <div>
-                            <dt className="text-xs text-amber-300/90 font-semibold">Доспехи</dt>
+                            <dt className="text-xs text-amber-300/90 font-semibold">{loc('Доспехи', 'Обладунки', 'Armor')}</dt>
                             <dd className="text-slate-200">{item.armorProf}</dd>
                           </div>
                         )}
                         {item.weaponProf && (
                           <div>
-                            <dt className="text-xs text-amber-300/90 font-semibold">Оружие</dt>
+                            <dt className="text-xs text-amber-300/90 font-semibold">{loc('Оружие', 'Зброя', 'Weapons')}</dt>
                             <dd className="text-slate-200">{item.weaponProf}</dd>
                           </div>
                         )}
                         {item.toolsProf && (
                           <div>
-                            <dt className="text-xs text-amber-300/90 font-semibold">Инструменты</dt>
+                            <dt className="text-xs text-amber-300/90 font-semibold">{loc('Инструменты', 'Інструменти', 'Tools')}</dt>
                             <dd className="text-slate-200">{item.toolsProf}</dd>
                           </div>
                         )}
                         {item.skillsProf && (
                           <div>
-                            <dt className="text-xs text-amber-300/90 font-semibold">Навыки</dt>
+                            <dt className="text-xs text-amber-300/90 font-semibold">{loc('Навыки', 'Навички', 'Skills')}</dt>
                             <dd className="text-slate-200">{item.skillsProf}</dd>
                           </div>
                         )}
@@ -643,7 +665,7 @@ export default function CompendiumDetailModal({
                     <section className="space-y-4">
                       <h3 className="text-lg font-bold text-amber-300 flex items-center gap-2 border-b border-amber-500/25 pb-2">
                         <Sword className="w-4 h-4" />
-                        <span>Ключевые особенности</span>
+                        <span>{loc('Ключевые особенности', 'Ключові особливості', 'Key Features')}</span>
                       </h3>
                       <ul className="space-y-2 text-sm text-slate-200 leading-relaxed list-disc list-inside marker:text-amber-400">
                         {(item.features || []).map((feat, idx) => (
@@ -659,7 +681,7 @@ export default function CompendiumDetailModal({
                           <div className="pt-3 border-t border-slate-800/80 text-sm space-y-2">
                             <div className="text-xs text-amber-300/90 font-semibold flex items-center gap-1.5">
                               <Package className="w-3.5 h-3.5" />
-                              <span>Стартовое снаряжение</span>
+                              <span>{loc('Стартовое снаряжение', 'Стартове спорядження', 'Starting Equipment')}</span>
                             </div>
                             {bulletList.length > 0 && (
                               <ul className="space-y-1.5 text-slate-300 leading-relaxed list-disc list-inside marker:text-amber-400/80">
@@ -686,7 +708,7 @@ export default function CompendiumDetailModal({
                         <section className="space-y-2">
                           <h3 className="text-base font-bold text-amber-300 flex items-center gap-2">
                             <Compass className="w-4 h-4 shrink-0" />
-                            <span>Создание класса</span>
+                            <span>{loc('Создание класса', 'Створення класу', 'Creating the Class')}</span>
                           </h3>
                           <ClassRichText text={item.creation} compact />
                         </section>
@@ -695,7 +717,7 @@ export default function CompendiumDetailModal({
                         <section className="space-y-2">
                           <h3 className="text-base font-bold text-emerald-300 flex items-center gap-2">
                             <Zap className="w-4 h-4 shrink-0" />
-                            <span>Совет быстрого создания</span>
+                            <span>{loc('Совет быстрого создания', 'Порада швидкого створення', 'Quick Build')}</span>
                           </h3>
                           <ClassRichText text={item.quickBuild} compact />
                         </section>
@@ -704,7 +726,7 @@ export default function CompendiumDetailModal({
                         <section className="space-y-2">
                           <h3 className="text-base font-bold text-sky-300 flex items-center gap-2">
                             <Layers className="w-4 h-4 shrink-0" />
-                            <span>Мультиклассирование</span>
+                            <span>{loc('Мультиклассирование', 'Мультикласування', 'Multiclassing')}</span>
                           </h3>
                           <dl className="space-y-2 text-sm leading-relaxed">
                             {item.multiclassing.requirements && (
@@ -716,7 +738,7 @@ export default function CompendiumDetailModal({
                             {item.multiclassing.proficiencies && (
                               <div>
                                 <dt className="text-xs font-semibold text-sky-300/90">
-                                  Получаемые владения
+                                  {loc('Получаемые владения', 'Отримувані володіння', 'Proficiencies Gained')}
                                 </dt>
                                 <dd className="text-slate-200">{item.multiclassing.proficiencies}</dd>
                               </div>
@@ -732,7 +754,7 @@ export default function CompendiumDetailModal({
                     <section className="space-y-4 pt-4 border-t border-amber-500/20">
                       <h3 className="text-lg font-bold text-amber-300 flex items-center gap-2">
                         <ScrollText className="w-4 h-4 shrink-0" />
-                        <span>Углублённая предыстория</span>
+                        <span>{loc('Углублённая предыстория', 'Поглиблена передісторія', 'Extended Lore')}</span>
                       </h3>
                       <div className="max-w-4xl">
                         <ClassRichText text={item.deepLore} highlightLore />
@@ -749,7 +771,7 @@ export default function CompendiumDetailModal({
                         className="ud-add-backpack-btn px-4 py-2.5 text-xs font-bold flex items-center gap-2 cursor-pointer"
                       >
                         <ListChecks className="w-4 h-4" />
-                        <span>Классовые умения ({detailedFeatures.length})</span>
+                        <span>{t('compendium.classFeatures', 'Классовые умения')} ({detailedFeatures.length})</span>
                       </button>
                     )}
                     <button
@@ -758,7 +780,7 @@ export default function CompendiumDetailModal({
                       className="ud-bestiary-back-btn px-4 py-2.5 text-xs font-bold flex items-center gap-2 cursor-pointer"
                     >
                       <Table2 className="w-4 h-4" />
-                      <span>Таблица 1–20 уровней</span>
+                      <span>{t('compendium.classTable', 'Таблица 1–20 уровней')}</span>
                     </button>
                     <button
                       type="button"
@@ -777,10 +799,14 @@ export default function CompendiumDetailModal({
                   <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-amber-500/25">
                     <h3 className="text-lg font-bold text-amber-300 flex items-center gap-2">
                       <ListChecks className="w-5 h-5" />
-                      <span>Классовые умения ({detailedFeatures.length})</span>
+                      <span>{t('compendium.classFeatures', 'Классовые умения')} ({detailedFeatures.length})</span>
                     </h3>
                     <span className="text-xs text-slate-400">
-                      Подробное описание способностей по мере роста уровня
+                      {loc(
+                        'Подробное описание способностей по мере роста уровня',
+                        'Детальний опис здібностей із зростанням рівня',
+                        'Detailed feature descriptions by level'
+                      )}
                     </span>
                   </div>
 
@@ -807,7 +833,7 @@ export default function CompendiumDetailModal({
                           <div className="py-5 space-y-2">
                             <div className="flex flex-wrap items-baseline gap-2.5">
                               <span className="font-mono text-xs font-bold text-amber-300/95 tabular-nums">
-                                {feat.level} ур.
+                                {feat.level} {loc('ур.', 'рів.', 'lvl.')}
                               </span>
                               <span aria-hidden="true" className="text-amber-500/40">·</span>
                               <h4 className="text-base sm:text-lg font-bold text-amber-100">
@@ -897,7 +923,11 @@ export default function CompendiumDetailModal({
                         </h3>
                         {slotCircles > 0 && (
                           <span className="text-xs text-amber-200/75 block mt-0.5">
-                            Колонки 1–{slotCircles} показывают число ячеек заклинаний по кругам
+                            {loc(
+                              `Колонки 1–${slotCircles} показывают число ячеек заклинаний по кругам`,
+                              `Колонки 1–${slotCircles} показують кількість комірок заклинань за колами`,
+                              `Columns 1–${slotCircles} show spell slots per spell level`
+                            )}
                           </span>
                         )}
                       </div>
@@ -916,8 +946,8 @@ export default function CompendiumDetailModal({
                             <GitBranch className="w-3.5 h-3.5 shrink-0" />
                             <span className="truncate">
                               {selectedTableSubclassEntry
-                                ? selectedTableSubclassEntry.sc.name
-                                : 'Подкласс в таблице'}
+                                ? localizeSubclassName(selectedTableSubclassEntry.sc.name, language)
+                                : loc('Подкласс в таблице', 'Підклас у таблиці', 'Subclass in Table')}
                             </span>
                             <ChevronDown
                               className={`w-3.5 h-3.5 shrink-0 transition-transform ${
@@ -940,7 +970,7 @@ export default function CompendiumDetailModal({
                                     : 'text-slate-300 hover:bg-slate-900'
                                 }`}
                               >
-                                Без подкласса (только база)
+                                {loc('Без подкласса (только база)', 'Без підкласу (лише база)', 'No Subclass (Base Only)')}
                               </button>
                               <div className="h-px bg-amber-500/20 my-1" />
                               {selectableSubclasses.map((entry) => {
@@ -959,7 +989,7 @@ export default function CompendiumDetailModal({
                                         : 'text-slate-200 hover:bg-slate-900'
                                     }`}
                                   >
-                                    <span className="truncate">{entry.sc.name}</span>
+                                    <span className="truncate">{localizeSubclassName(entry.sc.name, language)}</span>
                                     <span className="text-[10px] font-mono text-slate-400 shrink-0">
                                       {entry.sc.features.length}
                                     </span>
@@ -977,20 +1007,20 @@ export default function CompendiumDetailModal({
                         <thead>
                           <tr>
                             <th className="ud-comp-sticky-col px-3 py-2.5 text-center font-mono whitespace-nowrap">
-                              Ур.
+                              {loc('Ур.', 'Рів.', 'Lvl')}
                             </th>
                             <th className="px-3 py-2.5 text-center font-mono whitespace-nowrap">
-                              БМ
+                              {loc('БМ', 'БМ', 'PB')}
                             </th>
                             {extraColumns.map((col) => (
                               <th
                                 key={col.key}
                                 className="px-3 py-2.5 text-center font-mono whitespace-nowrap"
                               >
-                                {col.label}
+                                {localizeExtraColumnLabel(col.label, language)}
                               </th>
                             ))}
-                            <th className="px-3 py-2.5 min-w-[260px]">Умения уровня</th>
+                            <th className="px-3 py-2.5 min-w-[260px]">{loc('Умения уровня', 'Уміння рівня', 'Features')}</th>
                             {renderSlotCircleHeaders(slotCircles, t)}
                           </tr>
                         </thead>
@@ -1027,6 +1057,7 @@ export default function CompendiumDetailModal({
                                         const isClickable =
                                           detailedFeatures.length > 0 &&
                                           !isSubclassPlaceholderFeature(tok);
+                                        const displayTok = localizeFeatureName(tok, language);
                                         return (
                                           <span key={`ft_${row.level}_${tIdx}`} className="inline-flex items-center">
                                             {isClickable ? (
@@ -1035,11 +1066,11 @@ export default function CompendiumDetailModal({
                                                 onClick={() => handleJumpToClassFeature(tok, row.level)}
                                                 className="text-left text-slate-100 hover:text-amber-300 underline decoration-amber-500/35 hover:decoration-amber-300 underline-offset-2 transition-colors cursor-pointer"
                                               >
-                                                {tok}
+                                                {displayTok}
                                               </button>
                                             ) : (
                                               <span className={isSubclassPlaceholderFeature(tok) ? 'text-slate-400 italic' : ''}>
-                                                {tok}
+                                                {displayTok}
                                               </span>
                                             )}
                                             {tIdx < featureTokens.length - 1 && (
@@ -1059,7 +1090,7 @@ export default function CompendiumDetailModal({
                                               sfIdx
                                             )
                                           }
-                                          title={`Подкласс: ${selectedTableSubclassEntry.sc.name}`}
+                                          title={`${loc('Подкласс', 'Підклас', 'Subclass')}: ${localizeSubclassName(selectedTableSubclassEntry.sc.name, language)}`}
                                           className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-amber-200 text-[11px] font-semibold transition-colors cursor-pointer"
                                         >
                                           <GitBranch className="w-2.5 h-2.5 shrink-0" />
@@ -1169,12 +1200,12 @@ export default function CompendiumDetailModal({
                             {allExpanded ? (
                               <>
                                 <ChevronUp className="w-3.5 h-3.5" />
-                                <span>Свернуть все</span>
+                                <span>{loc('Свернуть все', 'Згорнути всі', 'Collapse All')}</span>
                               </>
                             ) : (
                               <>
                                 <ChevronDown className="w-3.5 h-3.5" />
-                                <span>Развернуть все</span>
+                                <span>{loc('Развернуть все', 'Розгорнути всі', 'Expand All')}</span>
                               </>
                             )}
                           </button>
@@ -1185,7 +1216,11 @@ export default function CompendiumDetailModal({
 
                   {filteredSubclasses.length === 0 ? (
                     <p className="text-sm text-slate-400">
-                      По выбранному фильтру или запросу подклассы не найдены.
+                      {loc(
+                        'По выбранному фильтру или запросу подклассы не найдены.',
+                        'За обраним фільтром або запитом підкласи не знайдено.',
+                        'No subclasses match the selected filter or search.'
+                      )}
                     </p>
                   ) : (
                     <div className="divide-y-0">
@@ -1204,7 +1239,7 @@ export default function CompendiumDetailModal({
                                 />
                               )}
                               <div className="py-3.5">
-                                <h4 className="text-base font-bold text-amber-200">{sc}</h4>
+                                <h4 className="text-base font-bold text-amber-200">{localizeSubclassName(sc, language)}</h4>
                               </div>
                             </div>
                           );
@@ -1213,6 +1248,28 @@ export default function CompendiumDetailModal({
                         const originKey = getSubclassOrigin(sc);
                         const originMeta = ORIGIN_BADGE_MAP[originKey] || ORIGIN_BADGE_MAP.official;
                         const featureCount = Array.isArray(sc.features) ? sc.features.length : 0;
+                        const localizedScName = localizeSubclassName(sc.name, language);
+                        const localizedScDesc = localizeSubclassDescription(
+                          sc.name,
+                          sc.description,
+                          language,
+                          item.id
+                        );
+                        const featLabel = isEn
+                          ? featureCount === 1
+                            ? 'feature'
+                            : 'features'
+                          : isUk
+                            ? featureCount === 1
+                              ? 'уміння'
+                              : featureCount < 5
+                                ? 'уміння'
+                                : 'умінь'
+                            : featureCount === 1
+                              ? 'умение'
+                              : featureCount < 5
+                                ? 'умения'
+                                : 'умений';
 
                         return (
                           <article key={key}>
@@ -1230,7 +1287,7 @@ export default function CompendiumDetailModal({
                             >
                               <div className="min-w-0 space-y-1">
                                 <h4 className="text-base sm:text-lg font-bold text-amber-200 group-hover:text-amber-100 leading-snug transition-colors">
-                                  {sc.name}
+                                  {localizedScName}
                                 </h4>
                                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                                   <span
@@ -1245,7 +1302,7 @@ export default function CompendiumDetailModal({
                                   )}
                                   {featureCount > 0 && (
                                     <span className="text-[11px] text-slate-500 font-mono tabular-nums">
-                                      {featureCount} {featureCount === 1 ? 'умение' : featureCount < 5 ? 'умения' : 'умений'}
+                                      {featureCount} {featLabel}
                                     </span>
                                   )}
                                 </div>
@@ -1268,10 +1325,10 @@ export default function CompendiumDetailModal({
 
                             {isExpanded && (
                               <div className="pb-6 pt-1 pl-1 sm:pl-4 space-y-4">
-                                {sc.description && (
+                                {localizedScDesc && (
                                   <div className="max-w-4xl">
                                     <ClassRichText
-                                      text={sc.description}
+                                      text={localizedScDesc}
                                       spellMatcher={spellMatcher}
                                       onSpellClick={setActiveSpell}
                                     />
@@ -1302,7 +1359,7 @@ export default function CompendiumDetailModal({
                                           <div className="py-3.5 text-sm leading-relaxed space-y-2">
                                             <div className="flex flex-wrap items-center gap-2.5 pb-1 border-b border-amber-500/18">
                                               <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/40 font-mono text-[11px] text-amber-300 font-bold tabular-nums shrink-0">
-                                                {sf.level} ур.
+                                                {sf.level} {loc('ур.', 'рів.', 'lvl.')}
                                               </span>
                                               <span className="text-[15px] font-bold text-amber-200 tracking-wide">
                                                 {sf.name}
@@ -1483,13 +1540,13 @@ export default function CompendiumDetailModal({
                     <dd className="text-slate-200">{item.skills}</dd>
                   </div>
                 )}
-                {item.tools && item.tools !== 'Нет' && (
+                {item.tools && item.tools !== 'Нет' && item.tools !== 'Немає' && item.tools !== 'None' && (
                   <div>
                     <dt className="text-xs font-semibold text-amber-300">{t('compendium.detailTools', 'Инструменты')}</dt>
                     <dd className="text-slate-200">{item.tools}</dd>
                   </div>
                 )}
-                {item.languages && item.languages !== 'Нет' && (
+                {item.languages && item.languages !== 'Нет' && item.languages !== 'Немає' && item.languages !== 'None' && (
                   <div>
                     <dt className="text-xs font-semibold text-amber-300">{t('compendium.detailLanguages', 'Языки')}</dt>
                     <dd className="text-slate-200">{item.languages}</dd>

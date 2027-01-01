@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { collection, doc, updateDoc, deleteDoc, addDoc } from 'firebase/firestore';
 import {
   X, Skull, Edit3, Plus, Trash2, Upload, Search, Crown, Wand2,
-  LayoutGrid, List, ArrowLeft, Shield, Heart, Footprints, RotateCcw,
+  LayoutGrid, List, ArrowLeft, ArrowUp, Shield, Heart, Footprints, RotateCcw,
   Swords, Filter, Copy, User, Flame, Eye, Mountain, Users, PawPrint,
   Cog, Sun, Sparkles, Sprout, Droplets, Wind, ChevronDown,
   EyeOff, Minus, MapPin, BookOpen, Gem, Zap, Info, Castle
@@ -163,6 +163,20 @@ export default function BestiaryTab({
   const [pickQuantity, setPickQuantity] = useState(1);
   const [pickHidden, setPickHidden] = useState(true);
   const [pickPopover, setPickPopover] = useState(null);
+  const [showScrollTop, setShowScrollTop] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onScroll = () => setShowScrollTop(window.scrollY > 420);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const handleScrollToTop = () => {
+    if (typeof window === 'undefined') return;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   useEffect(() => {
     if (!pickPopover) return undefined;
@@ -2410,6 +2424,23 @@ export default function BestiaryTab({
         </div>
       )}
       </div>
+
+      {showScrollTop &&
+        !isMonsterDetailOpen &&
+        !isEditing &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <button
+            type="button"
+            onClick={handleScrollToTop}
+            title={t('bestiary.backToTop', 'Наверх')}
+            aria-label={t('bestiary.backToTop', 'Наверх')}
+            className="fixed right-2 sm:right-4 top-1/2 -translate-y-1/2 z-[125] w-10 h-10 bg-transparent border-0 flex items-center justify-center text-amber-300 hover:text-amber-200 drop-shadow-[0_0_8px_rgba(251,191,36,0.75)] drop-shadow-[0_0_18px_rgba(245,158,11,0.5)] hover:drop-shadow-[0_0_12px_rgba(253,224,71,0.95)] transition-all hover:scale-110 active:scale-95 focus:outline-none cursor-pointer"
+          >
+            <ArrowUp className="w-7 h-7" strokeWidth={2.4} />
+          </button>,
+          document.body
+        )}
     </>
   );
 }

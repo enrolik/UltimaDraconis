@@ -2013,7 +2013,7 @@ export default function App() {
         onEqStateChange={setMusicEqState}
         anchorRef={musicBtnRef}
         roomCode={roomCode}
-        roomData={roomData}
+        roomData={effectiveRoomData}
         effectiveUid={effectiveUid}
         showToast={showToast}
       />

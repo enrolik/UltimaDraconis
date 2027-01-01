@@ -1,0 +1,1477 @@
+[
+  {
+    "id": "race_human",
+    "name": "Human",
+    "category": "Core Race (PHB)",
+    "source": "PHB / SRD",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "+1 to all ability scores (variant: +1 to two, 1 skill, 1 feat)",
+    "languages": "Common + 1 of your choice",
+    "age": "Reach adulthood around age 18 and rarely live longer than a century.",
+    "alignment": "Tend toward no particular alignment.",
+    "appearance": "From 5 to over 6 ft. tall, with an extraordinary diversity of appearances and cultures.",
+    "names": "Varn, Elisa, Marek, Liana, Torsten, Nadia, Cassius, Sonia",
+    "summary": "The most widespread and ambitious people, quick to master any craft or path of adventure.",
+    "description": "Humans are the youngest and most restless of the common peoples. Short-lived beside elves and dwarves, they raise empires, found academies, and venture into uncharted lands with urgent haste.",
+    "lore": "Human kingdoms constantly shift: cities rise and fall in a handful of generations, while farmers, wizards, and merchants share the same tavern tables. Their greatest strength is adapting to any people and learning swiftly.",
+    "traits": [
+      "Ability Score Increase: +1 to all six ability scores.",
+      "Variant Human (optional): +1 to two ability scores, proficiency in one skill, and one feat at 1st level.",
+      "Cultural Diversity: easily adapt to any climate or society."
+    ],
+    "subraces": [
+      "Standard Human",
+      "Variant Human (with feat)",
+      "Dragonmarked Humans (Eberron)"
+    ]
+  },
+  {
+    "id": "race_elf",
+    "name": "Elf",
+    "category": "Core Race (PHB)",
+    "source": "PHB / SRD",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 Dexterity (+1 to an extra ability from subrace)",
+    "languages": "Common, Elvish",
+    "age": "Reach maturity around age 100; live up to 750 years.",
+    "alignment": "Often chaotic good, valuing personal freedom.",
+    "appearance": "Slender, graceful, with pointed ears and expressive eyes.",
+    "names": "Aelar, Lia, Erevan, Adras, Thalia, Keyleth, Elra, Vaeris",
+    "summary": "An ancient magical people of fey ancestry with keen senses and near-immortal grace.",
+    "description": "Elves do not sleep; instead, they enter a four-hour trance, sifting through centuries of memories. Their cities blend gracefully into ancient forest canopies or gleam as spires above the sea.",
+    "lore": "An echo of the Feywild flows through every elf's veins: they feel music, nature, and magic more acutely. Many choose to wander simply to watch how swiftly the mortal world changes.",
+    "traits": [
+      "Darkvision: 60 ft.",
+      "Keen Senses: proficiency in the Perception skill.",
+      "Fey Ancestry: advantage on saving throws against being charmed; magic can't put you to sleep.",
+      "Trance: 4 hours of meditation replace 8 hours of sleep."
+    ],
+    "subraces": [
+      "High Elf (+1 Int, wizard cantrip)",
+      "Wood Elf (+1 Wis, 35 ft. speed, Mask of the Wild)",
+      "Dark Elf / Drow (+1 Cha, 120 ft. darkvision, drow magic)",
+      "Eladrin (seasonal teleport)",
+      "Shadar-kai (necrotic resistance and teleport)",
+      "Astral Elf (Starlight Step)"
+    ]
+  },
+  {
+    "id": "race_dwarf",
+    "name": "Dwarf",
+    "category": "Core Race (PHB)",
+    "source": "PHB / SRD",
+    "size": "Medium",
+    "speed": "25 ft. (not reduced by heavy armor)",
+    "bonuses": "+2 Constitution",
+    "languages": "Common, Dwarvish",
+    "age": "Reach maturity at age 50; live around 350 years.",
+    "alignment": "Lawful good, valuing honor, clan, and kept promises.",
+    "appearance": "Short, stout, broad-shouldered, with thick beards and stern gazes.",
+    "names": "Thorin, Brunhilde, Baerin, Helga, Dalin, Amber, Rangar, Freya",
+    "summary": "Unyielding smiths, miners, and warriors of mountain citadels, renowned for clan loyalty and poison resistance.",
+    "description": "Deep inside mountain ranges stand the eternal halls of the dwarves, carved from granite and inlaid with golden runes. They cherish ancestral memory and prize craftsmanship above all virtues.",
+    "lore": "An insult dealt to a dwarf is remembered for decades—yet a loyal friend earns protection for life. A dwarf would sooner die than break an oath or abandon a comrade in danger.",
+    "traits": [
+      "Darkvision: 60 ft.",
+      "Dwarven Resilience: advantage on saves against poison and resistance to poison damage.",
+      "Dwarven Combat Training: battleaxe, handaxe, light hammer, and warhammer.",
+      "Stonecunning: double proficiency bonus on History checks related to stonework."
+    ],
+    "subraces": [
+      "Mountain Dwarf (+2 Str, light and medium armor)",
+      "Hill Dwarf (+1 Wis, +1 HP per level)",
+      "Duergar (gray dwarf, enlarge and invisibility)"
+    ]
+  },
+  {
+    "id": "race_halfling",
+    "name": "Halfling",
+    "category": "Core Race (PHB)",
+    "source": "PHB / SRD",
+    "size": "Small",
+    "speed": "25 ft.",
+    "bonuses": "+2 Dexterity",
+    "languages": "Common, Halfling",
+    "age": "Reach adulthood at age 20; live around 150 years.",
+    "alignment": "Typically lawful good, peaceful, and welcoming.",
+    "appearance": "About 3 ft. tall, cheerful eyes, curly hair, and sturdy bare feet.",
+    "names": "Milo, Cora, Reed, Rosie, Finnan, Bree, Pip, Tessa",
+    "summary": "Nimble and astonishingly lucky adventurers able to slip past a dragon and rescue their friends.",
+    "description": "Comfort, a warm hearth, and a hearty supper are a halfling's chief joys. Yet when peril threatens the world, these small folk display remarkable courage and grit.",
+    "lore": "Halfling luck is legendary: where a seasoned knight stumbles, a halfling miraculously keeps their footing and wriggles free of the trap.",
+    "traits": [
+      "Lucky: when you roll a 1 on a d20 (attack, check, save), you can reroll the die.",
+      "Brave: advantage on saving throws against being frightened.",
+      "Halfling Nimbleness: move through the space of any creature larger than you."
+    ],
+    "subraces": [
+      "Lightfoot (+1 Cha, hide behind larger creatures)",
+      "Stout (+1 Con, poison resilience)",
+      "Ghostwise (30 ft. telepathy)"
+    ]
+  },
+  {
+    "id": "race_dragonborn",
+    "name": "Dragonborn",
+    "category": "Core Race (PHB)",
+    "source": "PHB / FTD",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 Strength, +1 Charisma",
+    "languages": "Common, Draconic",
+    "age": "Reach adulthood by age 15; live around 80 years.",
+    "alignment": "Tend toward extremes of good or evil, fiercely loyal to clan.",
+    "appearance": "Tall (up to 6.5 ft.), scaled humanoids with proud crests and draconic snouts.",
+    "names": "Arjhan, Bharash, Nala, Torinn, Heshesh, Sora, Balasar, Vezra",
+    "summary": "Proud descendants of ancient dragons, wielding elemental breath and an iron code of honor.",
+    "description": "Dragonborn hatch from eggs, mature rapidly, and place clan above their own lives. Every scale and every scar speaks to their lineage's valor.",
+    "lore": "Whether scaled in crimson, sapphire, or gold, dragonborn carry an elemental legacy in their chests that erupts as a devastating cone or line of breath.",
+    "traits": [
+      "Draconic Ancestry: choose a dragon color/type determining breath element and resistance.",
+      "Breath Weapon: 15-ft. cone or 5x30-ft. line (2d6 to 5d6 damage).",
+      "Damage Resistance: resistance to your ancestor's damage type."
+    ],
+    "subraces": [
+      "Chromatic (Fizban: 1-minute immunity)",
+      "Metallic (Fizban: repulsing breath)",
+      "Gem (Fizban: telepathy and wings)"
+    ]
+  },
+  {
+    "id": "race_gnome",
+    "name": "Gnome",
+    "category": "Core Race (PHB)",
+    "source": "PHB / SRD",
+    "size": "Small",
+    "speed": "25 ft.",
+    "bonuses": "+2 Intelligence",
+    "languages": "Common, Gnomish",
+    "age": "Reach maturity around age 40; live up to 500 years.",
+    "alignment": "Most often good, buoyant, and endlessly curious.",
+    "appearance": "Around 3.3 ft. tall, sparkling lively eyes, and perpetually tousled hair.",
+    "names": "Boddynock, Bimpa, Glim, Ella, Nyx, Orin, Zanna, Tink",
+    "summary": "Tireless inventors, illusionists, and scholars who discover wonder in every gear and spell.",
+    "description": "Gnomes radiate infectious enthusiasm. They adore riddles, intricate engineering, pranks, and long strings of names garnished with nicknames from friends.",
+    "lore": "Gnome subterranean workshops and forest burrows always smell of grease, parchment, and mint. Even in danger their keen minds shrug off hostile magic.",
+    "traits": [
+      "Darkvision: 60 ft.",
+      "Gnome Cunning: advantage on Intelligence, Wisdom, and Charisma saving throws against magic."
+    ],
+    "subraces": [
+      "Forest Gnome (+1 Dex, Minor Illusion, speak with small beasts)",
+      "Rock Gnome (+1 Con, Artificer's Lore & Tinker)",
+      "Svirfneblin / Deep Gnome (120 ft. darkvision, stone camouflage)"
+    ]
+  },
+  {
+    "id": "race_half_elf",
+    "name": "Half-Elf",
+    "category": "Core Race (PHB)",
+    "source": "PHB / SRD",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 Charisma, +1 to two other ability scores",
+    "languages": "Common, Elvish + 1 of your choice",
+    "age": "Reach adulthood at age 20; live over 180 years.",
+    "alignment": "Prize freedom and often lean toward chaos.",
+    "appearance": "Blend elven grace with human vigor.",
+    "names": "Kellen, Mira, Darian, Selina, Lorin, Iris, Ethan, Vivienne",
+    "summary": "Diplomats and wanderers between two worlds, combining charisma, versatility, and fey heritage.",
+    "description": "Half-elves walk the border between two cultures—too swift for elven eternity, too long-lived for human haste. Many turn that duality into a gift for connecting with anyone.",
+    "lore": "Half-elves are most often found serving as envoys, bards, merchants, and leaders of adventuring bands.",
+    "traits": [
+      "Darkvision: 60 ft.",
+      "Fey Ancestry: advantage against charm and immunity to magical sleep.",
+      "Skill Versatility: proficiency in two skills of your choice."
+    ],
+    "subraces": [
+      "Classic Half-Elf",
+      "Wood / High / Drow Heritage (SCAG)"
+    ]
+  },
+  {
+    "id": "race_half_orc",
+    "name": "Half-Orc",
+    "category": "Core Race (PHB)",
+    "source": "PHB / SRD",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 Strength, +1 Constitution",
+    "languages": "Common, Orc",
+    "age": "Reach adulthood at age 14; live around 75 years.",
+    "alignment": "Often chaotic, valuing strength and blunt honesty.",
+    "appearance": "Powerful build, grayish or greenish skin, and jutting tusks.",
+    "names": "Dench, Emen, Krusk, Shump, Grog, Baggi, Murn, Ovak",
+    "summary": "Fierce and astonishingly tough warriors who stay standing even after a fatal blow.",
+    "description": "An untamable fury burns in half-orc blood: they charge headlong into overwhelming foes and shield their companions to their final breath.",
+    "lore": "Many half-orcs must prove their honor to a prejudiced world—and most do so with deeds worthy of song.",
+    "traits": [
+      "Darkvision: 60 ft.",
+      "Menacing: proficiency in the Intimidation skill.",
+      "Relentless Endurance: 1/long rest, drop to 1 HP instead of 0.",
+      "Savage Attacks: +1 weapon damage die on a critical hit."
+    ],
+    "subraces": [
+      "Classic Half-Orc",
+      "Mark of Finding Half-Orc (Eberron)"
+    ]
+  },
+  {
+    "id": "race_tiefling",
+    "name": "Tiefling",
+    "category": "Core Race (PHB)",
+    "source": "PHB / MTF",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 Charisma, +1 Intelligence",
+    "languages": "Common, Infernal",
+    "age": "Mature at the same rate as humans, living slightly over a century.",
+    "alignment": "Tend toward independence and chaos.",
+    "appearance": "Horns, long tails, unusual skin hues (crimson, obsidian, violet), and glowing eyes.",
+    "names": "Akris, Kallista, Damakos, Lerissa, Mephis, Zaria, Vector, Oriana",
+    "summary": "Bearers of infernal blood, wielding innate flame and resistance to fire.",
+    "description": "An ancient ancestral pact left the stamp of the Nine Hells in tiefling blood. A harsh world seldom greets them warmly, forging iron will, sharp wit, and pride.",
+    "lore": "Some tieflings renounce their dark heritage to become paladins of light; others sharpen it into the weapon of a warlock or covert agent.",
+    "traits": [
+      "Darkvision: 60 ft.",
+      "Hellish Resistance: resistance to fire damage.",
+      "Infernal Legacy: Thaumaturgy cantrip, later Hellish Rebuke and Darkness."
+    ],
+    "subraces": [
+      "Bloodline of Asmodeus",
+      "Mephistopheles",
+      "Zariel (martial tiefling)",
+      "Baalzebul",
+      "Winged Tiefling (SCAG)"
+    ]
+  },
+  {
+    "id": "race_aasimar",
+    "name": "Aasimar",
+    "category": "Supplement (MPMM / VGM)",
+    "source": "VGM / MPMM",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 Charisma (+1 to another ability)",
+    "languages": "Common, Celestial",
+    "age": "Mature like humans and live up to 160 years.",
+    "alignment": "Usually good, guarding the light or seeking redemption.",
+    "appearance": "Luminous irises and a soft golden or silvery sheen to the skin.",
+    "names": "Seraphiel, Aurelia, Dael, Lyra, Cassiel, Iris, Vane, Sariel",
+    "summary": "Mortals touched by a celestial spark, able to unfurl radiant wings and heal by touch.",
+    "description": "Aasimar bear a fragment of the Upper Planes within their souls. In moments of trial, their true nature erupts in a halo of light, righteous flame, or dread shadow wings.",
+    "lore": "An angelic guide often speaks to an aasimar in dreams, steering them against undead, fiends, and tyranny.",
+    "traits": [
+      "Darkvision: 60 ft.",
+      "Celestial Resistance: necrotic and radiant damage.",
+      "Healing Hands: 1/long rest heal HP equal to your level (or PB d4s).",
+      "Celestial Revelation: temporary wings, searing radiance, or shroud of fear."
+    ],
+    "subraces": [
+      "Protector (wings of light)",
+      "Scourge (radiant heat)",
+      "Fallen (necrotic shroud)"
+    ]
+  },
+  {
+    "id": "race_goliath",
+    "name": "Goliath",
+    "category": "Supplement (MPMM / EEPC)",
+    "source": "VGM / MPMM",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 Strength, +1 Constitution",
+    "languages": "Common, Giant",
+    "age": "Slightly shorter lifespans than humans.",
+    "alignment": "Lawful, thriving on fair competition.",
+    "appearance": "7 to 8 ft. tall, stone-gray skin etched with geometric markings.",
+    "names": "Aukan, Eglath, Mava, Tavuk, Korva, Utala, Valkan, Imara",
+    "summary": "Giants of the peaks, tempered by freezing winds and able to shrug off blows with stone's endurance.",
+    "description": "Goliaths dwell high above the clouds, where every day is a test of stamina. They respect honest rivalry and keep meticulous tally of personal records.",
+    "lore": "Ancient kinship with stone and mountain giants grants them immense strength and comfort in thin mountain air.",
+    "traits": [
+      "Natural Athlete: proficiency in Athletics.",
+      "Stone's Endurance: use your reaction to reduce damage by 1d12 + Con mod.",
+      "Powerful Build: count as Large when determining carrying capacity.",
+      "Mountain Born: resistance to cold and acclimated to high altitude."
+    ],
+    "subraces": [
+      "Mountain Goliath",
+      "Giant Ancestry (2024: Cloud, Fire, Frost, Hill, Stone, Storm)"
+    ]
+  },
+  {
+    "id": "race_tabaxi",
+    "name": "Tabaxi",
+    "category": "Supplement (MPMM / VGM)",
+    "source": "VGM / MPMM",
+    "size": "Medium or Small",
+    "speed": "30 ft., climb 30 ft.",
+    "bonuses": "+2 Dexterity, +1 Charisma",
+    "languages": "Common + 1 of your choice",
+    "age": "Similar lifespans to humans.",
+    "alignment": "Often chaotic, endlessly chasing new stories.",
+    "appearance": "Feline humanoids with spotted or striped fur.",
+    "names": "Cloud on the Mountaintop, Rustle of Leaves, Jade Claw, Spark in the Night",
+    "summary": "Curious feline nomads famous for lightning bursts of speed and a passion for rare artifacts and tales.",
+    "description": "Tabaxi travel not for gold, but for legends. Upon hearing a fresh tale or glimpsing a mysterious relic, a tabaxi sets off at once.",
+    "lore": "Their clans hail from distant tropical jungles where they bound effortlessly across the treetops.",
+    "traits": [
+      "Darkvision: 60 ft.",
+      "Feline Agility: double your speed for a turn (recharges after standing still).",
+      "Cat's Claws: natural weapons (1d6 slashing) and climbing speed.",
+      "Cat's Talent: Perception and Stealth proficiencies."
+    ],
+    "subraces": [
+      "Classic Tabaxi"
+    ]
+  },
+  {
+    "id": "race_kenku",
+    "name": "Kenku",
+    "category": "Supplement (MPMM / VGM)",
+    "source": "VGM / MPMM",
+    "size": "Medium or Small",
+    "speed": "30 ft.",
+    "bonuses": "Flexible (+2/+1)",
+    "languages": "Common, Auran (communicate via mimicry)",
+    "age": "Live up to 60 years.",
+    "alignment": "Most often chaotic neutral.",
+    "appearance": "Wingless raven-like humanoids with glistening black eyes.",
+    "names": "Scratch of Quill, Clink of Coin, Snap of Sail, Rustle of Cloak",
+    "summary": "Wingless raven mimics who flawlessly copy any voice, handwriting, or mechanism.",
+    "description": "Stripped of their wings by an ancient curse, kenku compensate with extraordinary hearing, memory, and deft hands.",
+    "lore": "Kenku frequently serve as scribes, spies, and guild members—none can forge a seal or guard's voice better.",
+    "traits": [
+      "Mimicry: flawlessly imitate any sound or voice you have heard.",
+      "Expert Forgery: advantage when duplicating handwriting and craftwork.",
+      "Kenku Recall: proficiency in two skills of your choice (typically cunning/dexterity)."
+    ],
+    "subraces": [
+      "Classic Kenku"
+    ]
+  },
+  {
+    "id": "race_firbolg",
+    "name": "Firbolg",
+    "category": "Supplement (MPMM / VGM)",
+    "source": "VGM / MPMM",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 Wisdom, +1 Strength",
+    "languages": "Common, Elvish, Giant",
+    "age": "Live up to 500 years.",
+    "alignment": "Gentle, neutral good guardians of the woods.",
+    "appearance": "Tall (7 to 8 ft.) kind-hearted forest giantkin with soft ears.",
+    "names": "Clans rarely use formal names; friends bestow gentle nicknames.",
+    "summary": "Gentle giant forest wardens with magic of concealment, disguise, and speech with beasts.",
+    "description": "Firbolgs prefer quiet stewardship: helping forests flourish and subtly steering lost travelers away from danger.",
+    "lore": "Their homes are veiled by charms and living trees, so even skilled rangers can walk right past a firbolg village unnoticed.",
+    "traits": [
+      "Firbolg Magic: Detect Magic and Disguise Self (1/rest).",
+      "Hidden Step: as a bonus action, turn invisible until the start of your next turn.",
+      "Speech of Beast and Leaf: animals and plants understand your words."
+    ],
+    "subraces": [
+      "Classic Firbolg"
+    ]
+  },
+  {
+    "id": "race_lizardfolk",
+    "name": "Lizardfolk",
+    "category": "Supplement (MPMM / VGM)",
+    "source": "VGM / MPMM",
+    "size": "Medium",
+    "speed": "30 ft., swim 30 ft.",
+    "bonuses": "+2 Constitution, +1 Wisdom",
+    "languages": "Common, Draconic",
+    "age": "Live up to 60 years.",
+    "alignment": "Strictly neutral, guided by practicality.",
+    "appearance": "Sturdy scaled reptiles with powerful jaws and tails.",
+    "names": "Achuak, Garurt, Irht, Kepesk, Sess, Vutha",
+    "summary": "Cold-blooded marsh survivors with natural armor, a vicious bite, and bone-and-hide crafting.",
+    "description": "Lizardfolk think purely in practical terms: anger, envy, and grandstanding look like wasted effort, while fashioning a shield from a fallen foe's bones makes perfect sense.",
+    "lore": "Their swamp villages have obeyed nature's laws for millennia, outliving empires of soft-skinned peoples.",
+    "traits": [
+      "Natural Armor: AC 13 + Dex mod without armor.",
+      "Bite: unarmed strike dealing 1d6 piercing damage.",
+      "Hold Breath: up to 15 minutes underwater.",
+      "Hungry Jaws: bonus action bite attack granting temporary hit points."
+    ],
+    "subraces": [
+      "Swamp Lizardfolk"
+    ]
+  },
+  {
+    "id": "race_goblin",
+    "name": "Goblin",
+    "category": "Supplement (MPMM / VGM)",
+    "source": "VGM / MPMM",
+    "size": "Small",
+    "speed": "30 ft.",
+    "bonuses": "+2 Dexterity, +1 Constitution",
+    "languages": "Common, Goblin",
+    "age": "Live up to 60 years.",
+    "alignment": "Most often chaotic.",
+    "appearance": "Short (up to 3.5 ft.), pointed ears, greenish or mustard-hued skin.",
+    "names": "Zix, Klik, Mok, Shrike, Blink, Gabba",
+    "summary": "Scrappy tricksters who hide or disengage as a bonus action and strike where it hurts most.",
+    "description": "Goblins survive on speed, guile, and vanishing at the exact heartbeat a blade swings down.",
+    "lore": "In adventuring parties, a goblin rogue or artificer quickly proves an irreplaceable scout.",
+    "traits": [
+      "Darkvision: 60 ft.",
+      "Nimble Escape: Disengage or Hide as a bonus action each turn.",
+      "Fury of the Small: deal extra damage to creatures larger than you."
+    ],
+    "subraces": [
+      "Classic Goblin"
+    ]
+  },
+  {
+    "id": "race_warforged",
+    "name": "Warforged",
+    "category": "Eberron (ERLW)",
+    "source": "ERLW",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 Constitution, +1 of your choice",
+    "languages": "Common + 1 of your choice",
+    "age": "Do not age; maximum lifespan unknown.",
+    "alignment": "Most often neutral or lawful.",
+    "appearance": "Humanoid constructs crafted from living wood, stone, and forged metal.",
+    "names": "Bastion, Crucible, Spark, Shield, Chime, Stone",
+    "summary": "Living constructs forged for great wars, now searching for personal purpose in peacetime.",
+    "description": "Warforged need neither sleep, food, nor air, yet a spark of genuine consciousness beats within their chests—capable of friendship, doubt, and heroism.",
+    "lore": "Forged in the arcane foundries of Eberron, after the Last War the warforged spread across the world as soldiers, clerics, and philosophers.",
+    "traits": [
+      "Constructed Resilience: advantage vs poison; no need for food, drink, or air.",
+      "Sentry's Rest: 6 hours of inactive vigilance replace sleep.",
+      "Integrated Protection: +1 to AC and armor fused directly into the body."
+    ],
+    "subraces": [
+      "Warforged Sentinel (Eberron)"
+    ]
+  },
+  {
+    "id": "race_changeling",
+    "name": "Changeling",
+    "category": "Eberron / MPMM",
+    "source": "ERLW / MPMM",
+    "size": "Medium or Small",
+    "speed": "30 ft.",
+    "bonuses": "+2 Charisma, +1 of your choice",
+    "languages": "Common + 2 of your choice",
+    "age": "Live about a century.",
+    "alignment": "Typically chaotic neutral.",
+    "appearance": "Pale with indistinct features in their true form, yet able to assume any humanoid guise.",
+    "names": "Mask, Visage, Syl, Jol, Vess, Echo",
+    "summary": "Unrivaled shapeshifters able to alter face, height, gender, and voice at a whim.",
+    "description": "Changelings treat appearance like clothing: wearing distinct personas as an actor wears costumes, often juggling dozens of lives at once.",
+    "lore": "The finest spies, diplomats, and bards among all peoples—you never truly know whether a changeling sits across from you.",
+    "traits": [
+      "Shapechanger: as an action, adopt the appearance of any humanoid of your size.",
+      "Changeling Instincts: two skills from Deception, Insight, Intimidation, or Persuasion."
+    ],
+    "subraces": [
+      "Classic Changeling"
+    ]
+  },
+  {
+    "id": "race_genasi",
+    "name": "Genasi",
+    "category": "Elemental (MPMM / EEPC)",
+    "source": "EEPC / MPMM",
+    "size": "Medium or Small",
+    "speed": "30 ft.",
+    "bonuses": "Flexible (+2/+1)",
+    "languages": "Common, Primordial",
+    "age": "Live up to 120 years.",
+    "alignment": "Mirror the temperament of their element.",
+    "appearance": "Hair like living flame, skin tinted like obsidian, ocean surf, or storm clouds.",
+    "names": "Ash, Breeze, Crystal, Wave, Ignis, Zephyr, Stone, Thunder",
+    "summary": "Offspring of genies and mortals embodying fire's fury, water's depths, air's lightness, or earth's strength.",
+    "description": "Pure elemental energy from the Inner Planes pulses through genasi veins.",
+    "lore": "They stand out in any crowd: fire genasi radiate forge warmth, while a faint breeze perpetually swirls around air genasi.",
+    "traits": [
+      "Darkvision: 60 ft.",
+      "Elemental Magic: depends on your chosen heritage.",
+      "Elemental Resilience: resistance or freedom of breathing/movement."
+    ],
+    "subraces": [
+      "Fire Genasi (fire resistance, Burning Hands)",
+      "Water Genasi (water breathing, swim 30 ft., acid)",
+      "Air Genasi (35 ft. speed, lightning, Levitate)",
+      "Earth Genasi (earth walk, Pass without Trace)"
+    ]
+  },
+  {
+    "id": "race_dhampir",
+    "name": "Dhampir",
+    "category": "Lineage (VRGR)",
+    "source": "VRGR",
+    "size": "Medium or Small",
+    "speed": "35 ft.",
+    "bonuses": "Flexible (+2/+1)",
+    "languages": "Common + 1 of your choice",
+    "age": "Immortal or live for centuries.",
+    "alignment": "Often neutral or brooding.",
+    "appearance": "Pale skin, delicate fangs, and crimson or icy eyes.",
+    "names": "Malakor, Selina, Cain, Vera, Orlok, Lilith",
+    "summary": "Born between life and death, capable of walking across ceilings and draining life force.",
+    "description": "Half-vampires marked by an unquenchable hunger—whether for blood, dreams, or raw life energy.",
+    "lore": "Many dhampirs become desperate hunters stalking the very vampires who created them.",
+    "traits": [
+      "Darkvision: 60 ft.",
+      "Deathless Nature: you do not need to breathe.",
+      "Spider Climb: move across vertical walls and ceilings hands-free.",
+      "Vampiric Bite: restores HP or boosts your next ability check or attack roll."
+    ],
+    "subraces": [
+      "Vampiric Lineage (VRGR)"
+    ]
+  },
+  {
+    "id": "race_reborn",
+    "name": "Reborn",
+    "category": "Lineage (VRGR)",
+    "source": "VRGR",
+    "size": "Medium or Small",
+    "speed": "30 ft.",
+    "bonuses": "Flexible (+2/+1)",
+    "languages": "Common + 1 of your choice",
+    "age": "Do not age.",
+    "alignment": "Any.",
+    "appearance": "Stitches, resurrection scars, glowing fissures, or faded skin.",
+    "names": "Ash, Memory, Vector, Spark, Lazarus",
+    "summary": "Returned from beyond: needing neither food nor sleep, defying death, and drawing knowledge from past lives.",
+    "description": "Victims of necromancy, alchemy, or divine miracle, the reborn retain shattered remnants of the past and uncanny resilience against death.",
+    "lore": "They march forward with eerie calm, asking a single question—why fate granted them a second chance.",
+    "traits": [
+      "Deathless Nature: advantage on saves against death, poison, and disease.",
+      "Knowledge from a Past Life: add 1d6 to an ability check (PB/long rest)."
+    ],
+    "subraces": [
+      "Reborn (VRGR)"
+    ]
+  },
+  {
+    "id": "race_hexblood",
+    "name": "Hexblood",
+    "category": "Lineage (VRGR)",
+    "source": "VRGR",
+    "size": "Medium or Small",
+    "speed": "30 ft.",
+    "bonuses": "Flexible (+2/+1)",
+    "languages": "Common + 1 of your choice",
+    "age": "Live for centuries.",
+    "alignment": "Most often chaotic.",
+    "appearance": "A crown-like eldercross crest upon the brow, unusual eyes, and faint fey whispers.",
+    "names": "Morgana, Verbena, Thorn, Rose, Nick",
+    "summary": "Marked by hag magic and ancient fey bargains, wielding a magical scrying token.",
+    "description": "Any mortal may become a hexblood after a desperate pact with a hag or a curse deep within a marshland wood.",
+    "lore": "Regardless of origin, they sense threads of hexes, prophecy, and hidden witchcraft.",
+    "traits": [
+      "Eerie Token: a lock of hair or tooth enables spying and telepathic messages.",
+      "Hex Magic: cast Disguise Self and Hex for free once per long rest."
+    ],
+    "subraces": [
+      "Hexblood (VRGR)"
+    ]
+  },
+  {
+    "id": "race_harengon",
+    "name": "Harengon",
+    "category": "Feywild (WBtW)",
+    "source": "WBtW / MPMM",
+    "size": "Medium or Small",
+    "speed": "30 ft.",
+    "bonuses": "Flexible (+2/+1)",
+    "languages": "Common + 1 of your choice",
+    "age": "Live about a century.",
+    "alignment": "Chaotic and spirited.",
+    "appearance": "Anthropomorphic rabbits with long ears and powerful hind legs.",
+    "names": "Skipper, Clover, Pip, Quietfoot, Squirrel",
+    "summary": "Restless rabbit-folk travelers from the Feywild with blazing initiative and prodigious leaps.",
+    "description": "Always one step ahead, harengon react instantaneously to danger and effortlessly vault chasms and enemy ranks.",
+    "lore": "The spirit of the open road runs through every harengon, rarely letting them settle in one place for long.",
+    "traits": [
+      "Hare-Trigger: add your proficiency bonus to initiative rolls.",
+      "Rabbit Hop: as a bonus action, jump 5xPB ft. without provoking opportunity attacks.",
+      "Lucky Footwork: use your reaction to add 1d4 to a failed Dexterity saving throw."
+    ],
+    "subraces": [
+      "Classic Harengon"
+    ]
+  },
+  {
+    "id": "race_owlin",
+    "name": "Owlin",
+    "category": "Strixhaven (SCC)",
+    "source": "SCC",
+    "size": "Medium or Small",
+    "speed": "30 ft., fly 30 ft.",
+    "bonuses": "Flexible (+2/+1)",
+    "languages": "Common + 1 of your choice",
+    "age": "Live up to 100 years.",
+    "alignment": "Often curious and observant.",
+    "appearance": "Slender owl-folk humanoids with silent feathered wings.",
+    "names": "Nocturne, Sophie, Plume, Ori, Scree",
+    "summary": "Silent winged scholars and scouts blessed with far-reaching night vision.",
+    "description": "Owlin are equally at home inside towering arcane libraries or gliding through the night sky above battle.",
+    "lore": "Their downy feathers absorb every sound, turning flight into a ghostly glide.",
+    "traits": [
+      "Flight: 30 ft. flying speed (not in medium or heavy armor).",
+      "Darkvision: 120 ft.",
+      "Silent Feathers: proficiency in Stealth."
+    ],
+    "subraces": [
+      "Classic Owlin"
+    ]
+  },
+  {
+    "id": "race_fairy",
+    "name": "Fairy",
+    "category": "Feywild (WBtW)",
+    "source": "WBtW / MPMM",
+    "size": "Small",
+    "speed": "30 ft., fly 30 ft.",
+    "bonuses": "Flexible (+2/+1)",
+    "languages": "Common + 1 of your choice",
+    "age": "Live about 100 years.",
+    "alignment": "Often chaotic.",
+    "appearance": "Diminutive folk with translucent butterfly or dragonfly wings.",
+    "names": "Sparkle, Dew, Tin, Fiza, Glow",
+    "summary": "Tiny winged denizens of the Feywild wielding faerie fire and size-shifting magic.",
+    "description": "Mischievous and brimming with magic, fairies bring a dash of whimsy and wonder to any campaign.",
+    "lore": "Even far from home, faint glimmers of enchantment dust linger on their wings.",
+    "traits": [
+      "Creature Type: Fey.",
+      "Flight: 30 ft. flying speed.",
+      "Fairy Magic: Druidcraft, Faerie Fire, and Enlarge/Reduce."
+    ],
+    "subraces": [
+      "Classic Fairy"
+    ]
+  },
+  {
+    "id": "race_tortle",
+    "name": "Tortle",
+    "category": "Supplement (MPMM / TTP)",
+    "source": "TTP / MPMM",
+    "size": "Medium or Small",
+    "speed": "30 ft.",
+    "bonuses": "+2 Strength, +1 Wisdom",
+    "languages": "Common, Aquan",
+    "age": "Live around 50 years.",
+    "alignment": "Most often lawful good.",
+    "appearance": "Turtle-like humanoids carrying massive domed shells.",
+    "names": "Kalla, Thoth, Ugu, Krekk, Shell",
+    "summary": "Unhurried, wise, and sturdy travelers wearing natural AC 17 shells.",
+    "description": "Tortles carry their home on their backs for life. Unfazed by danger, they make fast friends around any campfire.",
+    "lore": "Shielded by natural shells, they frequently excel as druids, clerics, and monks.",
+    "traits": [
+      "Natural Armor: base AC 17 (requires no armor).",
+      "Shell Defense: withdraw into your shell to gain +4 AC.",
+      "Hold Breath: up to 1 hour."
+    ],
+    "subraces": [
+      "Classic Tortle"
+    ]
+  },
+  {
+    "id": "race_minotaur",
+    "name": "Minotaur",
+    "category": "Theros / Ravnica (MPMM)",
+    "source": "MOT / MPMM",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 Strength, +1 Constitution",
+    "languages": "Common, Minotaur",
+    "age": "Live up to 150 years.",
+    "alignment": "Most often lawful.",
+    "appearance": "Mighty bull-headed warriors crowned with heavy horns.",
+    "names": "Asterion, Taur, Bron, Gala, Kor",
+    "summary": "Devastating shock fighters who shatter enemy ranks with massive horns.",
+    "description": "Imposing horns and an innate sense of mazes make minotaurs the terror of narrow corridors and arenas.",
+    "lore": "Contrary to myth, many minotaurs are noble mariners, gladiators, and steadfast bodyguards.",
+    "traits": [
+      "Horns: natural melee weapon dealing 1d6 piercing damage.",
+      "Goring Rush: after taking Dash, attack with horns as a bonus action.",
+      "Hammering Horns: shove a target 10 ft. after hitting."
+    ],
+    "subraces": [
+      "Classic Minotaur"
+    ]
+  },
+  {
+    "id": "race_aarakocra",
+    "name": "Aarakocra",
+    "category": "Elemental (MPMM / EEPC)",
+    "source": "EEPC / MPMM",
+    "size": "Medium",
+    "speed": "30 ft., fly 30 ft.",
+    "bonuses": "+2 Dexterity, +1 Wisdom",
+    "languages": "Common, Auran",
+    "age": "Live around 30 years.",
+    "alignment": "Neutral good.",
+    "appearance": "Eagle- and falcon-like sky warriors with sweeping wingspans.",
+    "names": "Aer, Quill, Oru, Zee, Tik",
+    "summary": "Free-spirited guardians of the Elemental Plane of Air with full flying speed.",
+    "description": "A winged people of soaring peaks who regard cramped underground tunnels with disdain.",
+    "lore": "They seldom descend to the lowlands unless word arrives of grave peril to the skyward borders.",
+    "traits": [
+      "Flight: 30 ft. flying speed (not in medium or heavy armor).",
+      "Talons: natural weapons dealing 1d6 slashing damage.",
+      "Wind Caller: cast Gust of Wind once per long rest."
+    ],
+    "subraces": [
+      "Classic Aarakocra"
+    ]
+  },
+  {
+    "id": "race_yuanti",
+    "name": "Yuan-ti",
+    "category": "Supplement (MPMM / VGM)",
+    "source": "VGM / MPMM",
+    "size": "Medium or Small",
+    "speed": "30 ft.",
+    "bonuses": "+2 Charisma, +1 Intelligence",
+    "languages": "Common, Draconic, Abyssal",
+    "age": "Similar lifespans to humans.",
+    "alignment": "Cold and calculating.",
+    "appearance": "Mostly human, betrayed by slit serpent eyes, forked tongues, or subtle scales.",
+    "names": "Ziss, Sess, Kaa, Sar, Issis",
+    "summary": "Cold-blooded heirs of serpent cults with magic resistance and poison resilience.",
+    "description": "Yuan-ti rarely surrender to emotion, relying instead on icy logic, persuasion, and innate serpentine magic.",
+    "lore": "Moving effortlessly through city crowds, they weave subtle intrigues to reclaim the lost might of ancient empires.",
+    "traits": [
+      "Magic Resistance: advantage on saving throws against spells.",
+      "Poison Resilience: resistance to poison damage and advantage vs being poisoned.",
+      "Serpentine Spellcasting: Poison Spray, Animal Friendship (snakes), and Suggestion."
+    ],
+    "subraces": [
+      "Yuan-ti Pureblood"
+    ]
+  },
+  {
+    "id": "race_hobgoblin",
+    "name": "Hobgoblin",
+    "category": "Supplement (MPMM / VGM)",
+    "source": "VGM / MPMM",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 Constitution, +1 Intelligence",
+    "languages": "Common, Goblin",
+    "age": "Similar lifespans to humans.",
+    "alignment": "Disciplined and lawful.",
+    "appearance": "Stately warriors with reddish-orange skin and coarse hair.",
+    "names": "Drag, Kaan, Kor, Taz, Mark",
+    "summary": "Military strategists and commanders who rescue failed rolls through allied presence.",
+    "description": "Above all else, hobgoblins prize discipline, order, and the honor of the legion.",
+    "lore": "Brilliant generals, Crown paladins, and tactical mages arise often from their ranks.",
+    "traits": [
+      "Darkvision: 60 ft.",
+      "Fey Gift (MPMM): enhanced bonus action Help.",
+      "Fortune from the Many: add nearby allies (up to +3) to a failed roll."
+    ],
+    "subraces": [
+      "Classic Hobgoblin"
+    ]
+  },
+  {
+    "id": "race_bugbear",
+    "name": "Bugbear",
+    "category": "Supplement (MPMM / VGM)",
+    "source": "VGM / MPMM",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 Strength, +1 Dexterity",
+    "languages": "Common, Goblin",
+    "age": "Live up to 80 years.",
+    "alignment": "Chaotic.",
+    "appearance": "Large (up to 7 ft.), shaggy, with remarkably long arms.",
+    "names": "Grak, Hron, Druk, Burg, Snak",
+    "summary": "Long-limbed ambush masters striking with +5 ft. reach and devastating opening blows.",
+    "description": "Despite their hulking frames, bugbears move with eerie quiet and relish surprise attacks.",
+    "lore": "Few dungeon ambushers match a bugbear wielding a halberd or twin daggers.",
+    "traits": [
+      "Long-Limbed: +5 ft. reach on melee attacks during your turn.",
+      "Surprise Attack: +2d6 damage against creatures that haven't taken a turn yet.",
+      "Sneaky: proficiency in Stealth."
+    ],
+    "subraces": [
+      "Classic Bugbear"
+    ]
+  },
+  {
+    "id": "race_eladrin",
+    "name": "Eladrin",
+    "category": "Fey Peoples",
+    "source": "MPMM / MTF",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 / +1 to any ability scores (or +1 to three)",
+    "languages": "Common and one other of your choice",
+    "age": "Mature around age 100, live 750 years or longer",
+    "alignment": "Lean toward chaotic and good alignments",
+    "appearance": "Graceful Feywild elves whose hair, skin, and eyes shift hue with their inner season—from blooming spring to icy winter.",
+    "names": "Aelian, Virelia, Cassian, Lissa, Orion, Selianna",
+    "summary": "Feywild elves embodying the magic of the four seasons and wielding Fey Step.",
+    "description": "Eladrin are steeped in the shifting magic of the Feywild. After every long rest, they may adopt a new season (Autumn, Winter, Spring, or Summer), changing both mood and the extra effect of their supernatural step.",
+    "lore": "Inhabiting silvery groves, palaces, and amber glades across the Feywild, eladrin guard the ancient elven magic that predates exile to the Material Plane.",
+    "traits": [
+      "Darkvision 60 ft.",
+      "Fey Ancestry (advantage vs charm, immune to magical sleep)",
+      "Trance (long rest completed in 4 hours)",
+      "Fey Step (30-ft. bonus action teleport, uses = PB/long rest; bonus effect depends on season)",
+      "Keen Senses (proficiency in Perception)"
+    ],
+    "subraces": [
+      "Autumn (charm after stepping)",
+      "Winter (frighten after stepping)",
+      "Spring (teleport an ally)",
+      "Summer (fire damage nearby)"
+    ]
+  },
+  {
+    "id": "race_shadar_kai",
+    "name": "Shadar-kai",
+    "category": "Shadow Peoples",
+    "source": "MPMM / MTF",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 / +1 to any (or +1 to three)",
+    "languages": "Common and one other of your choice",
+    "age": "Live up to 750 years",
+    "alignment": "Often neutral or lawful neutral",
+    "appearance": "Pale elves with ashen skin, jet-black hair, and austere dark garments marked by the Shadowfell.",
+    "names": "Azra, Vela, Corvus, Nyx, Soren, Tenebris",
+    "summary": "Shadowfell elves sworn to the Raven Queen, granted necrotic resistance and Blessing of the Raven Queen.",
+    "description": "Bound to the service of the Raven Queen, shadar-kai wander between the Shadowfell and the mortal realm, gathering echoes of tragedy, memory, and loss.",
+    "lore": "The Shadowfell drains their color and joy, yet never their loyalty or intensity. Many adorn themselves with tattoos and piercings to remember life's vividness.",
+    "traits": [
+      "Darkvision 60 ft.",
+      "Necrotic Resistance",
+      "Blessing of the Raven Queen (30-ft. bonus action teleport, uses = PB/long rest; from 3rd level also gain resistance to all damage until next turn)",
+      "Fey Ancestry",
+      "Trance and Keen Senses"
+    ],
+    "subraces": []
+  },
+  {
+    "id": "race_sea_elf",
+    "name": "Sea Elf",
+    "category": "Elven Peoples",
+    "source": "MPMM / MTF",
+    "size": "Medium",
+    "speed": "30 ft., swim 30 ft.",
+    "bonuses": "+2 / +1 to any (or +1 to three)",
+    "languages": "Common and one other of your choice",
+    "age": "Live up to 750 years",
+    "alignment": "Lean toward chaotic good",
+    "appearance": "Elves with ocean-toned skin, iridescent hair, and webbed fingers.",
+    "names": "Callisto, Mariel, Nerion, Thalassa, Undine",
+    "summary": "Amphibious elves of the deep able to breathe underwater and converse with sea beasts.",
+    "description": "Sea elves fell in love with the wild beauty of the oceans, raising coral citadels amidst abyssal canyons and sunken vessels.",
+    "lore": "For centuries they have battled sahuagin and krakens, guarding oceanic borders and occasionally aiding lost mariners.",
+    "traits": [
+      "Darkvision 60 ft.",
+      "Child of the Sea (water breathing, cold resistance)",
+      "Friend of the Sea (communicate with aquatic beasts using gestures and sounds)",
+      "Fey Ancestry",
+      "Trance (4 hours)"
+    ],
+    "subraces": []
+  },
+  {
+    "id": "race_astral_elf",
+    "name": "Astral Elf",
+    "category": "Elven Peoples",
+    "source": "AAG (Spelljammer)",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 / +1 to any (or +1 to three)",
+    "languages": "Common and one other of your choice",
+    "age": "Never age within the Astral Sea",
+    "alignment": "Any",
+    "appearance": "Elves with skin dusted in faint starlight and eyes resembling tiny nebulae.",
+    "names": "Asterion, Lyra, Nova, Siriel, Elian",
+    "summary": "Ageless voyagers of the Astral Sea wielding the Starlight Step teleport.",
+    "description": "Having long left the Feywild for the boundless expanse of the Astral Plane, astral elves do not age and draw their inner light straight from the stars.",
+    "lore": "Their fleets sail between crystal spheres aboard spelljamming ships, while star-keepers tally the passing millennia.",
+    "traits": [
+      "Darkvision 60 ft.",
+      "Astral Fire (cantrip: Dancing Lights, Light, or Sacred Flame)",
+      "Starlight Step (30-ft. bonus action teleport, uses = PB/long rest)",
+      "Astral Trance (swap one skill and one weapon/tool proficiency)",
+      "Fey Ancestry"
+    ],
+    "subraces": []
+  },
+  {
+    "id": "race_deep_gnome",
+    "name": "Deep Gnome (Svirfneblin)",
+    "category": "Underdark Peoples",
+    "source": "MPMM / EEPC / MTF",
+    "size": "Small",
+    "speed": "30 ft.",
+    "bonuses": "+2 / +1 to any (or +1 to three)",
+    "languages": "Common and one other of your choice",
+    "age": "Live up to 250 years",
+    "alignment": "Most often neutral",
+    "appearance": "Stout gnomes with stone-gray skin, bald pates, and sharp dark eyes adapted to eternal gloom.",
+    "names": "Belwar, Brim, Warden, Dalla, Krista, Rill",
+    "summary": "Secretive subterranean gnomes gifted with superior darkvision and innate disguise.",
+    "description": "Denizens of the harshest depths of the Underdark, svirfneblin survive through stealth, relentless toil, and mastery of illusion magic.",
+    "lore": "Their cities are carved into impregnable granite domes veiled by illusions from drow, duergar, and mind flayers.",
+    "traits": [
+      "Darkvision 120 ft.",
+      "Gift of the Svirfneblin (Disguise Self; Silent Image at 3rd level; Pass without Trace at 5th level)",
+      "Gnome Cunning (advantage on Int/Wis/Cha saves against magic)",
+      "Svirfneblin Camouflage (advantage on Stealth checks, uses = PB/long rest)"
+    ],
+    "subraces": []
+  },
+  {
+    "id": "race_duergar",
+    "name": "Duergar",
+    "category": "Underdark Peoples",
+    "source": "MPMM / SCAG / MTF",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 / +1 to any (or +1 to three)",
+    "languages": "Common and one other of your choice",
+    "age": "Live up to 350 years",
+    "alignment": "Most often lawful evil or neutral",
+    "appearance": "Gray-skinned dwarves with stern faces, broad shoulders, and steely eyes.",
+    "names": "Bralg, Gorm, Karra, Morg, Torva, Hrum",
+    "summary": "Subterranean dwarves capable of turning invisible and enlarging themselves through psionic magic.",
+    "description": "Transformed by millennia of mind flayer captivity, duergar gained psionic gifts, indomitable will, and grim discipline.",
+    "lore": "They build austere fortresses deep in the Underdark where toil, smithcraft, and iron order outweigh emotion.",
+    "traits": [
+      "Darkvision 120 ft.",
+      "Dwarven Resilience (poison resistance, advantage vs poison)",
+      "Duergar Magic (Enlarge/Reduce at 3rd level, Invisibility at 5th level without material components)",
+      "Psionic Fortitude (advantage on saves against charm and stun)"
+    ],
+    "subraces": []
+  },
+  {
+    "id": "race_githyanki",
+    "name": "Githyanki",
+    "category": "Planar Peoples",
+    "source": "MPMM / MTF",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 / +1 to any (or +1 to three)",
+    "languages": "Common and one other of your choice",
+    "age": "Do not age in the Astral Plane; ~100 years outside it",
+    "alignment": "Lean toward lawful evil or neutral",
+    "appearance": "Tall, lean warriors with yellowish or greenish skin, pointed ears, and angular features.",
+    "names": "Vlaakith, Gith, Zor, Lae'zel, Mara, Teil",
+    "summary": "Militant red dragon riders and conquerors of the Astral Sea.",
+    "description": "Having broken free from illithid bondage, the githyanki forged a martial empire in the Astral Sea ruled by the lich-queen Vlaakith.",
+    "lore": "From childhood, githyanki train in swordplay, psionics, and planar sailing, hunting mind flayers relentlessly.",
+    "traits": [
+      "Astral Knowledge (after a long rest, gain 1 skill and 1 tool/weapon proficiency)",
+      "Githyanki Psionics (invisible Mage Hand; Jump at 3rd level; Misty Step at 5th level)",
+      "Psychic Resilience (resistance to psychic damage)"
+    ],
+    "subraces": []
+  },
+  {
+    "id": "race_githzerai",
+    "name": "Githzerai",
+    "category": "Planar Peoples",
+    "source": "MPMM / MTF",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 / +1 to any (or +1 to three)",
+    "languages": "Common and one other of your choice",
+    "age": "Live about 100 years (ageless in Limbo)",
+    "alignment": "Lean toward lawful neutral",
+    "appearance": "Wiry ascetic humanoids with focused eyes, kin to the githyanki yet clad in monastic robes.",
+    "names": "Dak'kon, Zerthimon, Nael, Tael, Shaar",
+    "summary": "Ascetic monks of Limbo who temper their minds against chaos and illusion.",
+    "description": "Parting ways with the githyanki, the githzerai withdrew into churning Limbo, shaping floating monasteries and islands of order through pure willpower.",
+    "lore": "They teach that only discipline of spirit shields mortals from mental enslavement or Outer Plane chaos.",
+    "traits": [
+      "Mental Discipline (advantage on saves against charm and fear)",
+      "Githzerai Psionics (invisible Mage Hand; Shield at 3rd level; Detect Thoughts at 5th level)",
+      "Psychic Resilience (resistance to psychic damage)"
+    ],
+    "subraces": []
+  },
+  {
+    "id": "race_triton",
+    "name": "Triton",
+    "category": "Aquatic Peoples",
+    "source": "MPMM / VGM / MOoT",
+    "size": "Medium",
+    "speed": "30 ft., swim 30 ft.",
+    "bonuses": "+2 / +1 to any (or +1 to three)",
+    "languages": "Common and one other of your choice",
+    "age": "Live up to 200 years",
+    "alignment": "Lean toward lawful good",
+    "appearance": "Blue- or green-skinned sea guardians with finned crests, gills, and regal bearing.",
+    "names": "Arena, Varlen, Korrus, Liri, Morven, Teila",
+    "summary": "Noble defenders of ocean depths commanding the magic of waves and mist.",
+    "description": "Hailing from the Elemental Plane of Water, tritons view themselves as the sole barrier standing between surface civilizations and abyssal horrors.",
+    "lore": "Often mistaken for haughty, tritons have battled krakens and aberrations for centuries without asking thanks.",
+    "traits": [
+      "Amphibious (breathe air and water)",
+      "Darkvision 60 ft.",
+      "Control Air and Water (Fog Cloud; Gust of Wind at 3rd level; Water Walk at 5th level)",
+      "Emissary of the Sea (communicate with aquatic beasts)",
+      "Guardians of the Depths (cold resistance)"
+    ],
+    "subraces": []
+  },
+  {
+    "id": "race_centaur",
+    "name": "Centaur",
+    "category": "Fey Peoples",
+    "source": "MPMM / GGR / MOoT",
+    "size": "Medium",
+    "speed": "40 ft.",
+    "bonuses": "+2 / +1 to any (or +1 to three)",
+    "languages": "Common and one other of your choice",
+    "age": "Similar lifespans to humans",
+    "alignment": "Often neutral or good",
+    "appearance": "Upper body of a humanoid seamlessly joined to the muscular frame of a steed.",
+    "names": "Bran, Kelen, Ora, Siran, Foros, Elissa",
+    "summary": "Swift riders of prairies and groves delivering thunderous hoof charges.",
+    "description": "Free-spirited centaurs share a deep kinship with wind, grasslands, and open sky. Many excel as rangers, warriors, and stargazers.",
+    "lore": "Centaur herds roam wide steppes and sacred woodlands, steering clear of cramped stone cities.",
+    "traits": [
+      "Creature Type: Fey",
+      "Charge (move 30 ft. straight and hit with melee weapon for a bonus action hooves strike)",
+      "Hooves (natural weapon dealing 1d6 bludgeoning damage)",
+      "Equine Build (carrying capacity as Large; climbing costs 4x movement)",
+      "Natural Affinity (proficiency in 1 nature-related skill)"
+    ],
+    "subraces": []
+  },
+  {
+    "id": "race_satyr",
+    "name": "Satyr",
+    "category": "Fey Peoples",
+    "source": "MPMM / MOoT",
+    "size": "Medium",
+    "speed": "35 ft.",
+    "bonuses": "+2 / +1 to any (or +1 to three)",
+    "languages": "Common and one other of your choice",
+    "age": "Live 100 years or longer",
+    "alignment": "Most often chaotic good or chaotic neutral",
+    "appearance": "Merry humanoids with goat legs, curling horns, and mischievous eyes.",
+    "names": "Allegro, Bacchus, Dionysus, Melissa, Pan, Flute",
+    "summary": "Playful children of the Feywild endowed with magic resistance and soaring leaps.",
+    "description": "Satyrs love music, feasts, wine, poetry, and harmless pranks. Every day is a celebration of life and liberty.",
+    "lore": "Many satyrs depart the Feywild out of curiosity, joining traveling troupes or aiding adventurers.",
+    "traits": [
+      "Creature Type: Fey",
+      "Magic Resistance (advantage on saving throws against spells)",
+      "Reveler (proficiency in Performance, Persuasion, and 1 musical instrument)",
+      "Mirthful Leaps (add 1d8 ft. to every jump)",
+      "Ram (natural horn attack dealing 1d6 bludgeoning damage)"
+    ],
+    "subraces": []
+  },
+  {
+    "id": "race_shifter",
+    "name": "Shifter",
+    "category": "Wild Peoples",
+    "source": "MPMM / E:RLW",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 / +1 to any (or +1 to three)",
+    "languages": "Common and one other of your choice",
+    "age": "Mature by age 10; live about 70 years",
+    "alignment": "Lean toward neutral alignments",
+    "appearance": "Humans bearing subtle bestial traits: sharp teeth, golden eyes, claws, or tufts of coarse fur.",
+    "names": "Razor, Claw, Vine, Moss, Ash, Lynx, Shadow",
+    "summary": "Descendants of lycanthropes able to awaken a bestial aspect through Shifting.",
+    "description": "Shifters balance human reason against the primal beast inside their veins. When danger strikes, they assume a fierce half-bestial battle form.",
+    "lore": "They often dwell at the edges of woods and mountains, valuing self-reliance, willpower, and pack loyalty.",
+    "traits": [
+      "Darkvision 60 ft.",
+      "Bestial Instincts (proficiency in Acrobatics, Athletics, Intimidation, or Survival)",
+      "Shifting (bonus action for 1 minute: temp HP = 2xPB plus subrace benefit; uses = PB/long rest)"
+    ],
+    "subraces": [
+      "Beasthide (+1 AC and bonus temp HP)",
+      "Longtooth (bonus action 1d6 bite attack)",
+      "Swiftstride (+10 ft. speed and reaction sidestep)",
+      "Wildhunt (advantage on Wis checks; foes can't have advantage on attacks vs you)"
+    ]
+  },
+  {
+    "id": "race_kalashtar",
+    "name": "Kalashtar",
+    "category": "Psionic Peoples",
+    "source": "E:RLW",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 Wisdom, +1 Charisma",
+    "languages": "Common, Quori, and one other",
+    "age": "Similar lifespans to humans",
+    "alignment": "Most often lawful good",
+    "appearance": "Nearly indistinguishable from humans save for calm, penetrating eyes and subtle poise.",
+    "names": "Valesh, Gaven, Irani, Kaelen, Tash, Halesh",
+    "summary": "A union of mortals and quori dream spirits gifted with telepathy and dream protection.",
+    "description": "Kalashtar host noble dream spirits that fled Dal Quor. Their minds sit slightly detached from worldly bustle, and sleep brings fragments of their spirit's memories.",
+    "lore": "They tirelessly oppose the Dreaming Dark, dreaming of one day freeing the plane of dreams from nightmares.",
+    "traits": [
+      "Dual Mind (advantage on all Wisdom saving throws)",
+      "Mental Discipline (resistance to psychic damage)",
+      "Mind Link (telepathy up to 10 x level ft.)",
+      "Severed from Dreams (immune to magical nightmares and dream effects)"
+    ],
+    "subraces": []
+  },
+  {
+    "id": "race_leonin",
+    "name": "Leonin",
+    "category": "Beastfolk",
+    "source": "MOoT",
+    "size": "Medium",
+    "speed": "35 ft.",
+    "bonuses": "+2 Constitution, +1 Strength",
+    "languages": "Common and Leonin",
+    "age": "Similar lifespans to humans",
+    "alignment": "Most often good or neutral",
+    "appearance": "Proud humanoid lions with golden or sandy manes and muscular frames.",
+    "names": "Areon, Jaza, Kalon, Mara, Oros, Talia",
+    "summary": "Fearless lion warriors armed with a deafening Daunting Roar.",
+    "description": "Leonin are an independent, proud people of plains and savannas, cherishing pride honor, freedom, and personal valor above all.",
+    "lore": "Many leonin distrust the gods, placing faith solely in their own strength, wits, and trusted companions.",
+    "traits": [
+      "Darkvision 60 ft.",
+      "Claws (1d4 + Str slashing damage)",
+      "Hunter's Instincts (proficiency in Athletics, Intimidation, Perception, or Survival)",
+      "Daunting Roar (bonus action: foes within 10 ft. pass Wis save DC = 8+PB+Con or are frightened; once per short rest)"
+    ],
+    "subraces": []
+  },
+  {
+    "id": "race_loxodon",
+    "name": "Loxodon",
+    "category": "Beastfolk",
+    "source": "GGR",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 Constitution, +1 Wisdom",
+    "languages": "Common and Loxodon",
+    "age": "Live up to 450 years",
+    "alignment": "Often lawful good",
+    "appearance": "Towering elephant humanoids standing 7 to 8 ft. tall with flexible trunks and thick weathered hide.",
+    "names": "Baar, Vela, Gall, Kamu, Oron, Tula",
+    "summary": "Calm, wise elephant artisans boasting natural armor and a versatile trunk.",
+    "description": "Loxodons are famed for patience, unshakeable calm, stonework mastery, and spiritual mentorship.",
+    "lore": "Devoted to community, they seldom strike first—yet defend allies like an unbreakable living wall.",
+    "traits": [
+      "Powerful Build",
+      "Loxodon Serenity (advantage against charm and fear)",
+      "Natural Armor (AC = 12 + Con modifier)",
+      "Trunk (hold objects, open doors, grapple, or use as a snorkel)",
+      "Keen Smell (advantage on scent-based Perception, Survival, and Investigation checks)"
+    ],
+    "subraces": []
+  },
+  {
+    "id": "race_simic_hybrid",
+    "name": "Simic Hybrid",
+    "category": "Magical Peoples",
+    "source": "GGR",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 Constitution, +1 to any other",
+    "languages": "Common and one other (Elvish or Vedalken)",
+    "age": "Depends on original race",
+    "alignment": "Most often neutral",
+    "appearance": "Humanoids enhanced through biomancy: gliding membranes, claws, tentacles, gills, or chitin plates.",
+    "names": "Use names from their original heritage",
+    "summary": "Beings augmented with animal adaptations at 1st and 5th levels.",
+    "description": "Engineered by biomancers to thrive in any environment, Simic hybrids continually refine their own flesh.",
+    "lore": "Despite their unusual forms, hybrids often seek harmony between their past selves and new evolutionary shapes.",
+    "traits": [
+      "Darkvision 60 ft.",
+      "1st-Level Enhancement (Manta Glide / Nimble Climber / Underwater Adaptation)",
+      "5th-Level Enhancement (Grappling Appendages / Carapace +1 AC / Acid Spit)"
+    ],
+    "subraces": []
+  },
+  {
+    "id": "race_vedalken",
+    "name": "Vedalken",
+    "category": "Magical Peoples",
+    "source": "GGR",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 Intelligence, +1 Wisdom",
+    "languages": "Common, Vedalken, and one other",
+    "age": "Live up to 500 years",
+    "alignment": "Typically lawful neutral",
+    "appearance": "Tall hairless humanoids with blue skin and refined, nearly marble features.",
+    "names": "Agrel, Vala, Dovin, Kori, Meras, Ulvin",
+    "summary": "Dispassionate scholars and inventors possessing formidable mental defenses.",
+    "description": "Vedalken believe perfection has no ceiling—in science, magic, or governance. Their calm, icy logic is nearly impossible to rattle.",
+    "lore": "Across centuries they keep exact chronicles, draft mechanisms, and unravel cosmic mysteries.",
+    "traits": [
+      "Vedalken Dispassion (advantage on all Int, Wis, and Cha saving throws)",
+      "Tireless Precision (1 skill and 1 tool proficiency + 1d4 bonus on checks)",
+      "Partially Amphibious (breathe underwater up to 1 hour per day)"
+    ],
+    "subraces": []
+  },
+  {
+    "id": "race_verdan",
+    "name": "Verdan",
+    "category": "Wild Peoples",
+    "source": "AI",
+    "size": "Small (Medium from 5th level)",
+    "speed": "30 ft.",
+    "bonuses": "+2 Charisma, +1 Constitution",
+    "languages": "Common, Goblin, and one other",
+    "age": "A young people; live up to 100 years",
+    "alignment": "Lean toward good and order",
+    "appearance": "Goblinoid humanoids with jade-green skin and expressive eyes; undergo a sudden growth spurt to Medium size at 5th level.",
+    "names": "Vek, Glim, Darn, Kis, Pim, Tava",
+    "summary": "Curious heirs of chaotic change with limited telepathy and healing luck.",
+    "description": "Changed by the power of an ancient chaos god, verdan brim with boundless curiosity, warmth, and a desire to find their place among other peoples.",
+    "lore": "Their unpredictable youthful growth shaped them into passionate travelers, story collectors, and skilled negotiators.",
+    "traits": [
+      "Black Blood Healing (reroll 1s and 2s on Hit Dice)",
+      "Limited Telepathy (30 ft. range)",
+      "Persuasive (proficiency in Persuasion)",
+      "Telepathic Insight (advantage on Wis and Cha saving throws)"
+    ],
+    "subraces": []
+  },
+  {
+    "id": "race_locathah",
+    "name": "Locathah",
+    "category": "Aquatic Peoples",
+    "source": "LR",
+    "size": "Medium",
+    "speed": "30 ft., swim 30 ft.",
+    "bonuses": "+2 Strength, +1 Dexterity",
+    "languages": "Common and Aquan",
+    "age": "Live about 80 years",
+    "alignment": "Most often neutral good",
+    "appearance": "Hardy fish-like humanoids with wide eyes and scales in every hue of the sea.",
+    "names": "Burg, Galla, Kul, Naar, Sarr, Tal",
+    "summary": "Peaceful amphibians boasting natural armor and iron fortitude against afflictions.",
+    "description": "Locathah are an industrious aquatic people who endured centuries of disaster and bondage while keeping faith in community and freedom.",
+    "lore": "To travel on land, locathah must periodically submerge themselves in water, always carrying waterskins and basins.",
+    "traits": [
+      "Natural Armor (AC = 12 + Dexterity modifier)",
+      "Observant & Athletic",
+      "Leviathan Will (advantage vs charm, fear, paralysis, poison, stun, and sleep)",
+      "Limited Amphibiousness (must submerge in water every 4 hours)"
+    ],
+    "subraces": []
+  },
+  {
+    "id": "race_grung",
+    "name": "Grung",
+    "category": "Beastfolk",
+    "source": "OG",
+    "size": "Small",
+    "speed": "25 ft., climb 25 ft.",
+    "bonuses": "+2 Dexterity, +1 Constitution",
+    "languages": "Grung",
+    "age": "Live about 50 years",
+    "alignment": "Lean toward lawful evil",
+    "appearance": "Vibrant tree-frog humanoids with green, blue, purple, red, orange, or golden skin.",
+    "names": "Blur, Grok, Kip, Nar, Slip, Truk",
+    "summary": "Venomous jungle leapers delivering contact poison by touch and blade.",
+    "description": "Grung are aggressive, hierarchical jungle dwellers whose skin secretes a potent contact toxin.",
+    "lore": "Skin hue dictates a grung's caste in society—from humble laborers to noble priests and rulers.",
+    "traits": [
+      "Amphibious",
+      "Poison Immunity (damage and poisoned condition)",
+      "Poisonous Skin (contact or coat piercing weapons for 2d4 poison damage, DC 12 Con)",
+      "Standing Leap (25 ft. long, 15 ft. high)",
+      "Water Dependency (1 hour immersion per day)"
+    ],
+    "subraces": []
+  },
+  {
+    "id": "race_autognome",
+    "name": "Autognome",
+    "category": "Constructs",
+    "source": "AAG (Spelljammer)",
+    "size": "Small",
+    "speed": "30 ft.",
+    "bonuses": "+2 / +1 to any (or +1 to three)",
+    "languages": "Common and one other of your choice",
+    "age": "Theoretically immortal with regular maintenance",
+    "alignment": "Most often neutral or good",
+    "appearance": "Clockwork mechanical gnomes built from brass, copper, steel, and fine wood.",
+    "names": "Cog, Gizmo, Clink, Rusty, Chrono, Bobbin",
+    "summary": "Sentient clockwork constructs featuring armored casings, disease immunity, and Built for Success.",
+    "description": "Crafted by rock gnomes as assistants and explorers, autognomes developed quirks, free will, and wanderlust all their own.",
+    "lore": "Sometimes a workshop glitch sparks true awakening, leaving a tiny automaton dreaming of every star in the universe.",
+    "traits": [
+      "Creature Type: Construct",
+      "Armored Casing (AC = 13 + Dexterity modifier)",
+      "Built for Success (+1d4 to an attack, check, or save; uses = PB/long rest)",
+      "Mechanical Nature (poison resistance, disease immunity, no food/sleep)",
+      "Healing Machine (healed by Mending as well as normal healing magic)"
+    ],
+    "subraces": []
+  },
+  {
+    "id": "race_giff",
+    "name": "Giff",
+    "category": "Beastfolk",
+    "source": "AAG (Spelljammer)",
+    "size": "Medium",
+    "speed": "30 ft., swim 30 ft.",
+    "bonuses": "+2 / +1 to any (or +1 to three)",
+    "languages": "Common and one other of your choice",
+    "age": "Live about 80 years",
+    "alignment": "Lean toward lawful neutral",
+    "appearance": "Brawny hippo-folk sporting polished uniforms, gleaming medals, and smoky gunpowder.",
+    "names": "Barnaby, Brutus, Hector, Matilda, Reginald",
+    "summary": "Gallant hippo mercenaries with innate mastery of firearms and the Astral Spark.",
+    "description": "Across the Astral Sea, giff are celebrated as fearless soldiers of fortune who adore grand explosions and crisp military drill.",
+    "lore": "Their culture is steeped in legends of a long-forgotten homeland and friendly rivalry among regiments.",
+    "traits": [
+      "Astral Spark (+PB force damage on a hit; uses = PB/long rest)",
+      "Firearms Mastery (proficiency with all firearms, no close-range disadvantage)",
+      "Hippo Build (advantage on Strength checks and saves; increased carrying capacity)"
+    ],
+    "subraces": []
+  },
+  {
+    "id": "race_hadozee",
+    "name": "Hadozee",
+    "category": "Beastfolk",
+    "source": "AAG (Spelljammer)",
+    "size": "Medium",
+    "speed": "30 ft., climb 30 ft.",
+    "bonuses": "+2 / +1 to any (or +1 to three)",
+    "languages": "Common and one other of your choice",
+    "age": "Live up to 100 years",
+    "alignment": "Most often chaotic good",
+    "appearance": "Agile simian sailors with leathery gliding membranes linking arms and legs.",
+    "names": "Windwing, Jump, Coco, Paw, Bounce, Flink",
+    "summary": "Fearless acrobats and shipboard scouts capable of gliding smoothly on air currents.",
+    "description": "Born as treetop climbers, hadozee became the finest sailors in the Astral Sea—nothing delights them more than leaping from the tallest mast.",
+    "lore": "They prize crew loyalty, roaring shanties, and open wind above any chest of gold.",
+    "traits": [
+      "Dexterous Feet (interact with objects using your feet as a bonus action)",
+      "Glide (5 ft. horizontally for every 1 ft. fallen; negate falling damage as a reaction)",
+      "Hadozee Resilience (reduce incoming damage as a reaction by 1d6 + PB; uses = PB/long rest)"
+    ],
+    "subraces": []
+  },
+  {
+    "id": "race_plasmoid",
+    "name": "Plasmoid",
+    "category": "Planar Peoples",
+    "source": "AAG (Spelljammer)",
+    "size": "Small or Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 / +1 to any (or +1 to three)",
+    "languages": "Common and one other of your choice",
+    "age": "Live up to 100 years",
+    "alignment": "Often neutral",
+    "appearance": "Sentient translucent ooze able to form a humanoid silhouette or puddle freely.",
+    "names": "Bloop, Gel, Pearl, Iris, Opal, Sphere",
+    "summary": "Intelligent amorphous beings able to seep through tight cracks and reshape their bodies.",
+    "description": "Plasmoids perceive the world through vibrations and ambient chemistry. Out of combat, they often assume humanoid limbs and faces to ease conversation.",
+    "lore": "Material excess holds little appeal for them—curiosity, warmth, and fresh experiences matter most.",
+    "traits": [
+      "Amorphous (squeeze through 1-inch gaps; advantage vs grapples)",
+      "Darkvision 60 ft.",
+      "Hold Breath (up to 1 hour)",
+      "Natural Resilience (resistance to acid and poison)",
+      "Shape Self (extend a 10-ft. pseudopod as a bonus action)"
+    ],
+    "subraces": []
+  },
+  {
+    "id": "race_thri_kreen",
+    "name": "Thri-kreen",
+    "category": "Planar Peoples",
+    "source": "AAG (Spelljammer)",
+    "size": "Small or Medium",
+    "speed": "30 ft.",
+    "bonuses": "+2 / +1 to any (or +1 to three)",
+    "languages": "Common (understood), thri-kreen telepathy",
+    "age": "Live around 30 years",
+    "alignment": "Most often neutral",
+    "appearance": "Humanoid mantises armored in chitin with four arms and compound eyes.",
+    "names": "Click-trak, Sik, Tar-kan, Hrit, Chek-cha",
+    "summary": "Four-armed hunters endowed with telepathy, chameleon camouflage, and chitin armor.",
+    "description": "Thri-kreen think fast and practically. Shaped by mandibles, they speak largely through clicks and innate telepathy to coordinate pack hunts.",
+    "lore": "Nomads of deserts and wild worlds, they trust only those who prove their worth in the hunt.",
+    "traits": [
+      "Chameleon Carapace (AC = 13 + Dex mod; action for advantage on Stealth)",
+      "Darkvision 60 ft.",
+      "Secondary Arms (manipulate light weapons, shields, and objects)",
+      "Sleepless (do not need sleep; 4 hours of light activity per long rest)",
+      "Thri-kreen Telepathy (120-ft. range)"
+    ],
+    "subraces": []
+  },
+  {
+    "id": "race_kender",
+    "name": "Kender",
+    "category": "Peoples of Krynn",
+    "source": "DSotDQ (Dragonlance)",
+    "size": "Small",
+    "speed": "30 ft.",
+    "bonuses": "+2 / +1 to any (or +1 to three)",
+    "languages": "Common and one other of your choice",
+    "age": "Live about 100 years",
+    "alignment": "Lean toward chaotic good",
+    "appearance": "Diminutive, buoyant humanoids with pointed ears, bright topknots, and irrepressible smiles.",
+    "names": "Brick, Dolly, Zim, Pim, Tasslehoff, Flip",
+    "summary": "Fearless, insatiably curious wanderers sporting uncanny pouches and sharp Taunts.",
+    "description": "Kender know nothing of fear as others feel it, nor do they grasp the strict concept of 'someone else's belongings.' Their pouches always hold just the right trinket.",
+    "lore": "Native to Krynn, kender consider boredom the greatest misfortune and itch to peek around every bend.",
+    "traits": [
+      "Fearless (advantage against fear; automatic success once per long rest)",
+      "Kender Ace (proficiency in Insight, Investigation, Sleight of Hand, Stealth, or Survival)",
+      "Taunt (bonus action within 60 ft. imposes disadvantage on enemy attacks against others)",
+      "Mystery Item (pull a random useful object from your pouch)"
+    ],
+    "subraces": []
+  },
+  {
+    "id": "race_khoravar",
+    "name": "Khoravar / Dragonmarked (Variant)",
+    "category": "Peoples of Eberron",
+    "source": "E:RLW",
+    "size": "Medium",
+    "speed": "30 ft.",
+    "bonuses": "Depends on dragonmark",
+    "languages": "Common and one other",
+    "age": "Live about 180 years",
+    "alignment": "Any",
+    "appearance": "Scions of the great dragonmarked houses of Eberron bearing luminous mystic sigils—Dragonmarks—upon their skin.",
+    "names": "Depend on house (Cannith, Lyrandar, Orien, Phiarlan)",
+    "summary": "Heirs to arcane Houses gifted with specialized crafting and spellcasting marks.",
+    "description": "Dragonmarks elevate ordinary lineages into formidable artisans, spies, mariners, and healers shaping an entire continent's politics.",
+    "lore": "Twelve Dragonmarked Houses hold monopolies over airships, lightning rails, sending networks, and healing.",
+    "traits": [
+      "Mark's Intuition (+1d4 to associated skills and tools)",
+      "Spells of the Mark (expands your class spell list)",
+      "Unique House Gift (determined by chosen mark)"
+    ],
+    "subraces": [
+      "Mark of Healing (halflings)",
+      "Mark of Shadow (elves)",
+      "Mark of Warding (dwarves)",
+      "Mark of Storm (half-elves)",
+      "Mark of Finding (humans/half-orcs)",
+      "Mark of Making (humans)"
+    ]
+  }
+]
