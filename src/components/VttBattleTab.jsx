@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
   arrayUnion, collection, doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc, addDoc
@@ -9,7 +9,7 @@ import {
   Users, UserPlus, EyeOff, Move, Ruler, Pencil, Circle, Triangle, Minus,
   Square, Grid, ZoomOut, ZoomIn, RotateCcw, SkipForward, MessageSquare, Settings, Crosshair,
   SlidersHorizontal, Hand, Send, Plus, Undo2, Eraser,
-  Shield, FlaskConical, ArrowDownToLine, Sparkles, Ghost, CircleDot, Copy
+  Shield, FlaskConical, ArrowDownToLine, Sparkles, Ghost, CircleDot, Copy, CloudFog, BrickWall
 } from 'lucide-react';
 import { db, appId } from '../firebase.js';
 import { useI18n } from '../i18n/useI18n.js';
@@ -55,6 +55,17 @@ import {
 import { SUMMON_VFX_THEMES, getSummonVfxMeta } from '../constants/summonVfx.js';
 import { SummonSigilIcon } from './FantasyIcons.jsx';
 import { getBestiaryArtwork, getBestiaryCardImage } from '../constants/bestiaryArt.js';
+import FogOfWarLayer from './vtt/FogOfWarLayer.jsx';
+import WallsControlPanel from './vtt/WallsControlPanel.jsx';
+import {
+  FOG_MAX_SHAPES,
+  FOG_MAX_WALLS,
+  normalizeFogState,
+  roundNorm,
+  findNearestWall,
+  getBlockingWallSegments,
+  isTokenHiddenByFog
+} from '../utils/fogOfWar.js';
 
 function resolveEnemyTokenVisual(tok) {
   const artMeta = tok?.monsterId ? getBestiaryArtwork(tok.monsterId) : null;
@@ -324,8 +335,45 @@ export default function VttBattleTab({
     }
   });
   const [snapToGrid, setSnapToGrid] = useState(true);
+  const [fogMode, setFogMode] = useState('reveal');
+  const [fogShapeTool, setFogShapeTool] = useState('rect');
+  const [fogBrushRadius, setFogBrushRadius] = useState(0.06);
+  const [fogDraftShape, setFogDraftShape] = useState(null);
+  const [fogCursorNorm, setFogCursorNorm] = useState(null);
+  const fogRectOriginRef = useRef(null);
+  const [wallsPanelOpen, setWallsPanelOpen] = useState(false);
+  const [wallTool, setWallTool] = useState('wall');
+  const [snapWallsToGrid, setSnapWallsToGrid] = useState(true);
+  const [showWallsOverlay, setShowWallsOverlay] = useState(true);
+  const [wallAnchorNorm, setWallAnchorNorm] = useState(null);
+  const [wallCursorNorm, setWallCursorNorm] = useState(null);
+  const [hoveredWallId, setHoveredWallId] = useState(null);
   const { t, language } = useI18n();
   const tr = t;
+  if (!isDmModeActive && (tool === 'fog' || wallsPanelOpen)) {
+    if (tool === 'fog') setTool('move');
+    if (wallsPanelOpen) setWallsPanelOpen(false);
+    setFogCursorNorm(null);
+    setFogDraftShape(null);
+    setWallAnchorNorm(null);
+    setWallCursorNorm(null);
+    setHoveredWallId(null);
+  }
+  useEffect(() => {
+    if (!isDmModeActive) {
+      fogRectOriginRef.current = null;
+    }
+  }, [isDmModeActive]);
+  useEffect(() => {
+    if (!wallsPanelOpen || !wallAnchorNorm) return undefined;
+    const onKeyDown = (ev) => {
+      if (ev.key === 'Escape') {
+        setWallAnchorNorm(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [wallsPanelOpen, wallAnchorNorm]);
   const [joinCodeOpen, setJoinCodeOpen] = useState(false);
   const [createTableModalOpen, setCreateTableModalOpen] = useState(false);
   const [newTableName, setNewTableName] = useState('');
@@ -395,13 +443,17 @@ export default function VttBattleTab({
       : remoteWeatherConfig;
   const isAnyWeatherActive = hasAnyWeatherEnabled(activeWeatherConfig);
 
-  const mapScopedTokens = tokens.filter((t) => {
-    if (t.type === 'player') {
-      return !isDmPreviewingMap;
-    }
-    const tokenMapId = t.mapId || playersMapId || '';
-    return tokenMapId === (viewedMapId || '');
-  });
+  const mapScopedTokens = useMemo(
+    () =>
+      tokens.filter((t) => {
+        if (t.type === 'player') {
+          return !isDmPreviewingMap || (Boolean(actorUid) && t.ownerId === actorUid);
+        }
+        const tokenMapId = t.mapId || playersMapId || '';
+        return tokenMapId === (viewedMapId || '');
+      }),
+    [tokens, isDmPreviewingMap, actorUid, playersMapId, viewedMapId]
+  );
 
   const weatherAudioRef = useRef({
     ctx: null,
@@ -2016,37 +2068,43 @@ export default function VttBattleTab({
       });
     }
 
-    await setDoc(
-      tokenRef,
-      {
-        ownerId: actorUid,
-        type: 'player',
-        name: targetChar.name,
-        avatar: targetChar.avatar || '',
-        color: targetChar.tokenColor || '#38bdf8',
-        tokenFrame: targetChar.tokenFrame || 'default',
-        tokenFrameScale: targetChar.tokenFrameScale ?? 1,
-        tokenCustomFrame: targetChar.tokenCustomFrame || '',
-        tokenImageScale: targetChar.tokenImageScale ?? 1,
-        tokenImageX: targetChar.tokenImageX ?? 0,
-        tokenImageY: targetChar.tokenImageY ?? 0,
-        tokenImageFit: targetChar.tokenImageFit || 'contain',
-        tokenShowName: targetChar.tokenShowName ?? true,
-        tokenShowHp: targetChar.tokenShowHp ?? true,
-        isSpecial: Boolean(targetChar.isSpecial),
-        size: 1,
-        hpCurrent: targetChar.hpCurrent ?? 10,
-        hpMax: targetChar.hpMax ?? 10,
-        ac: targetChar.ac ?? 10,
-        speed: Number(targetChar.speed) || 30,
-        initBonus: dexMod + (Number(targetChar.initiativeBonus) || 0),
-        initiative: existing.exists() ? existing.data().initiative : autoInit,
-        x: spawnPos.x,
-        y: spawnPos.y
-      },
-      { merge: true }
-    );
-    showToast(t('vtt.tokenAddedToMap', 'Токен «{name}» добавлен на карту!').replace('{name}', targetChar.name));
+    try {
+      await setDoc(
+        tokenRef,
+        {
+          ownerId: actorUid,
+          type: 'player',
+          name: targetChar.name,
+          avatar: targetChar.avatar || '',
+          color: targetChar.tokenColor || '#38bdf8',
+          tokenFrame: targetChar.tokenFrame || 'default',
+          tokenFrameScale: targetChar.tokenFrameScale ?? 1,
+          tokenCustomFrame: targetChar.tokenCustomFrame || '',
+          tokenImageScale: targetChar.tokenImageScale ?? 1,
+          tokenImageX: targetChar.tokenImageX ?? 0,
+          tokenImageY: targetChar.tokenImageY ?? 0,
+          tokenImageFit: targetChar.tokenImageFit || 'contain',
+          tokenShowName: targetChar.tokenShowName ?? true,
+          tokenShowHp: targetChar.tokenShowHp ?? true,
+          isSpecial: Boolean(targetChar.isSpecial),
+          size: 1,
+          hpCurrent: targetChar.hpCurrent ?? 10,
+          hpMax: targetChar.hpMax ?? 10,
+          ac: targetChar.ac ?? 10,
+          speed: Number(targetChar.speed) || 30,
+          initBonus: dexMod + (Number(targetChar.initiativeBonus) || 0),
+          initiative: existing.exists() ? existing.data().initiative : autoInit,
+          x: spawnPos.x,
+          y: spawnPos.y
+        },
+        { merge: true }
+      );
+      focusTokenOnMap({ id: tokenId, x: spawnPos.x, y: spawnPos.y, size: 1 });
+      showToast(t('vtt.tokenAddedToMap', 'Токен «{name}» добавлен на карту!').replace('{name}', targetChar.name));
+    } catch (err) {
+      console.error('Ошибка добавления токена персонажа:', err);
+      showToast(t('vtt.saveError', 'Не удалось сохранить изменения'));
+    }
   };
 
   const removeLobbyMember = async (memberUid) => {
@@ -2628,6 +2686,162 @@ export default function VttBattleTab({
     if (!user || !roomCode) return;
     const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'vtt_rooms', roomCode);
     await updateDoc(roomRef, { drawings: nextDrawings });
+  };
+
+  const fogMapKey = (viewedMapId || 'default').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const activeFogState = normalizeFogState(roomData?.fogByMap?.[fogMapKey]);
+  const getFogMapDims = () => ({
+    width: displayedMapImage ? mapImageBounds?.width || 1400 : 1400,
+    height: displayedMapImage ? mapImageBounds?.height || 1000 : 1000
+  });
+  const worldToFogNorm = (worldPt) => {
+    const dims = getFogMapDims();
+    return {
+      x: Math.max(0, Math.min(1, worldPt.x / Math.max(1, dims.width))),
+      y: Math.max(0, Math.min(1, worldPt.y / Math.max(1, dims.height)))
+    };
+  };
+  const snapWallWorldToNorm = (rawWorld) => {
+    const targetWorld = snapWallsToGrid ? snapToGridCorner(rawWorld) : rawWorld;
+    const norm = worldToFogNorm(targetWorld);
+    return { x: roundNorm(norm.x), y: roundNorm(norm.y) };
+  };
+  const fogMapDims = getFogMapDims();
+  const fogBlockingSegments = activeFogState.dynamicVision
+    ? getBlockingWallSegments(activeFogState.walls, fogMapDims.width, fogMapDims.height)
+    : [];
+  const fogVisionOrigins = activeFogState.dynamicVision
+    ? mapScopedTokens
+        .filter((tok) => tok?.type === 'player')
+        .map((tok) => {
+          const p = localTokenPos[tok.id] || { x: tok.x || 0, y: tok.y || 0 };
+          const tokenPx = activeGridSize * (Number(tok.size) || 1);
+          return {
+            x: (Number(p.x) || 0) + tokenPx / 2,
+            y: (Number(p.y) || 0) + tokenPx / 2
+          };
+        })
+    : [];
+  const shouldHideTokenByFog = (tok, pos) => {
+    if (isDmModeActive || !activeFogState.enabled) return false;
+    if (isOwnedByActor(tok?.ownerId)) return false;
+    return isTokenHiddenByFog(
+      tok,
+      pos,
+      activeGridSize,
+      activeFogState,
+      fogMapDims.width,
+      fogMapDims.height,
+      activeFogState.dynamicVision ? fogVisionOrigins : null,
+      activeFogState.dynamicVision ? fogBlockingSegments : null
+    );
+  };
+  const saveFogState = async (nextFog) => {
+    if (!isDmModeActive || !user || !roomCode) return;
+    const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'vtt_rooms', roomCode);
+    const cleaned = normalizeFogState(nextFog);
+    try {
+      await updateDoc(roomRef, { [`fogByMap.${fogMapKey}`]: cleaned });
+    } catch (err) {
+      console.error('Ошибка сохранения тумана войны:', err);
+      showToast(t('vtt.saveError', 'Не удалось сохранить изменения'));
+    }
+  };
+  const handleToggleFog = async () => {
+    if (!isDmModeActive) return;
+    const nextEnabled = !activeFogState.enabled;
+    const hasExisting = Boolean(roomData?.fogByMap?.[fogMapKey]);
+    await saveFogState({
+      ...activeFogState,
+      enabled: nextEnabled,
+      baseHidden: hasExisting ? activeFogState.baseHidden : true,
+      shapes: hasExisting ? activeFogState.shapes : []
+    });
+  };
+  const handleFogCoverAll = async () => {
+    if (!isDmModeActive) return;
+    await saveFogState({
+      ...activeFogState,
+      enabled: true,
+      baseHidden: true,
+      shapes: []
+    });
+    showToast(t('vtt.fogCoveredToast', 'Карта полностью скрыта туманом войны'));
+  };
+  const handleFogRevealAll = async () => {
+    if (!isDmModeActive) return;
+    await saveFogState({
+      ...activeFogState,
+      enabled: false,
+      baseHidden: false,
+      shapes: []
+    });
+    showToast(t('vtt.fogRevealedToast', 'Туман войны полностью снят'));
+  };
+  const handleFogUndo = async () => {
+    if (!isDmModeActive || activeFogState.shapes.length === 0) return;
+    await saveFogState({
+      ...activeFogState,
+      shapes: activeFogState.shapes.slice(0, -1)
+    });
+  };
+  const handleFogOpacityChange = async (value) => {
+    if (!isDmModeActive) return;
+    const clamped = Math.max(0.25, Math.min(0.9, Number(value) || 0.62));
+    await saveFogState({
+      ...activeFogState,
+      opacityDm: clamped
+    });
+  };
+  const handleToggleDynamicVision = async () => {
+    if (!isDmModeActive) return;
+    const nextDyn = !activeFogState.dynamicVision;
+    await saveFogState({
+      ...activeFogState,
+      enabled: nextDyn ? true : activeFogState.enabled,
+      dynamicVision: nextDyn
+    });
+    showToast(
+      nextDyn
+        ? t('vtt.dynamicVisionOnToast', 'Динамический обзор от токенов игроков включён')
+        : t('vtt.dynamicVisionOffToast', 'Динамический обзор выключен')
+    );
+  };
+  const handleChangeVisionRange = async (cells) => {
+    if (!isDmModeActive) return;
+    const clamped = Math.max(2, Math.min(40, Math.round(Number(cells) || 12)));
+    await saveFogState({
+      ...activeFogState,
+      visionRangeCells: clamped
+    });
+  };
+  const handleToggleDoorById = async (doorId) => {
+    if (!isDmModeActive || !doorId) return;
+    const nextWalls = activeFogState.walls.map((w) =>
+      w.id === doorId && w.type === 'door' ? { ...w, open: !w.open } : w
+    );
+    await saveFogState({
+      ...activeFogState,
+      walls: nextWalls
+    });
+  };
+  const handleUndoWall = async () => {
+    if (!isDmModeActive || activeFogState.walls.length === 0) return;
+    setWallAnchorNorm(null);
+    await saveFogState({
+      ...activeFogState,
+      walls: activeFogState.walls.slice(0, -1)
+    });
+  };
+  const handleClearWalls = async () => {
+    if (!isDmModeActive || activeFogState.walls.length === 0) return;
+    setWallAnchorNorm(null);
+    setHoveredWallId(null);
+    await saveFogState({
+      ...activeFogState,
+      walls: []
+    });
+    showToast(t('vtt.wallsClearedToast', 'Все стены и двери на карте удалены'));
   };
 
   const handleClearMyDrawings = async () => {
@@ -3377,17 +3591,114 @@ export default function VttBattleTab({
 
   const handlePointerDownCanvas = (e) => {
     if (e.touches && e.touches.length >= 2) return;
+    const isRightClick = e.button === 2 && e.type !== 'touchstart';
+    if (isRightClick && isDmModeActive && wallsPanelOpen && wallAnchorNorm) {
+      e.preventDefault();
+      setWallAnchorNorm(null);
+      return;
+    }
     if (e.button !== 0 && e.type !== 'touchstart') return;
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
     const rawWorld = screenToWorld(clientX, clientY);
     const worldPos = { x: Math.round(rawWorld.x), y: Math.round(rawWorld.y) };
 
+    if (isDmModeActive && wallsPanelOpen && wallTool !== 'pan') {
+      if (wallTool === 'toggle_door') {
+        const hitDoor = findNearestWall(
+          activeFogState.walls,
+          rawWorld.x,
+          rawWorld.y,
+          fogMapDims.width,
+          fogMapDims.height,
+          18 / Math.max(0.35, zoom),
+          'door'
+        );
+        if (hitDoor) {
+          handleToggleDoorById(hitDoor.id);
+        }
+        return;
+      }
+      if (wallTool === 'erase') {
+        const hit = findNearestWall(
+          activeFogState.walls,
+          rawWorld.x,
+          rawWorld.y,
+          fogMapDims.width,
+          fogMapDims.height,
+          14 / Math.max(0.35, zoom)
+        );
+        if (hit) {
+          setHoveredWallId(null);
+          saveFogState({
+            ...activeFogState,
+            walls: activeFogState.walls.filter((w) => w.id !== hit.id)
+          });
+        }
+        return;
+      }
+      const ptNorm = snapWallWorldToNorm(rawWorld);
+      if (!wallAnchorNorm) {
+        setWallAnchorNorm(ptNorm);
+        setWallCursorNorm(ptNorm);
+      } else {
+        const dist = Math.hypot(ptNorm.x - wallAnchorNorm.x, ptNorm.y - wallAnchorNorm.y);
+        if (dist >= 0.002) {
+          const newWall = {
+            id: createUniqueId('wall'),
+            x1: wallAnchorNorm.x,
+            y1: wallAnchorNorm.y,
+            x2: ptNorm.x,
+            y2: ptNorm.y,
+            type: wallTool === 'door' || wallTool === 'window' ? wallTool : 'wall',
+            open: false
+          };
+          saveFogState({
+            ...activeFogState,
+            walls: [...activeFogState.walls, newWall].slice(-FOG_MAX_WALLS)
+          });
+          if (wallTool === 'wall') {
+            setWallAnchorNorm(ptNorm);
+          } else {
+            setWallAnchorNorm(null);
+          }
+        } else {
+          setWallAnchorNorm(null);
+        }
+      }
+      return;
+    }
+
     if (tool === 'move' && selectedDrawingId) {
       setSelectedDrawingId(null);
     }
     if (selectedMapTokenId) {
       setSelectedMapTokenId(null);
+    }
+
+    if (tool === 'fog' && isDmModeActive) {
+      const norm = worldToFogNorm(rawWorld);
+      if (fogShapeTool === 'rect') {
+        fogRectOriginRef.current = norm;
+        setFogDraftShape({
+          id: createUniqueId('fog'),
+          kind: 'rect',
+          mode: fogMode,
+          x: roundNorm(norm.x),
+          y: roundNorm(norm.y),
+          w: 0,
+          h: 0
+        });
+      } else {
+        setFogDraftShape({
+          id: createUniqueId('fog'),
+          kind: 'brush',
+          mode: fogMode,
+          r: roundNorm(fogBrushRadius),
+          points: [{ x: roundNorm(norm.x), y: roundNorm(norm.y) }]
+        });
+      }
+      return;
     }
 
     if (tool === 'wisp') {
@@ -3438,6 +3749,10 @@ export default function VttBattleTab({
 
   const handlePointerDownToken = (e, token) => {
     if (e.touches && e.touches.length >= 2) return;
+    if ((tool === 'fog' || (wallsPanelOpen && wallTool !== 'pan')) && isDmModeActive) {
+      handlePointerDownCanvas(e);
+      return;
+    }
     e.stopPropagation();
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
@@ -3549,6 +3864,77 @@ export default function VttBattleTab({
     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
     const rawWorld = screenToWorld(clientX, clientY);
     const worldPos = { x: Math.round(rawWorld.x), y: Math.round(rawWorld.y) };
+
+    if (isDmModeActive && wallsPanelOpen && wallTool !== 'pan') {
+      const overUi = Boolean(e.target?.closest?.('[data-vtt-ui]'));
+      if (overUi) {
+        if (wallCursorNorm) setWallCursorNorm(null);
+        if (hoveredWallId) setHoveredWallId(null);
+      } else if (wallTool === 'erase' || wallTool === 'toggle_door') {
+        if (wallCursorNorm) setWallCursorNorm(null);
+        const hit = findNearestWall(
+          activeFogState.walls,
+          rawWorld.x,
+          rawWorld.y,
+          fogMapDims.width,
+          fogMapDims.height,
+          (wallTool === 'toggle_door' ? 18 : 14) / Math.max(0.35, zoom),
+          wallTool === 'toggle_door' ? 'door' : null
+        );
+        const nextId = hit ? hit.id : null;
+        if (nextId !== hoveredWallId) setHoveredWallId(nextId);
+      } else {
+        if (hoveredWallId) setHoveredWallId(null);
+        if (!e.touches) {
+          setWallCursorNorm(snapWallWorldToNorm(rawWorld));
+        }
+      }
+      return;
+    }
+
+    if (tool === 'fog' && isDmModeActive) {
+      const overUi = Boolean(e.target?.closest?.('[data-vtt-ui]'));
+      if (overUi && !fogDraftShape) {
+        if (fogCursorNorm) setFogCursorNorm(null);
+      } else {
+        const norm = worldToFogNorm(rawWorld);
+        if (fogShapeTool === 'brush' && !e.touches) {
+          setFogCursorNorm(norm);
+        } else if (fogCursorNorm) {
+          setFogCursorNorm(null);
+        }
+        if (fogDraftShape) {
+          if (fogDraftShape.kind === 'rect' && fogRectOriginRef.current) {
+            const origin = fogRectOriginRef.current;
+            const x = Math.min(origin.x, norm.x);
+            const y = Math.min(origin.y, norm.y);
+            const w = Math.abs(norm.x - origin.x);
+            const h = Math.abs(norm.y - origin.y);
+            setFogDraftShape({
+              ...fogDraftShape,
+              x: roundNorm(x),
+              y: roundNorm(y),
+              w: roundNorm(w),
+              h: roundNorm(h)
+            });
+          } else if (fogDraftShape.kind === 'brush') {
+            setFogDraftShape((prev) => {
+              if (!prev || prev.kind !== 'brush') return prev;
+              const lastPt = prev.points[prev.points.length - 1];
+              const lastX = lastPt ? (Array.isArray(lastPt) ? Number(lastPt[0]) : Number(lastPt.x)) : 0;
+              const lastY = lastPt ? (Array.isArray(lastPt) ? Number(lastPt[1]) : Number(lastPt.y)) : 0;
+              const dist = lastPt ? Math.hypot(norm.x - lastX, norm.y - lastY) : 1;
+              if (dist < Math.max(0.008, fogBrushRadius * 0.25)) return prev;
+              return {
+                ...prev,
+                points: [...prev.points, { x: roundNorm(norm.x), y: roundNorm(norm.y) }]
+              };
+            });
+          }
+          return;
+        }
+      }
+    }
 
     if (tool === 'wisp' && !e.touches && viewportRef.current) {
       const overUi = Boolean(e.target?.closest?.('[data-vtt-ui]'));
@@ -3815,6 +4201,35 @@ export default function VttBattleTab({
           return copy;
         });
       }
+    }
+    if (fogDraftShape && isDmModeActive) {
+      const finishedFog = fogDraftShape;
+      fogRectOriginRef.current = null;
+      setFogDraftShape(null);
+      const validRect =
+        finishedFog.kind === 'rect' && (finishedFog.w >= 0.005 || finishedFog.h >= 0.005);
+      const validBrush =
+        finishedFog.kind === 'brush' &&
+        Array.isArray(finishedFog.points) &&
+        finishedFog.points.length > 0;
+      if (validRect || validBrush) {
+        let compactShape = finishedFog;
+        if (finishedFog.kind === 'brush' && finishedFog.points.length > 90) {
+          compactShape = {
+            ...finishedFog,
+            points: finishedFog.points.filter(
+              (_, i) => i % 2 === 0 || i === finishedFog.points.length - 1
+            )
+          };
+        }
+        const nextShapes = [...activeFogState.shapes, compactShape].slice(-FOG_MAX_SHAPES);
+        await saveFogState({
+          ...activeFogState,
+          enabled: true,
+          shapes: nextShapes
+        });
+      }
+      return;
     }
     if (activeDrawing) {
       const finished = activeDrawing;
@@ -5135,8 +5550,16 @@ export default function VttBattleTab({
             onMouseDown={handlePointerDownCanvas}
             onMouseMove={handlePointerMove}
             onMouseUp={handlePointerUp}
+            onContextMenu={(e) => {
+              if (isDmModeActive && wallsPanelOpen && wallAnchorNorm) {
+                e.preventDefault();
+                setWallAnchorNorm(null);
+              }
+            }}
             onMouseLeave={() => {
               setWispCursorPos(null);
+              setWallCursorNorm(null);
+              setHoveredWallId(null);
               handlePointerUp();
             }}
             onTouchStart={handlePointerDownCanvas}
@@ -5239,6 +5662,27 @@ export default function VttBattleTab({
                 )}
               </svg>
 
+              <FogOfWarLayer
+                fog={activeFogState}
+                mapWidth={gridAreaWidth}
+                mapHeight={gridAreaHeight}
+                gridSize={activeGridSize}
+                isDm={isDmModeActive}
+                draftShape={fogDraftShape}
+                cursorNorm={fogShapeTool === 'brush' ? fogCursorNorm : null}
+                isFogToolActive={isDmModeActive && tool === 'fog' && !(wallsPanelOpen && wallTool !== 'pan')}
+                fogBrushRadius={fogBrushRadius}
+                fogMode={fogMode}
+                visionOrigins={fogVisionOrigins}
+                showWalls={showWallsOverlay}
+                isWallToolActive={isDmModeActive && wallsPanelOpen}
+                wallTool={wallTool}
+                wallAnchorNorm={wallAnchorNorm}
+                wallCursorNorm={wallCursorNorm}
+                hoveredWallId={hoveredWallId}
+                onToggleDoor={isDmModeActive ? handleToggleDoorById : null}
+              />
+
               {/* Слой аур D&D 5e — следуют за токенами в реальном времени */}
               {mapScopedTokens.map((t) => {
                 const auraList = Array.isArray(t.auras) ? t.auras : [];
@@ -5253,6 +5697,9 @@ export default function VttBattleTab({
                   return null;
                 }
                 const pos = localTokenPos[t.id] || { x: t.x || 100, y: t.y || 100 };
+                if (shouldHideTokenByFog(t, pos)) {
+                  return null;
+                }
                 const tokenPx = gs * (t.size || 1);
                 const isBeingDragged = draggingTokenId === t.id && Boolean(dragOriginPos);
                 const sortedAuras = [...auraList].sort(
@@ -5337,6 +5784,9 @@ export default function VttBattleTab({
                   return null;
                 }
                 if (isViewerBlinded && !isOwnedByActor(t.ownerId)) {
+                  return null;
+                }
+                if (shouldHideTokenByFog(t, pos)) {
                   return null;
                 }
 
@@ -5544,6 +5994,9 @@ export default function VttBattleTab({
                   return null;
                 }
                 if (isViewerBlinded && !isOwnedByActor(t.ownerId)) {
+                  return null;
+                }
+                if (shouldHideTokenByFog(t, pos)) {
                   return null;
                 }
 
@@ -6040,8 +6493,9 @@ export default function VttBattleTab({
               data-vtt-ui="true"
               onMouseDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
-              className="absolute top-2 sm:top-3 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-16px)] sm:max-w-[calc(100%-24px)] flex flex-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible items-center justify-start sm:justify-center gap-1.5 bg-transparent border-none rounded-2xl shadow-2xl"
+              className="absolute top-2 sm:top-3 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-16px)] sm:max-w-[calc(100%-24px)] flex flex-col items-center gap-2 pointer-events-none"
             >
+              <div className="pointer-events-auto max-w-full flex flex-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible items-center justify-start sm:justify-center gap-1.5 bg-transparent border-none rounded-2xl shadow-2xl">
               <div className="flex items-center bg-slate-950/90 border border-slate-800 rounded-xl p-1 gap-0.5 shrink-0">
                 {[
                   { id: 'move', label: t('vtt.toolMove', 'Токены'), icon: Move, title: t('vtt.toolMoveTitle', 'Перемещение токенов и карты') },
@@ -6051,18 +6505,27 @@ export default function VttBattleTab({
                   { id: 'circle', label: t('vtt.toolCircle', 'Сфера'), icon: Circle, title: t('vtt.toolCircleTitle', 'AoE Сфера') },
                   { id: 'cone', label: t('vtt.toolCone', 'Конус'), icon: Triangle, title: t('vtt.toolConeTitle', 'AoE Конус') },
                   { id: 'line', label: t('vtt.toolLine', 'Линия'), icon: Minus, title: t('vtt.toolLineTitle', 'AoE Линия') },
-                  { id: 'square', label: t('vtt.toolSquare', 'Куб'), icon: Square, title: t('vtt.toolSquareTitle', 'AoE Куб') }
+                  { id: 'square', label: t('vtt.toolSquare', 'Куб'), icon: Square, title: t('vtt.toolSquareTitle', 'AoE Куб') },
+                  ...(isDmModeActive
+                    ? [{ id: 'fog', label: t('vtt.toolFog', 'Туман'), icon: CloudFog, title: t('vtt.toolFogTitle', 'Туман войны: открывать и скрывать области карты для игроков') }]
+                    : [])
                 ].map((item) => {
                   const IconComp = item.icon;
+                  const showFogActiveDot = item.id === 'fog' && activeFogState.enabled;
                   return (
                     <button
                       key={item.id}
                       onClick={() => {
                         setTool(item.id);
                         if (item.id !== 'wisp') setWispCursorPos(null);
+                        if (item.id !== 'fog') {
+                          setFogCursorNorm(null);
+                          setFogDraftShape(null);
+                          fogRectOriginRef.current = null;
+                        }
                       }}
                       title={item.title || item.label}
-                      className={`min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 px-2 py-1 rounded-lg text-[11px] font-semibold border flex items-center justify-center gap-1 transition-colors shrink-0 ${
+                      className={`relative min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 px-2 py-1 rounded-lg text-[11px] font-semibold border flex items-center justify-center gap-1 transition-colors shrink-0 ${
                         tool === item.id
                           ? 'bg-amber-500/20 border-amber-400 text-amber-300'
                           : 'border-transparent text-slate-400 hover:text-white'
@@ -6070,6 +6533,9 @@ export default function VttBattleTab({
                     >
                       <IconComp className="w-3.5 h-3.5" />
                       <span className="hidden xl:inline">{item.label}</span>
+                      {showFogActiveDot && (
+                        <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_6px_rgba(56,189,248,0.9)]" />
+                      )}
                     </button>
                   );
                 })}
@@ -6244,6 +6710,239 @@ export default function VttBattleTab({
                     </span>
                   </div>
                 </>
+              )}
+              </div>
+
+              {isDmModeActive && tool === 'fog' && (
+                <div className="ud-vtt-fog-bar relative pointer-events-auto max-w-[calc(100vw-24px)] flex flex-nowrap items-center gap-1.5 px-3 py-2 bg-slate-950/92 backdrop-blur-2xl border border-amber-400/35 rounded-xl shadow-[0_16px_40px_rgba(0,0,0,0.82),inset_0_0_0_2px_rgba(15,23,42,0.85),inset_0_0_0_3px_rgba(245,158,11,0.2)] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden text-slate-100">
+                  {/* Иконка + Вкл/Выкл как в левых панелях */}
+                  <button
+                    type="button"
+                    onClick={handleToggleFog}
+                    title={
+                      activeFogState.enabled
+                        ? t('vtt.fogEnabled', 'Туман вкл.')
+                        : t('vtt.fogDisabled', 'Туман выкл.')
+                    }
+                    className={`h-6 pl-0.5 pr-1.5 bg-transparent border-0 text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+                      activeFogState.enabled
+                        ? 'text-emerald-400 hover:text-emerald-300'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <CloudFog className="w-3.5 h-3.5 text-amber-400 drop-shadow-[0_0_6px_rgba(251,191,36,0.45)] shrink-0" />
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full transition-colors shrink-0 ${
+                        activeFogState.enabled
+                          ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]'
+                          : 'bg-slate-600'
+                      }`}
+                    />
+                    <span className="whitespace-nowrap">
+                      {activeFogState.enabled ? t('weather.on') : t('weather.off')}
+                    </span>
+                  </button>
+
+                  <div className="w-px h-4 bg-amber-200/15 shrink-0" />
+
+                  {/* Открыть / Скрыть */}
+                  <div className="flex items-center bg-slate-900/65 rounded-lg p-0.5 gap-0.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setFogMode('reveal')}
+                      className={`h-6 px-2 rounded-md text-[10.5px] font-semibold border flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                        fogMode === 'reveal'
+                          ? 'bg-sky-500/20 border-sky-400/65 text-sky-200'
+                          : 'border-transparent text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      <Eye className="w-3 h-3 shrink-0" />
+                      <span>{t('vtt.fogReveal', 'Открыть')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFogMode('hide')}
+                      className={`h-6 px-2 rounded-md text-[10.5px] font-semibold border flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                        fogMode === 'hide'
+                          ? 'bg-rose-500/20 border-rose-400/65 text-rose-200'
+                          : 'border-transparent text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      <EyeOff className="w-3 h-3 shrink-0" />
+                      <span>{t('vtt.fogHide', 'Скрыть')}</span>
+                    </button>
+                  </div>
+
+                  {/* Область / Кисть */}
+                  <div className="flex items-center bg-slate-900/65 rounded-lg p-0.5 gap-0.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setFogShapeTool('rect')}
+                      className={`h-6 px-2 rounded-md text-[10.5px] font-semibold border flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                        fogShapeTool === 'rect'
+                          ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
+                          : 'border-transparent text-slate-400 hover:text-amber-200'
+                      }`}
+                    >
+                      <Square className="w-3 h-3 shrink-0" />
+                      <span>{t('vtt.fogRect', 'Область')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFogShapeTool('brush')}
+                      className={`h-6 px-2 rounded-md text-[10.5px] font-semibold border flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                        fogShapeTool === 'brush'
+                          ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
+                          : 'border-transparent text-slate-400 hover:text-amber-200'
+                      }`}
+                    >
+                      <Circle className="w-3 h-3 shrink-0" />
+                      <span>{t('vtt.fogBrush', 'Кисть')}</span>
+                    </button>
+                  </div>
+
+                  <div className="w-px h-4 bg-amber-200/15 shrink-0" />
+
+                  {/* Компактные слайдеры */}
+                  {fogShapeTool === 'brush' && (
+                    <label
+                      title={t('vtt.fogBrushSize', 'Размер кисти')}
+                      className="h-7 flex items-center gap-1.5 bg-slate-900/65 rounded-lg px-2 shrink-0"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`rounded-full border shrink-0 transition-all ${
+                          fogMode === 'reveal'
+                            ? 'bg-sky-400/25 border-sky-300/80'
+                            : 'bg-rose-400/25 border-rose-300/80'
+                        }`}
+                        style={{
+                          width: `${Math.max(7, Math.min(14, Math.round(fogBrushRadius * 85)))}px`,
+                          height: `${Math.max(7, Math.min(14, Math.round(fogBrushRadius * 85)))}px`
+                        }}
+                      />
+                      <input
+                        type="range"
+                        min={0.025}
+                        max={0.18}
+                        step={0.005}
+                        value={fogBrushRadius}
+                        onChange={(e) => setFogBrushRadius(Number(e.target.value))}
+                        className="ud-weather-range w-14 h-1.5 bg-slate-800 rounded-lg appearance-none accent-amber-500 cursor-pointer"
+                      />
+                      <span className="font-mono text-[10px] font-bold text-amber-400 w-7 text-right shrink-0">
+                        {Math.round(fogBrushRadius * 100)}%
+                      </span>
+                    </label>
+                  )}
+
+                  <label
+                    title={t('vtt.fogDmOpacity', 'Тень (Мастер)')}
+                    className="h-7 flex items-center gap-1.5 bg-slate-900/65 rounded-lg px-2 shrink-0"
+                  >
+                    <span className="hidden lg:inline text-[10px] text-slate-400 font-medium whitespace-nowrap">
+                      {t('vtt.fogDmOpacity', 'Тень (Мастер)')}
+                    </span>
+                    <input
+                      type="range"
+                      min={0.25}
+                      max={0.9}
+                      step={0.05}
+                      value={activeFogState.opacityDm}
+                      onChange={(e) => handleFogOpacityChange(e.target.value)}
+                      className="ud-weather-range w-12 h-1.5 bg-slate-800 rounded-lg appearance-none accent-amber-500 cursor-pointer"
+                    />
+                    <span className="font-mono text-[10px] font-bold text-amber-400 w-7 text-right shrink-0">
+                      {Math.round(activeFogState.opacityDm * 100)}%
+                    </span>
+                  </label>
+
+                  <div className="w-px h-4 bg-amber-200/15 shrink-0" />
+
+                  {/* Кнопка открытия боковой панели стен и дверей */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWallsPanelOpen((prev) => {
+                        const next = !prev;
+                        if (!next) {
+                          setWallAnchorNorm(null);
+                          setWallCursorNorm(null);
+                          setHoveredWallId(null);
+                        }
+                        return next;
+                      });
+                    }}
+                    title={t('vtt.wallsTitle', 'Стены и обзор')}
+                    className={`relative h-7 px-2 rounded-lg text-[10.5px] font-semibold border flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      wallsPanelOpen
+                        ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
+                        : 'border-transparent bg-slate-900/65 text-slate-300 hover:text-amber-200 hover:bg-slate-800/80'
+                    }`}
+                  >
+                    <BrickWall className="w-3 h-3 shrink-0" />
+                    <span>{t('vtt.wallsBtn', 'Стены')}</span>
+                    {(activeFogState.dynamicVision || activeFogState.walls.length > 0) && (
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                          activeFogState.dynamicVision ? 'bg-emerald-400' : 'bg-amber-400'
+                        }`}
+                      />
+                    )}
+                  </button>
+
+                  <div className="w-px h-4 bg-amber-200/15 shrink-0" />
+
+                  {/* Быстрые действия + отмена + закрыть */}
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleFogCoverAll}
+                      title={t('vtt.fogCoverAll', 'Закрыть всё')}
+                      className="h-7 px-2 rounded-lg bg-slate-900/65 hover:bg-rose-950/60 text-[10.5px] font-semibold text-slate-300 hover:text-rose-200 flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <EyeOff className="w-3 h-3 shrink-0" />
+                      <span className="hidden xl:inline">{t('vtt.fogCoverAll', 'Закрыть всё')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleFogRevealAll}
+                      title={t('vtt.fogRevealAll', 'Открыть всё')}
+                      className="h-7 px-2 rounded-lg bg-slate-900/65 hover:bg-sky-950/60 text-[10.5px] font-semibold text-slate-300 hover:text-sky-200 flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Eye className="w-3 h-3 shrink-0" />
+                      <span className="hidden xl:inline">{t('vtt.fogRevealAll', 'Открыть всё')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleFogUndo}
+                      disabled={activeFogState.shapes.length === 0}
+                      title={t('vtt.fogUndo', 'Отменить')}
+                      className="h-7 px-2 rounded-lg bg-slate-900/65 hover:bg-slate-800/90 text-slate-300 hover:text-amber-200 disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 transition-colors cursor-pointer shrink-0"
+                    >
+                      <Undo2 className="w-3 h-3" />
+                      {activeFogState.shapes.length > 0 && (
+                        <span className="font-mono text-[10px] font-bold text-amber-400">
+                          {activeFogState.shapes.length}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTool('move');
+                        setFogCursorNorm(null);
+                        setFogDraftShape(null);
+                        fogRectOriginRef.current = null;
+                      }}
+                      title={t('common.close', 'Закрыть')}
+                      aria-label={t('common.close', 'Закрыть')}
+                      className="h-7 w-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-amber-200 hover:bg-slate-800/70 transition-colors cursor-pointer shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
 
@@ -6884,8 +7583,8 @@ export default function VttBattleTab({
                             >
                               <button
                                 type="button"
-                                onClick={() => existingTok && !isDmPreviewingMap && focusTokenOnMap(existingTok)}
-                                disabled={!existingTok || isDmPreviewingMap}
+                                onClick={() => existingTok && focusTokenOnMap(existingTok)}
+                                disabled={!existingTok}
                                 className={`flex items-center gap-2 min-w-0 flex-1 text-left ${
                                   existingTok ? 'cursor-pointer hover:opacity-90' : 'cursor-default'
                                 }`}
@@ -7674,6 +8373,34 @@ export default function VttBattleTab({
                         setWeatherSoundEnabled(true);
                         ensureWeatherAudioContext();
                       }
+                    }}
+                  />
+                )}
+
+                {wallsPanelOpen && (
+                  <WallsControlPanel
+                    fogState={activeFogState}
+                    wallTool={wallTool}
+                    setWallTool={(nextTool) => {
+                      setWallTool(nextTool);
+                      setWallAnchorNorm(null);
+                      setHoveredWallId(null);
+                    }}
+                    snapWallsToGrid={snapWallsToGrid}
+                    setSnapWallsToGrid={setSnapWallsToGrid}
+                    showWallsOverlay={showWallsOverlay}
+                    setShowWallsOverlay={setShowWallsOverlay}
+                    onToggleDynamicVision={handleToggleDynamicVision}
+                    onChangeVisionRange={handleChangeVisionRange}
+                    onUndoWall={handleUndoWall}
+                    onClearWalls={handleClearWalls}
+                    onFinishChain={() => setWallAnchorNorm(null)}
+                    hasActiveChain={Boolean(wallAnchorNorm)}
+                    onClose={() => {
+                      setWallsPanelOpen(false);
+                      setWallAnchorNorm(null);
+                      setWallCursorNorm(null);
+                      setHoveredWallId(null);
                     }}
                   />
                 )}

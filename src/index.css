@@ -3384,7 +3384,8 @@ html[data-ui-theme="fantasy"] .ud-vtt-sound-value {
 }
 
 /* VTT primary left rail — matches .ud-weather-strip forged aesthetic */
-html[data-ui-theme="fantasy"] .ud-vtt-rail {
+html[data-ui-theme="fantasy"] .ud-vtt-rail,
+html[data-ui-theme="fantasy"] .ud-vtt-fog-bar {
   border-radius: 6px !important;
   background-color: #09080b !important;
   background-image:
@@ -3398,6 +3399,9 @@ html[data-ui-theme="fantasy"] .ud-vtt-rail {
     inset 0 0 0 2.5px rgba(18, 15, 17, 0.82),
     inset 0 0 0 3.5px rgba(224, 178, 92, 0.24),
     0 20px 46px rgba(0, 0, 0, 0.84) !important;
+}
+
+html[data-ui-theme="fantasy"] .ud-vtt-rail {
   padding: 0.45rem !important;
   gap: 0.3rem !important;
 }

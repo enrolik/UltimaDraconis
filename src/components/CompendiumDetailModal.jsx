@@ -30,6 +30,7 @@ import { useI18n } from '../i18n/useI18n.js';
 import ClassArtworkBackdrop from './ClassArtworkBackdrop.jsx';
 import { getClassArtwork } from '../constants/classArt.js';
 import { getRaceArtwork } from '../constants/raceArt.js';
+import { getMagicItemArtwork } from '../constants/magicItemArt.js';
 import ClassRichText from './ClassRichText.jsx';
 import { lockBodyScroll } from '../utils/scrollLock.js';
 import {
@@ -321,6 +322,8 @@ export default function CompendiumDetailModal({
     ? getClassArtwork(item.id)
     : sectionId === 'races'
     ? getRaceArtwork(item.id)
+    : sectionId === 'magic_items'
+    ? getMagicItemArtwork(item.id)
     : null;
   const rarityTier = item.rarity ? RARITY_TIER_MAP[item.rarity] || 'common' : '';
   const extraColumns = Array.isArray(item.extraColumns) ? item.extraColumns : [];
@@ -402,7 +405,16 @@ export default function CompendiumDetailModal({
       aria-label={item.name}
     >
       {/* Right-edge D&D sourcebook-style torn-mist class portrait */}
-      {classArtwork && <ClassArtworkBackdrop artwork={classArtwork} />}
+      {classArtwork && (
+        <ClassArtworkBackdrop
+          artwork={classArtwork}
+          containerClassName={
+            sectionId === 'magic_items'
+              ? 'w-[70vw] sm:w-[57vw] lg:w-[51.5vw] max-w-[790px] translate-x-[10%]'
+              : undefined
+          }
+        />
+      )}
 
       {/* Sticky Fullscreen Top Bar — permanently transparent over class artwork */}
       <div

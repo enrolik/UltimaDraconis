@@ -116,7 +116,7 @@ export const CLASS_ARTWORK = {
     opacity: 0.92
   },
   class_magus: {
-    url: '/assets/aistudio/______908d5f8e.webp',
+    url: '/assets/classes/class_magus.webp',
     alt: 'Магус',
     objectPosition: '50% 14%',
     cropLeftPct: 0,

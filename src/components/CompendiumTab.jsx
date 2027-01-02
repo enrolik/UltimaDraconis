@@ -31,6 +31,7 @@ import { FantasySelect } from './FantasyControls.jsx';
 import { useI18n } from '../i18n/useI18n.js';
 import { getRaceArtwork, getRaceCardImage } from '../constants/raceArt.js';
 import { getClassArtwork } from '../constants/classArt.js';
+import { getMagicItemArtwork, getMagicItemCardImage } from '../constants/magicItemArt.js';
 
 const RACES_PAGE_SIZE = 24;
 
@@ -864,7 +865,10 @@ export default function CompendiumTab({
           ) : viewMode === 'gallery' ? (
             <div
               className={
-                activeSection === 'races' || activeSection === 'backgrounds' || activeSection === 'classes'
+                activeSection === 'races' ||
+                activeSection === 'backgrounds' ||
+                activeSection === 'classes' ||
+                activeSection === 'magic_items'
                   ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5'
                   : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5'
               }
@@ -878,8 +882,20 @@ export default function CompendiumTab({
                 const raceCardImg = activeSection === 'races' ? getRaceCardImage(item.id) : null;
                 const raceArtMeta = activeSection === 'races' ? getRaceArtwork(item.id) : null;
                 const classArtMeta = activeSection === 'classes' ? getClassArtwork(item.id) : null;
-                const cardImg = activeSection === 'races' ? raceCardImg : classArtMeta?.url || null;
-                const cardArtMeta = activeSection === 'races' ? raceArtMeta : classArtMeta;
+                const magicItemCardImg = activeSection === 'magic_items' ? getMagicItemCardImage(item.id) : null;
+                const magicItemArtMeta = activeSection === 'magic_items' ? getMagicItemArtwork(item.id) : null;
+                const cardImg =
+                  activeSection === 'races'
+                    ? raceCardImg
+                    : activeSection === 'magic_items'
+                    ? magicItemCardImg
+                    : classArtMeta?.url || null;
+                const cardArtMeta =
+                  activeSection === 'races'
+                    ? raceArtMeta
+                    : activeSection === 'magic_items'
+                    ? magicItemArtMeta
+                    : classArtMeta;
                 const classGroup = getSourceGroupForSection(activeSection, item);
                 const prevClassGroup =
                   classGroup && idx > 0
@@ -1366,18 +1382,35 @@ export default function CompendiumTab({
                         </>
                       ) : activeSection === 'magic_items' ? (
                         <>
-                          <div className="md:col-span-4 min-w-0">
-                            <div className="font-bold text-sm text-amber-200 truncate">{item.name}</div>
-                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400 md:hidden mt-0.5">
-                              {item.category && <span>{item.category}</span>}
-                              {item.rarity && (
-                                <span
-                                  className="ud-rarity-pill px-1.5 py-0.2 rounded font-bold text-[10px]"
-                                  data-rarity={rarityTier}
-                                >
-                                  {RARITY_KEY_MAP[item.rarity] ? t(RARITY_KEY_MAP[item.rarity], item.rarity) : item.rarity}
-                                </span>
-                              )}
+                          <div className="md:col-span-4 flex items-center gap-2.5 min-w-0">
+                            {(() => {
+                              const thumb = getMagicItemCardImage(item.id);
+                              const artMeta = getMagicItemArtwork(item.id);
+                              if (!thumb) return null;
+                              return (
+                                <img
+                                  src={thumb}
+                                  alt={artMeta?.alt || item.name}
+                                  loading="lazy"
+                                  decoding="async"
+                                  className="w-9 h-9 rounded-lg object-cover border border-amber-500/25 shrink-0"
+                                  style={{ objectPosition: artMeta?.objectPosition || '50% 54%' }}
+                                />
+                              );
+                            })()}
+                            <div className="min-w-0">
+                              <div className="font-bold text-sm text-amber-200 truncate">{item.name}</div>
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400 md:hidden mt-0.5">
+                                {item.category && <span>{item.category}</span>}
+                                {item.rarity && (
+                                  <span
+                                    className="ud-rarity-pill px-1.5 py-0.2 rounded font-bold text-[10px]"
+                                    data-rarity={rarityTier}
+                                  >
+                                    {RARITY_KEY_MAP[item.rarity] ? t(RARITY_KEY_MAP[item.rarity], item.rarity) : item.rarity}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
                           <div className="hidden md:flex md:col-span-4 flex-wrap items-center gap-1.5 min-w-0">
